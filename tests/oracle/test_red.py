@@ -218,6 +218,17 @@ def test_fireblast_alt_cost_sacrifices_two_mountains_and_deals_four():
     assert len(g.perms("Mountain")) == 1 and g.gy_names().count("Mountain") == 2 and "Fireblast" in g.gy_names()
 
 
+def test_fireblast_alt_cost_is_on_the_stack_until_it_resolves():
+    """Cast for its alternative cost, Fireblast is still a spell on the stack (601.2a), not in the graveyard, until it
+    resolves."""
+    g = Game(me=seat(bf=["Mountain", "Mountain"], hand=["Fireblast"]))
+    m1, m2 = g.perms("Mountain")
+    g.cast("Cast Fireblast (free)", "Target any: opponent", m1, m2)
+    assert g.stack_names() == ["Fireblast"] and "Fireblast" not in g.gy_names() and g.hand_names() == []
+    g.resolve()
+    assert g.gy_names().count("Fireblast") == 1 and g.opp.life_total == 16
+
+
 # ---------------------------------------------------------------- Galvanic Blast
 # "Galvanic Blast deals 2 damage to any target. / Metalcraft — ... 4 damage instead if you control three or more artifacts."
 def test_galvanic_blast_castable_and_not():

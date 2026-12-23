@@ -865,7 +865,6 @@ def test_fireblast_alt_cost_sacrifices_two_mountains_no_mana():
     assert _fireblast_alt_extra_legal(state)
 
     begin_cast(state, fb, None, lambda s: cast_fireblast_alt(s, fb))
-    assert fb not in state.players[0].hand and any(c.name == "Fireblast" for c in state.players[0].graveyard)
     assert state.pending_resolution["kind"] == "choose_any_target"  # 601.2c: the target first
     resolution.execute_choose_any_target_player(state, 1)
     assert state.pending_resolution["kind"] == "choose_permanent"  # then the sacrifice (601.2h)
@@ -873,8 +872,10 @@ def test_fireblast_alt_cost_sacrifices_two_mountains_no_mana():
     assert state.pending_resolution["kind"] == "choose_permanent"
     resolution.execute_choose_permanent_option(state, "Mountain", 2)
     assert state.players[0].battlefield == []
+    assert fb not in state.players[0].hand and [c.name for c in state.players[0].graveyard] == ["Mountain", "Mountain"]
     resolve_top_of_stack(state)
     assert state.players[1].life_total == 16
+    assert [c.name for c in state.players[0].graveyard].count("Fireblast") == 1  # on resolution, not at cast
     assert sum(state.players[0].mana_pool.values()) == 0  # no mana ever paid
 
 

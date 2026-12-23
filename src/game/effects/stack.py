@@ -91,9 +91,8 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     same-named stack entries still reserving a hand card.
 
     reserves_hand_card=False when the card isn't awaiting removal from the
-    caster's hand: Flashback/reanimate, Plot/Adventure/Madness cast-from-
-    exile, an eagerly-discarding alt cost (Fireblast, Crop Rotation), or a
-    promoted trigger.
+    caster's hand: Flashback/reanimate, Escape, Plot/Adventure/Madness
+    cast-from-exile, a copy, or a promoted trigger.
 
     Records active_idx as the entry's controller since a priority round can
     flip active_idx before this resolves; resolve_top_of_stack restores it.

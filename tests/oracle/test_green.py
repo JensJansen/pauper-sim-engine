@@ -477,6 +477,15 @@ def test_crop_rotation():
     assert g.perm("Urza's Tower") is not None and not g.perm("Urza's Tower").tapped and "Island" in g.gy_names()
 
 
+def test_crop_rotation_is_on_the_stack_until_it_resolves():
+    """Crop Rotation is a spell on the stack (601.2a), not in the graveyard, until it resolves."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Crop Rotation"], library=["Plains"]))
+    g.cast("Cast Crop Rotation", g.perm("Island"), taps=["Tap Forest"])
+    assert g.stack_names() == ["Crop Rotation"] and g.gy_names() == ["Island"] and g.hand_names() == []
+    g.resolve("Choose: Plains")
+    assert sorted(g.gy_names()) == ["Crop Rotation", "Island"]
+
+
 def test_crop_rotation_can_sacrifice_the_forest_that_paid_for_it():
     g = Game(me=seat(bf=["Forest"], hand=["Crop Rotation"], library=["Urza's Tower"]))
     assert g.can("Cast Crop Rotation")

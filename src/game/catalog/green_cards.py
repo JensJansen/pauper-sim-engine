@@ -467,11 +467,12 @@ def cast_crop_rotation(state, card_def):
     cast -- this function runs at the cast (precast_choice), not deferred
     onto the stack; begin_sacrifice takes the mana first, so the land that
     tapped for {G} may be the one sacrificed. Only the search (the spell's
-    actual effect) is pushed to the stack."""
-    discard_from_hand_to_graveyard(state, card_def)
-
+    actual effect) is pushed to the stack; the card stays on it (reserved
+    in hand) until it resolves."""
     def _on_sacrificed(state, _ok):
         def _resolve(state, card_def):
+            discard_from_hand_to_graveyard(state, card_def)
+
             def _on_fetch_chosen(state, land_name):
                 found = find_and_remove_by_name(state, land_name)
                 shuffle_library(state)
@@ -480,7 +481,7 @@ def cast_crop_rotation(state, card_def):
 
             resolution.begin_search_fetch(state, lambda c: c.card_type == CardType.LAND, _on_fetch_chosen)
 
-        push_to_stack(state, card_def, _resolve, reserves_hand_card=False)
+        push_to_stack(state, card_def, _resolve)
 
     resolution.begin_sacrifice(
         state,

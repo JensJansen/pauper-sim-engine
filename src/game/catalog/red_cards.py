@@ -527,11 +527,11 @@ def _fireblast_alt_extra_legal(state):
 def cast_fireblast_alt(state, card_def):
     """You may sacrifice two Mountains rather than pay this spell's mana
     cost. Same "4 damage to any target" as the hard cast: the target is
-    chosen first (601.2c), then the two Mountains are sacrificed (601.2h)."""
-    discard_from_hand_to_graveyard(state, card_def)
+    chosen first (601.2c), then the two Mountains are sacrificed (601.2h);
+    the card goes to the graveyard on resolution, like the hard cast."""
     add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
         s, _is_mountain, 2, on_complete=lambda st, _ok: done(st)))
-    _burn_choose_target_and_push(state, card_def, 4, lambda st, cd: None, reserves_hand_card=False)
+    _burn_choose_target_and_push(state, card_def, 4, discard_from_hand_to_graveyard)
 
 
 def cast_lava_dart(state, card_def):

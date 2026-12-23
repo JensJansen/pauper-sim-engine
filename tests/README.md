@@ -6,6 +6,7 @@ Two tiers, each a folder. Unit tests mirror `src/`; components are named for the
 |---|---|---|
 | **Unit** | One card, function or rule, with fabricated inputs. Deterministic. | `tests/unit/` (`unit/game/catalog/…`, `unit/game/effects/…`, `unit/drl_env/…`) |
 | **Component** | A subsystem tested against its *contract* over real games: independent oracles, invariance checks, coverage gates, exhaustive searches, planted bugs. | `tests/component/<name>/` (today: `action_space`, `state_integrity`, `determinism`) |
+| **Oracle** (opt-in) | Every card against its Scryfall oracle text: castable with resources and targets, not castable without, and the result on resolution. Skipped unless `--run-oracle` is given. Known deviations are failing tests marked `deviation("D-xx")`, listed in `tests/oracle/REPORT.md`. | `tests/oracle/` |
 
 The tier marker (`unit` / `component`) is applied automatically from the folder, so `pytest -m unit` and
 `pytest tests/unit` are the same.
@@ -17,6 +18,7 @@ pytest tests/component/action_space        # the action-space component
 pytest tests/component/state_integrity     # whole-game invariants over real self-play
 pytest tests/component/determinism         # same seed + actions => same game, state for state
 pytest tests                               # everything
+pytest tests/oracle --run-oracle           # per-card oracle conformance (opt-in; -m "not deviation" for the conformance part only)
 python tests/support/mutation_sweep.py action_space   # plant deliberate bugs, report any the suite misses
 ```
 

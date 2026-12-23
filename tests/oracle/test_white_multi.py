@@ -189,7 +189,6 @@ def test_slippery_bogle():
 # ---------------------------------------------------------------- Sneaky Snacker
 # "Flying / When you draw your third card in a turn, return this card from your graveyard to the battlefield tapped."
 #  {U}{B} 2/1.
-@XF("D-32")
 def test_sneaky_snacker_is_castable_for_UB():
     assert Game(me=seat(bf=["Island", "Swamp"], hand=["Sneaky Snacker"])).can("Cast Sneaky Snacker")
 

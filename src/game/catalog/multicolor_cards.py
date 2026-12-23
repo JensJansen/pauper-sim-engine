@@ -1,9 +1,9 @@
 """Multicolor-identity card catalog: any card whose real cost or mana
 output touches 2+ colors (e.g. Rakdos Carnarium's {T}: Add {B}{R}), one
 shared bucket regardless of pair. Cost/type/oracle text is from Scryfall.
-Sneaky Snacker's real cost is {U}{B} -- never actually cast in either
-deck that plays it (no "cast" spec: discarded, then returned by its own
-on_draw_count trigger), kept here as accurate catalog metadata.
+Sneaky Snacker costs {U}{B}: castable whenever that mana is there, though
+the decks that play it mostly discard it and let its on_draw_count
+trigger return it.
 
 AUTHORIZED SIMPLIFICATION (owner, 2026-07-31): Slippery Bogle's real cost is
 the hybrid {G/U} -- multicolor for color identity purposes (a hybrid symbol
@@ -191,9 +191,10 @@ MULTICOLOR_EFFECT_REGISTRY = {
         "mana": ("flexible", {"U", "B"}),
         "enters_tapped": True,
     },
-    # Never actually cast (real cost {U}{B} is off-color for both decks that
-    # play it): always discarded, then returned by its own on_draw_count trigger.
+    # Usually discarded and returned by its own on_draw_count trigger, but a
+    # {U}{B} creature spell like any other when that mana is available.
     EffectId.SNEAKY_SNACKER: {
+        "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
         "keywords": {"flying"},
         "on_draw_count": {"count": 3},
         # order_triggers: 2+ copies crossing their draw-count trigger on the same draw need a placement-order choice.

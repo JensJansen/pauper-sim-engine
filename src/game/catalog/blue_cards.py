@@ -50,7 +50,7 @@ BLUE_CARD_CATALOG = {
     # {1}{U}: the hybrid's red half is unreachable in dmir_terror (a U/B deck
     # with no red source). Same deviation as Slippery Bogle's {G/U}->{G}
     # (multicolor_cards.py's own module docstring; real cost per Scryfall).
-    "Abandon Attachments": CardDef("Abandon Attachments", CardType.INSTANT, {"generic": 1, "U": 1}, EffectId.ABANDON_ATTACHMENTS),
+    "Abandon Attachments": CardDef("Abandon Attachments", CardType.INSTANT, {"generic": 1, "U": 1}, EffectId.ABANDON_ATTACHMENTS, subtypes=("Lesson",)),
     "Sleep of the Dead": CardDef("Sleep of the Dead", CardType.SORCERY, {"U": 1}, EffectId.SLEEP_OF_THE_DEAD),
     # --- G6: dmir_terror ---
     "Murmuring Mystic": CardDef("Murmuring Mystic", CardType.CREATURE, {"generic": 3, "U": 1}, EffectId.MURMURING_MYSTIC, power=1, toughness=5, subtypes=("Human", "Wizard")),
@@ -58,10 +58,10 @@ BLUE_CARD_CATALOG = {
     "Sewer-veillance Cam": CardDef("Sewer-veillance Cam", CardType.ARTIFACT, {"U": 1}, EffectId.SEWER_VEILLANCE_CAM, sac_ability_cost={"generic": 3, "U": 1}),
 
     # --- G7: affinity / gy-count threats ---
-    "Utrom Monitor": CardDef("Utrom Monitor", CardType.CREATURE, {"generic": 4, "U": 1}, EffectId.UTROM_MONITOR, power=3, toughness=3, artifact=True),
+    "Utrom Monitor": CardDef("Utrom Monitor", CardType.CREATURE, {"generic": 4, "U": 1}, EffectId.UTROM_MONITOR, power=3, toughness=3, artifact=True, subtypes=("Utrom", "Scientist")),
     "Thoughtcast": CardDef("Thoughtcast", CardType.SORCERY, {"generic": 4, "U": 1}, EffectId.THOUGHTCAST),
-    "Tolarian Terror": CardDef("Tolarian Terror", CardType.CREATURE, {"generic": 6, "U": 1}, EffectId.TOLARIAN_TERROR, power=5, toughness=5),
-    "Cryptic Serpent": CardDef("Cryptic Serpent", CardType.CREATURE, {"generic": 5, "U": 2}, EffectId.CRYPTIC_SERPENT, power=6, toughness=5),
+    "Tolarian Terror": CardDef("Tolarian Terror", CardType.CREATURE, {"generic": 6, "U": 1}, EffectId.TOLARIAN_TERROR, power=5, toughness=5, subtypes=("Serpent",)),
+    "Cryptic Serpent": CardDef("Cryptic Serpent", CardType.CREATURE, {"generic": 5, "U": 2}, EffectId.CRYPTIC_SERPENT, power=6, toughness=5, subtypes=("Serpent",)),
     "Deem Inferior": CardDef("Deem Inferior", CardType.SORCERY, {"generic": 3, "U": 1}, EffectId.DEEM_INFERIOR),
 
     # --- G10: transform / DFC (mono_blue_terror) ---

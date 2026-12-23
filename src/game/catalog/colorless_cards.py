@@ -61,14 +61,14 @@ from ..resolution import (
 from ..turn import Speed
 
 COLORLESS_CARD_CATALOG = {
-    "Urza's Mine": CardDef("Urza's Mine", CardType.LAND, None, EffectId.TRON_LAND, tron_type="Mine"),
-    "Urza's Power Plant": CardDef("Urza's Power Plant", CardType.LAND, None, EffectId.TRON_LAND, tron_type="Power Plant"),
-    "Urza's Tower": CardDef("Urza's Tower", CardType.LAND, None, EffectId.TRON_LAND, tron_type="Tower"),
+    "Urza's Mine": CardDef("Urza's Mine", CardType.LAND, None, EffectId.TRON_LAND, tron_type="Mine", subtypes=("Urza's", "Mine")),
+    "Urza's Power Plant": CardDef("Urza's Power Plant", CardType.LAND, None, EffectId.TRON_LAND, tron_type="Power Plant", subtypes=("Urza's", "Power-Plant")),
+    "Urza's Tower": CardDef("Urza's Tower", CardType.LAND, None, EffectId.TRON_LAND, tron_type="Tower", subtypes=("Urza's", "Tower")),
     "Tocasia's Dig Site": CardDef(
         "Tocasia's Dig Site", CardType.LAND, None, EffectId.TOCASIA_DIG_SITE,
         surveil_ability_cost={"generic": 3},
     ),
-    "Conduit Pylons": CardDef("Conduit Pylons", CardType.LAND, None, EffectId.CONDUIT_PYLONS),
+    "Conduit Pylons": CardDef("Conduit Pylons", CardType.LAND, None, EffectId.CONDUIT_PYLONS, subtypes=("Desert",)),
     "Expedition Map": CardDef(
         "Expedition Map", CardType.ARTIFACT, {"generic": 1}, EffectId.EXPEDITION_MAP, ability_cost={"generic": 2},
     ),
@@ -78,6 +78,7 @@ COLORLESS_CARD_CATALOG = {
     ),
     "Candy Trail": CardDef(
         "Candy Trail", CardType.ARTIFACT, {"generic": 1}, EffectId.CANDY_TRAIL, sac_ability_cost={"generic": 2},
+        subtypes=("Food", "Clue"),
     ),
     "Barrels of Blasting Jelly": CardDef(
         "Barrels of Blasting Jelly", CardType.ARTIFACT, {"generic": 1}, EffectId.BARRELS_OF_BLASTING_JELLY,
@@ -94,11 +95,13 @@ COLORLESS_CARD_CATALOG = {
     ),
     "Boulderbranch Golem": CardDef(
         "Boulderbranch Golem", CardType.CREATURE, {"generic": 7}, EffectId.BOULDERBRANCH_GOLEM, power=6, toughness=5,
+        subtypes=("Golem",),
     ),
     "Maelstrom Colossus": CardDef(
         "Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7,
+        subtypes=("Golem",),
     ),
-    "Pinnacle Kill-Ship": CardDef("Pinnacle Kill-Ship", CardType.ARTIFACT, {"generic": 7}, EffectId.PINNACLE_KILL_SHIP),
+    "Pinnacle Kill-Ship": CardDef("Pinnacle Kill-Ship", CardType.ARTIFACT, {"generic": 7}, EffectId.PINNACLE_KILL_SHIP, subtypes=("Spacecraft",)),
 
     # --- boggles deck ---
     "Ash Barrens": CardDef("Ash Barrens", CardType.LAND, None, EffectId.ASH_BARRENS, cycling_cost={"generic": 1}),
@@ -112,13 +115,13 @@ COLORLESS_CARD_CATALOG = {
     ),
 
     # --- G7: grixis_affinity ---
-    "Myr Enforcer": CardDef("Myr Enforcer", CardType.CREATURE, {"generic": 7}, EffectId.MYR_ENFORCER, power=4, toughness=4, artifact=True),
+    "Myr Enforcer": CardDef("Myr Enforcer", CardType.CREATURE, {"generic": 7}, EffectId.MYR_ENFORCER, power=4, toughness=4, artifact=True, subtypes=("Myr",)),
 
     # --- G8: artifact value engines (grixis_affinity / jund_wildfire) ---
     "Ichor Wellspring": CardDef("Ichor Wellspring", CardType.ARTIFACT, {"generic": 2}, EffectId.ICHOR_WELLSPRING),
     "Chromatic Star": CardDef("Chromatic Star", CardType.ARTIFACT, {"generic": 1}, EffectId.CHROMATIC_STAR, sac_ability_cost={"generic": 1}),
     "Nihil Spellbomb": CardDef("Nihil Spellbomb", CardType.ARTIFACT, {"generic": 1}, EffectId.NIHIL_SPELLBOMB, sac_ability_cost={}),
-    "Lembas": CardDef("Lembas", CardType.ARTIFACT, {"generic": 2}, EffectId.LEMBAS, sac_ability_cost={"generic": 2}),
+    "Lembas": CardDef("Lembas", CardType.ARTIFACT, {"generic": 2}, EffectId.LEMBAS, sac_ability_cost={"generic": 2}, subtypes=("Food",)),
 }
 
 
@@ -495,6 +498,7 @@ def _pinnacle_kill_ship_station_resolve(state, permanent):
 BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF = CardDef(
     "Boulderbranch Golem", CardType.CREATURE, {"generic": 3, "G": 1}, EffectId.BOULDERBRANCH_GOLEM_PROTOTYPE,
     power=3, toughness=3,
+    subtypes=("Golem",),
 )
 
 

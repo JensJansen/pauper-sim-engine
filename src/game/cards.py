@@ -248,9 +248,9 @@ def card_colors(card_def):
 
 
 def card_subtypes(card_def):
-    """Card's subtypes (extra["subtypes"]), () if none declared. Not a full
-    Scryfall subtype line -- only what the engine actually reads. For a
-    creature type use has_creature_type, which also knows Changeling."""
+    """Card's subtypes (extra["subtypes"]): its full printed subtype line,
+    () if it has none. For a creature type use has_creature_type, which also
+    knows Changeling."""
     return card_def.extra.get("subtypes", ())
 
 

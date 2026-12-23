@@ -10,11 +10,12 @@ from ..effects.stats import enchantment_count
 from ..effects.tokens import WARRIOR_TOKEN_CARD_DEF, create_token
 
 WHITE_CARD_CATALOG = {
-    "Plains": CardDef("Plains", CardType.LAND, None, EffectId.PLAINS, basic=True),
+    "Plains": CardDef("Plains", CardType.LAND, None, EffectId.PLAINS, basic=True, subtypes=("Plains",)),
     "Cartouche of Solidarity": CardDef(
         "Cartouche of Solidarity", CardType.ENCHANTMENT, {"W": 1}, EffectId.CARTOUCHE_OF_SOLIDARITY,
+        subtypes=("Aura", "Cartouche"),
     ),
-    "Ethereal Armor": CardDef("Ethereal Armor", CardType.ENCHANTMENT, {"W": 1}, EffectId.ETHEREAL_ARMOR),
+    "Ethereal Armor": CardDef("Ethereal Armor", CardType.ENCHANTMENT, {"W": 1}, EffectId.ETHEREAL_ARMOR, subtypes=("Aura",)),
 }
 
 

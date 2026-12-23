@@ -180,17 +180,14 @@ def test_evergreen_keywords_on_the_permanent(name):
     assert have == want
 
 
-UNREAD_SUBTYPE_GAP = "D-06"
-
-
-@pytest.mark.deviation(UNREAD_SUBTYPE_GAP)
 def test_unread_subtypes():
-    """Every printed subtype, including ones no pool card reads today (Imp, Wizard, Aura, Food, Clue, Lesson, ...)."""
-    missing = {}
+    """Exactly the printed subtype line, including subtypes no pool card reads today (Imp, Wizard, Aura, Food, Clue,
+    Lesson, ...). A card with a known subtype deviation of its own (KNOWN) is shown by test_read_subtypes instead."""
+    wrong = {}
     for name in NAMES:
         line = _front(name)["type_line"]
         printed = set(line.split("—")[1].split()) if "—" in line else set()
         have = set(card_subtypes(game.CARD_DEFS[name]))
-        if printed - have and (name, "subtypes") not in AUTHORIZED:
-            missing[name] = sorted(printed - have)
-    assert not missing, missing
+        if printed != have and (name, "subtypes") not in AUTHORIZED and (name, "subtypes") not in KNOWN:
+            wrong[name] = (sorted(have), sorted(printed))
+    assert not wrong, wrong

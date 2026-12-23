@@ -81,19 +81,19 @@ def activate_food_sac(state, permanent):
     push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3))
 
 
-BLOOD_TOKEN_CARD_DEF = CardDef("Blood", CardType.ARTIFACT, None, EffectId.BLOOD_TOKEN, sac_ability_cost={"generic": 1})
-ROBOT_TOKEN_CARD_DEF = CardDef("Robot", CardType.CREATURE, None, EffectId.ROBOT_TOKEN, power=2, toughness=2)  # 2/2
-WARRIOR_TOKEN_CARD_DEF = CardDef("Warrior", CardType.CREATURE, None, EffectId.WARRIOR_TOKEN, power=1, toughness=1)  # 1/1; vigilance -- see EffectId.WARRIOR_TOKEN's own registry entry (white_cards.py)
-ELDRAZI_SPAWN_TOKEN_CARD_DEF = CardDef("Eldrazi Spawn", CardType.CREATURE, None, EffectId.ELDRAZI_SPAWN_TOKEN, power=0, toughness=1, subtypes=("Eldrazi",))  # 0/1; Eldrazi -- for Writhing Chrysalis
-FOOD_TOKEN_CARD_DEF = CardDef("Food", CardType.ARTIFACT, None, EffectId.FOOD_TOKEN, sac_ability_cost={"generic": 2})  # {2},{T},Sac: gain 3
-CLUE_TOKEN_CARD_DEF = CardDef("Clue", CardType.ARTIFACT, None, EffectId.CLUE_TOKEN, sac_ability_cost={"generic": 2})  # {2},Sac: draw a card (Investigate)
+BLOOD_TOKEN_CARD_DEF = CardDef("Blood", CardType.ARTIFACT, None, EffectId.BLOOD_TOKEN, sac_ability_cost={"generic": 1}, subtypes=("Blood",))
+ROBOT_TOKEN_CARD_DEF = CardDef("Robot", CardType.CREATURE, None, EffectId.ROBOT_TOKEN, power=2, toughness=2, subtypes=("Robot",))  # 2/2
+WARRIOR_TOKEN_CARD_DEF = CardDef("Warrior", CardType.CREATURE, None, EffectId.WARRIOR_TOKEN, power=1, toughness=1, subtypes=("Warrior",))  # 1/1; vigilance -- see EffectId.WARRIOR_TOKEN's own registry entry (white_cards.py)
+ELDRAZI_SPAWN_TOKEN_CARD_DEF = CardDef("Eldrazi Spawn", CardType.CREATURE, None, EffectId.ELDRAZI_SPAWN_TOKEN, power=0, toughness=1, subtypes=("Eldrazi", "Spawn"))  # 0/1; Eldrazi -- for Writhing Chrysalis
+FOOD_TOKEN_CARD_DEF = CardDef("Food", CardType.ARTIFACT, None, EffectId.FOOD_TOKEN, sac_ability_cost={"generic": 2}, subtypes=("Food",))  # {2},{T},Sac: gain 3
+CLUE_TOKEN_CARD_DEF = CardDef("Clue", CardType.ARTIFACT, None, EffectId.CLUE_TOKEN, sac_ability_cost={"generic": 2}, subtypes=("Clue",))  # {2},Sac: draw a card (Investigate)
 # --- G6 tokens ---
 HUMAN_SOLDIER_TOKEN_CARD_DEF = CardDef("Human Soldier", CardType.CREATURE, None, EffectId.HUMAN_SOLDIER_TOKEN, power=1, toughness=1, subtypes=("Human", "Soldier"))  # Rally at the Hornburg, vanilla
-TREASURE_TOKEN_CARD_DEF = CardDef("Treasure", CardType.ARTIFACT, None, EffectId.TREASURE_TOKEN)  # {T},Sac: add one mana of any color
+TREASURE_TOKEN_CARD_DEF = CardDef("Treasure", CardType.ARTIFACT, None, EffectId.TREASURE_TOKEN, subtypes=("Treasure",))  # {T},Sac: add one mana of any color
 BIRD_ILLUSION_TOKEN_CARD_DEF = CardDef("Bird Illusion", CardType.CREATURE, None, EffectId.BIRD_ILLUSION_TOKEN, power=1, toughness=1, subtypes=("Bird", "Illusion"))  # flying, Murmuring Mystic
 # --- G8 tokens ---
 SAMURAI_TOKEN_CARD_DEF = CardDef("Samurai", CardType.CREATURE, None, EffectId.SAMURAI_TOKEN, power=2, toughness=2, subtypes=("Samurai",))  # vigilance, Experimental Synthesizer
-MAP_TOKEN_CARD_DEF = CardDef("Map", CardType.ARTIFACT, None, EffectId.MAP_TOKEN, ability_cost={"generic": 1})  # {1},{T},Sac: target creature explores
+MAP_TOKEN_CARD_DEF = CardDef("Map", CardType.ARTIFACT, None, EffectId.MAP_TOKEN, ability_cost={"generic": 1}, subtypes=("Map",))  # {1},{T},Sac: target creature explores
 # --- G12 tokens ---
 SKELETON_TOKEN_CARD_DEF = CardDef("Skeleton", CardType.CREATURE, None, EffectId.SKELETON_TOKEN, power=4, toughness=1, subtypes=("Skeleton",))  # menace, Undercity Catacombs
 

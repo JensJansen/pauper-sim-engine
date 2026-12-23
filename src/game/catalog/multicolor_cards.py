@@ -34,7 +34,7 @@ from ..effects.win_check import deal_damage_to_player
 MULTICOLOR_CARD_CATALOG = {
     "Wooded Ridgeline": CardDef("Wooded Ridgeline", CardType.LAND, None, EffectId.WOODED_RIDGELINE, subtypes=("Mountain", "Forest")),
     "Rakdos Carnarium": CardDef("Rakdos Carnarium", CardType.LAND, None, EffectId.RAKDOS_CARNARIUM),
-    "Jagged Barrens": CardDef("Jagged Barrens", CardType.LAND, None, EffectId.JAGGED_BARRENS),
+    "Jagged Barrens": CardDef("Jagged Barrens", CardType.LAND, None, EffectId.JAGGED_BARRENS, subtypes=("Desert",)),
     # The four indestructible "Bridge" artifact lands: each enters tapped,
     # taps for one of two colors, and is both a land and an artifact (so it
     # counts for affinity/metalcraft and is a legal artifact-sacrifice).
@@ -60,12 +60,15 @@ MULTICOLOR_CARD_CATALOG = {
     ),
     "Sneaky Snacker": CardDef(
         "Sneaky Snacker", CardType.CREATURE, {"U": 1, "B": 1}, EffectId.SNEAKY_SNACKER, power=2, toughness=1,
+        subtypes=("Faerie", "Rogue"),
     ),
     "Slippery Bogle": CardDef(
         "Slippery Bogle", CardType.CREATURE, {"G": 1}, EffectId.SLIPPERY_BOGLE, power=1, toughness=1,
+        subtypes=("Beast",),
     ),
     "Armadillo Cloak": CardDef(
         "Armadillo Cloak", CardType.ENCHANTMENT, {"generic": 1, "G": 1, "W": 1}, EffectId.ARMADILLO_CLOAK,
+        subtypes=("Aura",),
     ),
 
     # --- G3 removal & tricks (multicolor) ---

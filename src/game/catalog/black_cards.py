@@ -28,24 +28,28 @@ BLACK_CARD_CATALOG = {
     "Bojuka Bog": CardDef("Bojuka Bog", CardType.LAND, None, EffectId.BOJUKA_BOG),
     "Balustrade Spy": CardDef(
         "Balustrade Spy", CardType.CREATURE, {"generic": 3, "B": 1}, EffectId.BALUSTRADE_SPY, power=2, toughness=3,
+        subtypes=("Vampire", "Rogue"),
     ),
     "Lotleth Giant": CardDef(
         "Lotleth Giant", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.LOTLETH_GIANT, power=6, toughness=5,
+        subtypes=("Zombie", "Giant"),
     ),
     # ETB exiles a nonland from target opponent's hand; LTB returns it (mesmeric_fiend_etb/_ltb).
     "Mesmeric Fiend": CardDef(
         "Mesmeric Fiend", CardType.CREATURE, {"generic": 1, "B": 1}, EffectId.MESMERIC_FIEND, power=1, toughness=1,
+        subtypes=("Nightmare", "Horror"),
     ),
     "Dread Return": CardDef("Dread Return", CardType.SORCERY, {"generic": 2, "B": 2}, EffectId.DREAD_RETURN),
     "Kitchen Imp": CardDef(
         "Kitchen Imp", CardType.CREATURE, {"generic": 3, "B": 1}, EffectId.KITCHEN_IMP, power=2, toughness=2,
+        subtypes=("Imp",),
     ),
     "Vampire's Kiss": CardDef("Vampire's Kiss", CardType.SORCERY, {"generic": 1, "B": 1}, EffectId.VAMPIRES_KISS),
     "Alms of the Vein": CardDef("Alms of the Vein", CardType.SORCERY, {"generic": 2, "B": 1}, EffectId.ALMS_OF_THE_VEIN),
 
     # --- G7: grixis_affinity / jund_wildfire ---
-    "Refurbished Familiar": CardDef("Refurbished Familiar", CardType.CREATURE, {"generic": 3, "B": 1}, EffectId.REFURBISHED_FAMILIAR, power=2, toughness=1, artifact=True),
-    "Gurmag Angler": CardDef("Gurmag Angler", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.GURMAG_ANGLER, power=5, toughness=5),
+    "Refurbished Familiar": CardDef("Refurbished Familiar", CardType.CREATURE, {"generic": 3, "B": 1}, EffectId.REFURBISHED_FAMILIAR, power=2, toughness=1, artifact=True, subtypes=("Zombie", "Rat")),
+    "Gurmag Angler": CardDef("Gurmag Angler", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.GURMAG_ANGLER, power=5, toughness=5, subtypes=("Zombie", "Fish")),
 
     # --- G8: sac engines (grixis_affinity / jund_wildfire) ---
     "Blood Fountain": CardDef("Blood Fountain", CardType.ARTIFACT, {"B": 1}, EffectId.BLOOD_FOUNTAIN, sac_ability_cost={"generic": 3, "B": 1}),

@@ -44,6 +44,7 @@ RED_CARD_CATALOG = {
     "Fireblast": CardDef("Fireblast", CardType.INSTANT, {"generic": 4, "R": 2}, EffectId.FIREBLAST),
     "Guttersnipe": CardDef(
         "Guttersnipe", CardType.CREATURE, {"generic": 2, "R": 1}, EffectId.GUTTERSNIPE, power=2, toughness=2,
+        subtypes=("Goblin", "Shaman"),
     ),
     "Lava Dart": CardDef("Lava Dart", CardType.INSTANT, {"R": 1}, EffectId.LAVA_DART),
     "End the Festivities": CardDef("End the Festivities", CardType.SORCERY, {"R": 1}, EffectId.END_THE_FESTIVITIES),
@@ -56,6 +57,7 @@ RED_CARD_CATALOG = {
     "Reckless Impulse": CardDef("Reckless Impulse", CardType.SORCERY, {"generic": 1, "R": 1}, EffectId.RECKLESS_IMPULSE),
     "Goblin Bushwhacker": CardDef(
         "Goblin Bushwhacker", CardType.CREATURE, {"R": 1}, EffectId.GOBLIN_BUSHWHACKER, power=1, toughness=1,
+        subtypes=("Goblin", "Warrior"),
     ),
 
     # --- G6: mono_red_rally ---
@@ -63,9 +65,11 @@ RED_CARD_CATALOG = {
     "Reckless Lackey": CardDef(
         "Reckless Lackey", CardType.CREATURE, {"R": 1}, EffectId.RECKLESS_LACKEY, power=1, toughness=2,
         sac_ability_cost={"generic": 2, "R": 1},
+        subtypes=("Goblin", "Pirate"),
     ),
     "Goblin Tomb Raider": CardDef(
         "Goblin Tomb Raider", CardType.CREATURE, {"R": 1}, EffectId.GOBLIN_TOMB_RAIDER, power=1, toughness=2,
+        subtypes=("Goblin", "Pirate"),
     ),
     # AUTHORIZED SIMPLIFICATION (owner, 2026-07-31): {R/G}{R/G} -- modeled
     # {R}{R}: the green half is unreachable in mono_red_rally (no green
@@ -83,10 +87,10 @@ RED_CARD_CATALOG = {
     "Chain Lightning": CardDef("Chain Lightning", CardType.SORCERY, {"R": 1}, EffectId.CHAIN_LIGHTNING),
 
     # --- G8: sac outlets / artifact engines (grixis / jund / mono_red) ---
-    "Krark-Clan Shaman": CardDef("Krark-Clan Shaman", CardType.CREATURE, {"R": 1}, EffectId.KRARK_CLAN_SHAMAN, power=1, toughness=1),
+    "Krark-Clan Shaman": CardDef("Krark-Clan Shaman", CardType.CREATURE, {"R": 1}, EffectId.KRARK_CLAN_SHAMAN, power=1, toughness=1, subtypes=("Goblin", "Shaman")),
     "Makeshift Munitions": CardDef("Makeshift Munitions", CardType.ENCHANTMENT, {"generic": 1, "R": 1}, EffectId.MAKESHIFT_MUNITIONS),
     "Experimental Synthesizer": CardDef("Experimental Synthesizer", CardType.ARTIFACT, {"R": 1}, EffectId.EXPERIMENTAL_SYNTHESIZER, sac_ability_cost={"generic": 2, "R": 1}),
-    "Clockwork Percussionist": CardDef("Clockwork Percussionist", CardType.CREATURE, {"R": 1}, EffectId.CLOCKWORK_PERCUSSIONIST, power=1, toughness=1, artifact=True),
+    "Clockwork Percussionist": CardDef("Clockwork Percussionist", CardType.CREATURE, {"R": 1}, EffectId.CLOCKWORK_PERCUSSIONIST, power=1, toughness=1, artifact=True, subtypes=("Monkey", "Toy")),
 }
 
 

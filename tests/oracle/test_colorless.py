@@ -44,7 +44,6 @@ def test_tocasias_dig_site():
     assert g.gy_names() == ["Lightning Bolt"] and g.lib_names() == ["Plains"] and g.perm("Tocasia's Dig Site").tapped
 
 
-@XF("D-37")
 @pytest.mark.parametrize("bf,label", [
     (["Tocasia's Dig Site", "Island", "Island"], "Activate Tocasia's Dig Site (surveil)"),
     (["Bonder's Ornament", "Island", "Island", "Island"], "Activate Bonder's Ornament (draw)"),

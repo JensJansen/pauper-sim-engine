@@ -103,7 +103,10 @@ mid-payment that reduces available mana is gated on the payment surviving
 it. A dual-colour source counts as one unit until tapped, so tapping it for
 the wrong colour can strand a payment; filters and cost-paid mana sources
 (e.g. Saruli Caretaker) are handled the same way. `begin_pay_cost` asserts
-the invariant itself.
+the invariant itself. An activated ability with {T} in its cost (Tocasia's
+Dig Site's "{3}, {T}") reserves its own permanent for the payment
+(`begin_pay_cost(..., reserved=...)`): it can't also tap for mana toward the
+{3} (601.2h), and the ability is legal only if the rest pays without it.
 
 **Order of a cast** (`game.effects.stack.begin_cast`): the mode / X / copy
 choice, then the targets (601.2c), then the mana payment, then any non-mana

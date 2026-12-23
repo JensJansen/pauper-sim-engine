@@ -157,8 +157,18 @@ def _tron_online(me):
     return {"Mine", "Power Plant", "Tower"} <= present
 
 
+def _paying_tap(state, p):
+    """601.2h: `p` is paying {T} as part of the cost now being paid (an open payment's "reserved"), so it can't tap for
+    mana toward that cost."""
+    pend = state.pending_resolution
+    return pend is not None and pend["kind"] == "pay_cost" and any(p is r for r in pend.get("reserved", ()))
+
+
 def source_gate_open(state, p):
-    """Untapped (unless its ability has no {T}) and not summoning-sick (for a creature whose ability taps)."""
+    """Untapped (unless its ability has no {T}), not summoning-sick (for a creature whose ability taps), and not paying {T}
+    for the cost being paid (_paying_tap)."""
+    if _paying_tap(state, p):
+        return False
     entry = REG.get(p.card_def.effect_id, {})
     no_tap = entry.get("mana_no_tap", False)
     if p.tapped and not no_tap:
@@ -174,7 +184,7 @@ def _filter_alternatives(state, p):
     """A mana filter's ways to be used now ("{1}[, {T}][, Sacrifice]: Add one mana of <colors>", 605.1a), each
     [FILTER_INPUT, colour]; [] when it has none or can't be used (tapped, or Barrels' once-each-turn spent)."""
     spec = REG.get(p.card_def.effect_id, {}).get("filter_mana")
-    if spec is None:
+    if spec is None or _paying_tap(state, p):
         return []
     if spec.get("once_each_turn"):
         if p.flags.get("used_this_turn", False):
@@ -613,7 +623,9 @@ def _battlefield_ability_labels(state, me):
                 continue
             eligible = [p for p in perms if not spec["taps"] or _can_pay_tap_cost(state, p)]
             if "cost_key" in spec:
-                ok = any(can_afford(state, p.card_def.extra[spec["cost_key"]]) for p in eligible)
+                # 601.2h: a permanent paying {T} can't also tap for mana toward the rest of the cost
+                ok = any(payable(_pool_symbols(me), _all_sources(state, skip={p} if spec["taps"] else set()),
+                                 p.card_def.extra[spec["cost_key"]]) for p in eligible)
                 ok = ok and (spec.get("extra_legal") is None or spec["extra_legal"](state))
             else:
                 ok = any(spec["legal"](state, p) for p in eligible)

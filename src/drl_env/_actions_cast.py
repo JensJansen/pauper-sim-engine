@@ -435,7 +435,8 @@ def _with_chosen_copy_on_battlefield(state, copies, proceed):
 def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True):
     """extra_legal (optional): an additional state-only predicate beyond "an eligible copy exists and its cost_key cost
     is payable" -- e.g. an ability requiring a legal target (602.2b/601.2c). `taps`: the ability's cost includes {T}
-    (the registry's "taps" key), so only an untapped, non-summoning-sick copy is eligible; an ability without {T}
+    (the registry's "taps" key), so only an untapped, non-summoning-sick copy is eligible, and its own mana doesn't
+    count toward the rest of the cost (it can't tap twice: Tocasia's Dig Site's "{3}, {T}"); an ability without {T}
     (Clue, Reckless Lackey, Relic's draw, ...) works on a tapped copy."""
     def legal(state):
         if state.pending_resolution is not None:
@@ -443,7 +444,13 @@ def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True):
         if not game.turn.speed_legal(state, speed):
             return False
         copies = _activation_copies(state, name, taps)
-        if not copies or game.plan_payment(state, copies[0].card_def.extra[cost_key]) is None:
+        if not copies:
+            return False
+        cost = copies[0].card_def.extra[cost_key]
+        if taps:
+            if not any(game.can_pay(game.units_after(state, tapped=[p]), cost) for p in distinct_copies(state, copies)):
+                return False
+        elif game.plan_payment(state, cost) is None:
             return False
         return extra_legal is None or extra_legal(state)
     legal._pending_gate = _GATE_NO_PENDING
@@ -453,8 +460,14 @@ def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True):
 def _activate_execute(name, cost_key, resolve, taps=True):
     def execute(state):
         def _proceed(state, p):
-            game.begin_pay_cost(state, p.card_def.extra[cost_key], on_complete=lambda s: resolve(s, p), counts_as_cast=False)
-        _with_chosen_copy_on_battlefield(state, _activation_copies(state, name, taps), _proceed)
+            # A {T} ability: p pays {T} too (its resolve taps it), so it is reserved from tapping for mana meanwhile.
+            game.begin_pay_cost(state, p.card_def.extra[cost_key], on_complete=lambda s: resolve(s, p), counts_as_cast=False,
+                                reserved=(p,) if taps else ())
+        copies = _activation_copies(state, name, taps)
+        if taps:  # only a copy whose own mana isn't needed for the rest of the cost
+            cost = copies[0].card_def.extra[cost_key]
+            copies = [p for p in copies if game.can_pay(game.units_after(state, tapped=[p]), cost)]
+        _with_chosen_copy_on_battlefield(state, copies, _proceed)
     return execute
 
 

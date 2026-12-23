@@ -182,7 +182,14 @@ def mana_output(permanent, state, color_choice=None, exclude=()):
     return output + _bonus_mana_symbols(state, permanent)
 
 
-def begin_pay_cost(state, cost, on_complete, counts_as_cast=True):
+def _reserved(state, permanent):
+    """Is `permanent` paying {T} as part of the cost now being paid (begin_pay_cost's `reserved`)? Then it can't also
+    tap for mana toward that cost (601.2h: a tapped permanent can't pay {T})."""
+    pending = state.pending_resolution
+    return pending is not None and pending["kind"] == "pay_cost" and any(permanent is r for r in pending.get("reserved", ()))
+
+
+def begin_pay_cost(state, cost, on_complete, counts_as_cast=True, reserved=()):
     """CR 601.2f/601.2g: the payment window, entered once `cost` is known
     payable (callers gate on plan_payment first) -- the agent activates
     mana abilities and spends the pool, one action at a time, until `cost`
@@ -204,12 +211,16 @@ def begin_pay_cost(state, cost, on_complete, counts_as_cast=True):
     which would leak the counter otherwise: paying for an outcome of
     something ALREADY on the stack (handlers_casting.pay_unless_pay --
     Ward/Spell Pierce), cycling, activated abilities (Map's explore, ...)
-    and Plot (drl_env._actions_cast / _actions_cast_altzone)."""
+    and Plot (drl_env._actions_cast / _actions_cast_altzone).
+
+    reserved: permanents whose {T} is also part of this cost (Tocasia's Dig
+    Site's "{3}, {T}"), so none of them taps for mana while it is paid; the
+    caller taps them afterwards."""
     # The STRANDING INVARIANT (see module docstring), checked here so a
     # caller that skipped plan_payment fails with the guilty call site in
     # the traceback, not several actions later as an opaque all-False mask.
     # An explicit raise, not `assert`, since assert no-ops under -O.
-    if not can_pay(available_mana_units(state), cost):
+    if not can_pay(units_after(state, tapped=reserved), cost):
         raise AssertionError(
             f"begin_pay_cost opened an unpayable cost {dict(cost)} -- available units "
             f"{sorted(''.join(sorted(u)) for u in available_mana_units(state))}, pool "
@@ -218,7 +229,7 @@ def begin_pay_cost(state, cost, on_complete, counts_as_cast=True):
         )
     if counts_as_cast:
         state.casting_depth += 1
-    begin_resolution(state, "pay_cost", on_complete, remaining=dict(cost), announced=dict(cost))
+    begin_resolution(state, "pay_cost", on_complete, remaining=dict(cost), announced=dict(cost), reserved=tuple(reserved))
     if _cost_satisfied(state.pending_resolution["remaining"]):
         complete_resolution(state)
 
@@ -228,7 +239,8 @@ def mana_tap_gate_open(state, permanent):
     availability RIGHT NOW? Untapped -- UNLESS mana_no_tap (e.g. Wall of
     Roots: no {T} in the ability's own cost, so its OWN tapped state never
     gates it, same exception tap_summoning_locked already carries for the
-    identical reason) -- and not summoning-locked (302.6).
+    identical reason) -- and not summoning-locked (302.6) -- and not paying
+    {T} as part of the cost now being paid (begin_pay_cost's `reserved`).
 
     THE ONE PLACE this specific condition lives, full stop -- not "the one
     place for plain mana sources, duplicated elsewhere for Saruli-shaped
@@ -248,6 +260,8 @@ def mana_tap_gate_open(state, permanent):
     and call this."""
     entry = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {})
     no_tap = entry.get("mana_no_tap", False)
+    if _reserved(state, permanent):
+        return False  # its {T} is part of the cost being paid
     return not ((permanent.tapped and not no_tap) or tap_summoning_locked(state, permanent))
 
 
@@ -477,7 +491,7 @@ def filter_usable(state, permanent):
     """Can `permanent`'s mana filter be activated now? Unused this turn for a
     once-each-turn filter (Barrels), else untapped and not summoning-locked."""
     spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("filter_mana")
-    if spec is None:
+    if spec is None or _reserved(state, permanent):
         return False
     if spec.get("once_each_turn"):
         return not permanent.flags.get("used_this_turn", False)

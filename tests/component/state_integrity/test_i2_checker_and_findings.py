@@ -101,8 +101,8 @@ def test_maelstrom_colossus_is_not_in_the_graveyard_once_it_has_resolved():
     base[0]["Maelstrom Colossus"] = 1
     base[0]["Mountain"] = 2  # the one in play plus the one in the library
     st.resolving_card = colossus
-    st.players[0].library = [game.CARD_DEFS["Mountain"]]  # a whiff: Cascade finds no nonland card, so it just enters
-    game.catalog.colorless_cards.cast_maelstrom_colossus(st, colossus)
+    st.players[0].library = [game.CARD_DEFS["Mountain"]]
+    game.cast_permanent_from_hand(st, colossus)  # Colossus resolving (its Cascade is a cast trigger, already done)
     assert "conservation" not in _ids(st, base)
 
 

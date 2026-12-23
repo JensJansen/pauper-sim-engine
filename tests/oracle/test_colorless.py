@@ -462,13 +462,19 @@ def test_maelstrom_colossus_cascade_declined_bottoms_the_hit():
     assert g.lib_names() == ["Forest", "Lightning Bolt"] and g.perm("Maelstrom Colossus") is not None
 
 
-@XF("D-35")
 def test_maelstrom_colossus_cascades_on_cast_and_the_hit_resolves_first():
     """702.85a: cascade triggers when the spell is CAST; the cascaded spell goes on the stack above Colossus and
-    resolves first (engine: cascade happens as Colossus resolves, and Colossus enters before the hit resolves)."""
+    resolves first."""
     g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus"], library=["Lightning Bolt", "Forest"]))
     g.cast("Cast Maelstrom Colossus")
     assert g.pending == "may_cast" or len(g.stack_names()) == 2, "cascade should trigger as Colossus is cast"
+    while g.pending is None:
+        g.pass_()  # the cascade trigger resolves
+    g.cast("Cast (may)", "Target any: opponent")
+    assert g.stack_names() == ["Maelstrom Colossus", "Lightning Bolt"]
+    g.pass_()
+    g.pass_()
+    assert g.opp.life_total == 17 and g.stack_names() == ["Maelstrom Colossus"] and g.perm("Maelstrom Colossus") is None
 
 
 # ---------------------------------------------------------------- Pinnacle Kill-Ship

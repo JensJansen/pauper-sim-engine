@@ -18,13 +18,12 @@ handled as follows:
   second CardDef (BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF) offered via
   the Omen cast machinery; its ETB life gain is baked per mode (6
   normal / 3 prototype).
-- Maelstrom Colossus: Cascade is implemented for real (cast_maelstrom_
-  colossus) -- it invokes the hit card's own "cast" resolve by
+- Maelstrom Colossus: Cascade is implemented for real (maelstrom_
+  colossus_cascade), as a cast trigger: the hit is cast for free through
+  its own "cast" spec (begin_cast), on the stack above Colossus, by
   temporarily inserting it into state.hand (CardDefs are interned per
   name, so existing hand-removal code finds it). extra_legal is still
-  checked first; if the hit's resolve opens a further pending
-  resolution, Colossus's battlefield entry chains onto that
-  resolution's on_complete.
+  checked first.
 - Pinnacle Kill-Ship: Station and its ETB are both implemented for
   real. Station taps another creature you control and adds that many
   charge counters; at 7+ the permanent becomes a 7/7 flying creature
@@ -43,7 +42,7 @@ from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_permanent_from_hand, enters_battlefield, has_creature_target,
     target_still_legal,
 )
-from ..effects.stack import push_ability_to_stack, push_to_stack
+from ..effects.stack import begin_cast, push_ability_to_stack, push_to_stack
 from ..effects.shared import (
     affinity_reduction, discard_from_hand_to_graveyard, find_and_remove_by_name, find_to_hand,
  shuffle_library, tap_for_cost,
@@ -354,23 +353,23 @@ def _mana_value(cast_cost):
     return sum(cast_cost.values())
 
 
-def cast_maelstrom_colossus(state, card_def):
-    """Cascade: exile cards from the top of the library until a nonland
-    card with mana value less than 8 is exiled; cast it without paying its
-    mana cost, then put the rest on the bottom in a random order.
+def maelstrom_colossus_cascade(state):
+    """Cascade (702.85a): "When you cast this spell, exile cards from the top
+    of your library until you exile a nonland card whose mana value is less
+    than this spell's. You may cast it without paying its mana cost. Put the
+    exiled cards on the bottom of your library in a random order." A cast
+    trigger (registry "when_cast", queued by stack.on_cast_trigger): it
+    resolves above Colossus, and the hit, if cast, goes on the stack above
+    Colossus and resolves first. Colossus's mana value is 8.
 
-    Casting the hit reuses its own registry "cast" spec unchanged, by
-    temporarily inserting it into state.hand (CardDefs are interned per
-    name, so existing hand-removal code finds it). Skipped if the hit has
-    no "cast" spec, or its own extra_legal fails (Cascade only waives the
-    mana cost, not other costs/preconditions).
-
-    If the hit's own resolve opens a further pending resolution (e.g.
-    Ancient Stirrings' take-one-or-decline), Colossus's battlefield entry
-    chains onto that resolution's on_complete instead of running
-    immediately, so it lands only once the cascaded card is fully done."""
-    if card_def in state.hand:  # already left hand at cast; only a direct call (self-check) still has it there
-        state.hand.remove(card_def)
+    The hit is cast through its own registry "cast" spec, at no mana cost:
+    begin_cast, with targets and any precast choice first (601.2), then
+    push_to_stack, where it becomes cast (its own cast triggers queue). It
+    is put in state.hand for the length of the cast, so the spec's
+    hand-removal code finds it (CardDefs are interned per name);
+    push_to_stack takes it out again. Skipped if the hit has no "cast"
+    spec, or its own extra_legal fails (Cascade only waives the mana cost,
+    not other costs/preconditions)."""
     exiled = []
     hit = None
     while state.library:
@@ -388,14 +387,10 @@ def cast_maelstrom_colossus(state, card_def):
         state.rng.shuffle(cards)  # real text: "the exiled cards, on the bottom in a random order"
         state.library.extend(cards)
 
-    def _enter_colossus(state):
-        enters_battlefield(state, card_def)
-
     if not can_cast:
         # A whiff, a hit with no "cast" spec, or one whose extra_legal fails:
         # there is no may-cast decision -- every exiled card just bottoms.
         _bottom(exiled)
-        _enter_colossus(state)
         return
 
     def _resolve_hit(state, do_cast):
@@ -404,22 +399,14 @@ def cast_maelstrom_colossus(state, card_def):
         # hit bottoms with the others (it's still one of "the exiled cards").
         if not do_cast:
             _bottom(exiled)
-            _enter_colossus(state)
             return
         _bottom([c for c in exiled if c is not hit])
         state.hand.append(hit)
-        cast_spec["resolve"](state, hit)
-        if state.pending_resolution is not None:
-            pending = state.pending_resolution
-            inner_on_complete = pending["on_complete"]
-
-            def _finish_cascade(state, *args):
-                inner_on_complete(state, *args)
-                _enter_colossus(state)
-
-            pending["on_complete"] = _finish_cascade
-            return
-        _enter_colossus(state)
+        resolve = cast_spec["resolve"]
+        if cast_spec.get("precast_choice"):
+            begin_cast(state, hit, None, lambda s: resolve(s, hit), extra_legal)
+        else:
+            begin_cast(state, hit, None, lambda s: push_to_stack(s, hit, resolve), extra_legal)
 
     # The CASTER's own may-cast decision (Cascade is the caster's trigger -- no
     # active_idx flip). Two drl_env actions "Cast (may)" / "Decline (may)".
@@ -705,7 +692,8 @@ COLORLESS_EFFECT_REGISTRY = {
         "etb_trigger": lambda state, permanent: _boulderbranch_gain_life(state, permanent),
     },
     EffectId.MAELSTROM_COLOSSUS: {
-        "cast": {"resolve": lambda state, card_def: cast_maelstrom_colossus(state, card_def)},
+        "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
+        "when_cast": lambda state: maelstrom_colossus_cascade(state),  # Cascade, a cast trigger
         "pending_kinds": {"may_cast"},  # Cascade's may-cast of the hit; self-only decision
     },
     EffectId.PINNACLE_KILL_SHIP: {

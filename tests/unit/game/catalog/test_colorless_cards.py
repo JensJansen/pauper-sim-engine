@@ -16,7 +16,6 @@ from game.catalog.colorless_cards import (
     activate_tocasia_dig_site_surveil,
     activate_twisted_landscape_fetch,
     cast_boulderbranch_prototype,
-    cast_maelstrom_colossus,
     chromatic_star_mana,
     cycle_ash_barrens,
     cycle_twisted_landscape,
@@ -26,7 +25,7 @@ from game.catalog.colorless_cards import (
     pinnacle_kill_ship_etb,
 )
 from game.effects.casting import cast_permanent_from_hand, play_land_from_hand
-from game.effects.stack import resolve_top_of_stack
+from game.effects.stack import begin_cast, push_to_stack, resolve_top_of_stack
 from game.effects.state_based import sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power, permanent_toughness
 from game.effects.tokens import (
@@ -327,125 +326,89 @@ def test_boulderbranch_golem_prototype_cast_and_etb():
     assert permanent_power(state, proto) == 3 and permanent_toughness(state, proto) == 3
 
 
+def _cascade_state(library, filler_spec):
+    """Colossus just cast: on the stack, its cascade trigger promoted above it.
+    Returns (state, restore) -- restore() puts EffectId.FILLER's spec back."""
+    backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
+    registry.EFFECT_REGISTRY[EffectId.FILLER] = filler_spec
+    state = GameState(on_the_play=True)
+    colossus = registry.CARD_DEFS["Maelstrom Colossus"]
+    state.hand = [colossus]
+    state.library = list(library)
+    begin_cast(state, colossus, None, lambda s: push_to_stack(s, colossus, lambda st, cd: cast_permanent_from_hand(st, cd)))
+    assert [e["type"] for e in state.trigger_queue] == ["when_cast"]  # Cascade triggers on cast
+    promote_triggers_to_stack(state)
+    return state, lambda: registry.EFFECT_REGISTRY.__setitem__(EffectId.FILLER, backup)
+
+
+_PERMANENT_SPEC = {"cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)}}
+
+
 def test_maelstrom_colossus_cascade_casts_hit_for_free():
     """Cascade exiles cards from the library until a nonland with mana
-    value less than 8 is found, casts it for free, then bottoms the rest
-    in random order."""
-    _filler_backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
-    registry.EFFECT_REGISTRY[EffectId.FILLER] = {"cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)}}
+    value less than 8 is found and casts it for free -- on the stack above
+    Colossus, resolving first -- then bottoms the rest in random order."""
+    a_land = CardDef("A Land", CardType.LAND, None, EffectId.FOREST, basic=True)
+    hit = CardDef("Free Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
+    after = CardDef("Never Seen", CardType.ARTIFACT, {"generic": 1}, EffectId.FILLER)
+    state, restore = _cascade_state([a_land, hit, after], _PERMANENT_SPEC)
     try:
-        state = GameState(on_the_play=True)
-        colossus = CardDef("Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7)
-        a_land = CardDef("A Land", CardType.LAND, None, EffectId.FOREST, basic=True)
-        hit = CardDef("Free Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
-        after = CardDef("Never Seen", CardType.ARTIFACT, {"generic": 1}, EffectId.FILLER)
-        state.hand = [colossus]
-        state.library = [a_land, hit, after]
-        cast_maelstrom_colossus(state, colossus)
+        resolve_top_of_stack(state)  # the cascade trigger
         assert state.pending_resolution["kind"] == "may_cast"  # Cascade offers the caster a may-cast
         resolution.execute_may_cast(state, True)               # choose to cast the hit for free
-        assert state.graveyard == []  # Colossus never visits the graveyard; it just enters
-        assert sorted(p.card_def.name for p in state.battlefield) == ["Free Hit", "Maelstrom Colossus"]
+        assert [e["card_def"].name for e in state.stack] == ["Maelstrom Colossus", "Free Hit"]
+        assert state.hand == [] and state.players[0].mana_pool == {}
         # only cards exiled alongside the hit get shuffled back; cards below the hit are untouched
         assert [c.name for c in state.library] == ["Never Seen", "A Land"]
+        resolve_top_of_stack(state)
+        assert [p.card_def.name for p in state.battlefield] == ["Free Hit"]  # the hit resolves first
+        resolve_top_of_stack(state)
+        assert sorted(p.card_def.name for p in state.battlefield) == ["Free Hit", "Maelstrom Colossus"]
     finally:
-        registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup
+        restore()
 
 
 def test_maelstrom_colossus_cascade_may_cast_decline_bottoms_hit():
     """Declining the may-cast bottoms the hit instead of casting it."""
-    _filler_backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
-    registry.EFFECT_REGISTRY[EffectId.FILLER] = {"cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)}}
+    a_land = CardDef("A Land", CardType.LAND, None, EffectId.FOREST, basic=True)
+    hit = CardDef("Declined Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
+    after = CardDef("Never Seen", CardType.ARTIFACT, {"generic": 1}, EffectId.FILLER)
+    state, restore = _cascade_state([a_land, hit, after], _PERMANENT_SPEC)
     try:
-        state1b = GameState(on_the_play=True)
-        colossus1b = CardDef("Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7)
-        a_land = CardDef("A Land", CardType.LAND, None, EffectId.FOREST, basic=True)
-        hit1b = CardDef("Declined Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
-        after = CardDef("Never Seen", CardType.ARTIFACT, {"generic": 1}, EffectId.FILLER)
-        state1b.hand = [colossus1b]
-        state1b.library = [a_land, hit1b, after]
-        cast_maelstrom_colossus(state1b, colossus1b)
-        assert state1b.pending_resolution["kind"] == "may_cast"
-        resolution.execute_may_cast(state1b, False)            # decline -> hit stays in the library
-        assert [p.card_def.name for p in state1b.battlefield] == ["Maelstrom Colossus"]  # hit NOT cast
-        assert state1b.library[0].name == "Never Seen"  # below the hit, never touched
-        assert sorted(c.name for c in state1b.library[1:]) == ["A Land", "Declined Hit"]  # both bottomed
+        resolve_top_of_stack(state)
+        resolution.execute_may_cast(state, False)  # decline -> the hit is bottomed, not cast
+        assert [e["card_def"].name for e in state.stack] == ["Maelstrom Colossus"]
+        assert state.library[0].name == "Never Seen"  # below the hit, never touched
+        assert sorted(c.name for c in state.library[1:]) == ["A Land", "Declined Hit"]  # both bottomed
     finally:
-        registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup
+        restore()
 
 
 def test_maelstrom_colossus_cascade_whiff_nothing_eligible():
-    """If nothing is eligible for Cascade, only Colossus enters."""
-    _filler_backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
-    registry.EFFECT_REGISTRY[EffectId.FILLER] = {"cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)}}
+    """If nothing is eligible for Cascade, there is no may-cast; only Colossus is left."""
+    a_land = CardDef("A Land", CardType.LAND, None, EffectId.FOREST, basic=True)
+    too_expensive = CardDef("Too Expensive", CardType.ARTIFACT, {"generic": 8}, EffectId.FILLER)
+    state, restore = _cascade_state([a_land, too_expensive], _PERMANENT_SPEC)
     try:
-        state2 = GameState(on_the_play=True)
-        colossus2 = CardDef("Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7)
-        a_land = CardDef("A Land", CardType.LAND, None, EffectId.FOREST, basic=True)
-        too_expensive = CardDef("Too Expensive", CardType.ARTIFACT, {"generic": 8}, EffectId.FILLER)
-        state2.hand = [colossus2]
-        state2.library = [a_land, too_expensive]
-        cast_maelstrom_colossus(state2, colossus2)
-        assert [p.card_def.name for p in state2.battlefield] == ["Maelstrom Colossus"]
-        assert sorted(c.name for c in state2.library) == ["A Land", "Too Expensive"]
+        resolve_top_of_stack(state)
+        assert state.pending_resolution is None and [e["card_def"].name for e in state.stack] == ["Maelstrom Colossus"]
+        assert sorted(c.name for c in state.library) == ["A Land", "Too Expensive"]
     finally:
-        registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup
+        restore()
 
 
 def test_maelstrom_colossus_cascade_extra_legal_fails_skips_hit():
     """A hit that fails extra_legal is skipped, same as a genuine whiff --
     Cascade only waives the mana cost, not other preconditions."""
-    _filler_backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
-    registry.EFFECT_REGISTRY[EffectId.FILLER] = {
-        "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def), "extra_legal": lambda state: False},
-    }
+    spec = {"cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def), "extra_legal": lambda state: False}}
+    ineligible_hit = CardDef("Ineligible Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
+    state, restore = _cascade_state([ineligible_hit], spec)
     try:
-        state3 = GameState(on_the_play=True)
-        colossus3 = CardDef("Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7)
-        ineligible_hit = CardDef("Ineligible Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
-        state3.hand = [colossus3]
-        state3.library = [ineligible_hit]
-        cast_maelstrom_colossus(state3, colossus3)
-        assert [p.card_def.name for p in state3.battlefield] == ["Maelstrom Colossus"]
-        assert [c.name for c in state3.library] == ["Ineligible Hit"]  # never cast, just shuffled back in
+        resolve_top_of_stack(state)
+        assert state.pending_resolution is None and [e["card_def"].name for e in state.stack] == ["Maelstrom Colossus"]
+        assert [c.name for c in state.library] == ["Ineligible Hit"]  # never cast, just shuffled back in
     finally:
-        registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup
-
-
-def test_maelstrom_colossus_cascade_defers_entry_until_chained_resolution_completes():
-    """Colossus doesn't enter the battlefield until the cascaded card's
-    own resolution, including any further decisions, fully completes."""
-    _filler_backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
-    entered_before_decision = []
-
-    def _opens_pending(state, card_def):
-        state.hand.remove(card_def)
-
-        def _on_complete(state, taken):
-            if taken:
-                state.move_card(card_def, state.graveyard)
-            entered_before_decision.append(any(p.card_def.name == "Maelstrom Colossus" for p in state.battlefield))
-
-        resolution.begin_resolution(state, "fake_choice", _on_complete)
-
-    registry.EFFECT_REGISTRY[EffectId.FILLER] = {"cast": {"resolve": _opens_pending}}
-    try:
-        state4 = GameState(on_the_play=True)
-        colossus4 = CardDef("Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7)
-        decision_hit = CardDef("Decision Hit", CardType.ARTIFACT, {"generic": 2}, EffectId.FILLER)
-        state4.hand = [colossus4]
-        state4.library = [decision_hit]
-        cast_maelstrom_colossus(state4, colossus4)
-        assert state4.pending_resolution["kind"] == "may_cast"  # the may-cast comes first
-        resolution.execute_may_cast(state4, True)               # cast it -> its own resolve opens fake_choice
-        assert state4.pending_resolution["kind"] == "fake_choice"  # Colossus genuinely hasn't entered yet
-        assert not any(p.card_def.name == "Maelstrom Colossus" for p in state4.battlefield)
-        resolution.complete_resolution(state4, True)
-        assert entered_before_decision == [False]  # Colossus hadn't entered DURING the decision's own on_complete either
-        assert sorted(p.card_def.name for p in state4.battlefield) == ["Maelstrom Colossus"]  # decision_hit chose graveyard, not battlefield, in this fake resolve
-        assert state4.pending_resolution is None
-    finally:
-        registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup
+        restore()
 
 
 def test_pinnacle_kill_ship_station_charges_and_animates_at_threshold():

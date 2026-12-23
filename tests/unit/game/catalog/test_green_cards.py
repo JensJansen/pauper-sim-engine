@@ -3,7 +3,7 @@
 import pytest
 
 import drl_env
-from game import registry
+from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.catalog.green_cards import (
     SAGU_WILDLING_CREATURE_CARD_DEF,
@@ -881,7 +881,7 @@ def test_gatecreeper_vine_etb_only_offers_basic_lands():
 
 
 def test_generous_ent_forestcycle():
-    """Generous Ent's forestcycling mode: discard from hand to search library for a Forest."""
+    """Generous Ent's forestcycling mode: discard from hand to search library for a Forest card (the player's pick)."""
     state = GameState(on_the_play=True)
     ent = CardDef(
         "Generous Ent", CardType.CREATURE, {"generic": 5, "G": 1}, EffectId.GENEROUS_ENT,
@@ -889,8 +889,10 @@ def test_generous_ent_forestcycle():
     )
     assert ent.extra["forestcycling_cost"] == {"generic": 1}
     state.hand = [ent]
-    state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
+    state.library = [registry.CARD_DEFS["Forest"]]
     forestcycle_generous_ent(state, ent)
+    assert state.pending_resolution["kind"] == "search_fetch"
+    resolution.execute_search_fetch_option(state, "Forest")
     assert [c.name for c in state.hand] == ["Forest"]
     assert [c.name for c in state.graveyard] == ["Generous Ent"]  # discarded itself, not the fetched land
     assert state.library == []
@@ -989,15 +991,17 @@ def test_lead_the_stampede_cast_and_resolve():
 
 
 def test_land_grant_normal_cast_searches_forest():
-    """Land Grant, normal cast: searches library for a Forest and resolves immediately."""
+    """Land Grant, normal cast: searches library for a Forest card (the player's pick)."""
     state = GameState(on_the_play=True)
     land_grant = CardDef("Land Grant", CardType.SORCERY, {"generic": 1, "G": 1}, EffectId.LAND_GRANT)
     state.hand = [land_grant]
     state.library = [
-        CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True),
+        registry.CARD_DEFS["Forest"],
         CardDef("Plains", CardType.LAND, None, EffectId.PLAINS, basic=True),
     ]
     cast_land_grant(state, land_grant)
+    assert resolution.search_fetch_options(state) == ["Forest"]
+    resolution.execute_search_fetch_option(state, "Forest")
     assert [c.name for c in state.hand] == ["Forest"]
     assert [c.name for c in state.graveyard] == ["Land Grant"]
     assert [c.name for c in state.library] == ["Plains"]
@@ -1008,7 +1012,7 @@ def test_land_grant_alt_cost_free_reveal_hand():
     state = GameState(on_the_play=True)
     land_grant = CardDef("Land Grant", CardType.SORCERY, {"generic": 1, "G": 1}, EffectId.LAND_GRANT)
     state.hand = [land_grant]
-    state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
+    state.library = [registry.CARD_DEFS["Forest"]]
     assert land_grant_alt_cost_legal(state)  # no OTHER land card in hand
 
     other_land = CardDef("Swamp", CardType.LAND, None, EffectId.SWAMP, basic=True)
@@ -1020,6 +1024,7 @@ def test_land_grant_alt_cost_free_reveal_hand():
     assert state.hand == []  # left hand at cast, on the stack
     assert len(state.stack) == 1
     resolve_top_of_stack(state)
+    resolution.execute_search_fetch_option(state, "Forest")
     assert [c.name for c in state.hand] == ["Forest"]
     assert [c.name for c in state.graveyard] == ["Land Grant"]
 

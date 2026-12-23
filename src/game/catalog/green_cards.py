@@ -158,14 +158,26 @@ SAGU_WILDLING_CREATURE_CARD_DEF = CardDef(
 )
 
 
+def _is_forest_card(card_def):
+    """Has the Forest land subtype ("a Forest card", "Enchant Forest"): a basic Forest, Gingerbread Cabin, Wooded
+    Ridgeline -- not just a card named Forest."""
+    return "Forest" in card_subtypes(card_def)
+
+
+def _search_for_a_forest_card(state):
+    """"Search your library for a Forest card, reveal it, put it into your hand, then shuffle": which Forest card is
+    the player's choice (a search_fetch decision)."""
+    resolution.begin_search_fetch(state, _is_forest_card, find_to_hand)
+
+
 def _is_defender(permanent):
     return permanent.card_def.extra.get("defender", False)
 
 
 def forestcycle_generous_ent(state, card_def):
-    """{1}, discard from hand: search library for a Forest to hand, shuffle."""
+    """{1}, discard from hand: search library for a Forest card to hand, shuffle."""
     discard_from_hand_to_graveyard(state, card_def)
-    find_to_hand(state, "Forest")
+    _search_for_a_forest_card(state)
 
 
 def _wall_of_roots_mana_available(state, permanent):
@@ -267,13 +279,13 @@ def cast_nyxborn_hydra_bestow(x):
 
 
 def cast_land_grant(state, card_def):
-    """Search library for a Forest, put to hand, shuffle. The pure effect,
+    """Search library for a Forest card, put to hand, shuffle. The pure effect,
     shared by the normal {1}{G} cast (already deferred by drl_env.
     _cast_execute's mana push) and the free alt-cost cast below (which
     pushes itself) -- they differ only in cost/stack handling, not the
     effect."""
     discard_from_hand_to_graveyard(state, card_def)
-    find_to_hand(state, "Forest")
+    _search_for_a_forest_card(state)
 
 
 def cast_land_grant_alt(state, card_def):
@@ -296,7 +308,7 @@ def quirion_ranger_untap_legal(state, permanent):
     tapped state doesn't matter."""
     if permanent.flags.get("used_this_turn", False):
         return False
-    return any(p.card_def.name == "Forest" for p in state.battlefield)
+    return any(_is_forest_card(p.card_def) for p in state.battlefield)
 
 
 def quirion_ranger_untap_resolve(state, permanent):
@@ -347,7 +359,7 @@ def quirion_ranger_untap_resolve(state, permanent):
             allow_players=False,
         )
 
-    resolution.begin_choose_permanent(state, lambda p: p.card_def.name == "Forest", _on_forest_chosen)
+    resolution.begin_choose_permanent(state, lambda p: _is_forest_card(p.card_def), _on_forest_chosen)
 
 
 def _cast_winding_way(state, card_def, chosen_type):
@@ -530,7 +542,7 @@ def cast_utopia_sprawl(state, card_def, color):
     """Enchants a Forest specifically, not any land. The chosen color is
     recorded on the Aura's flags; mana.py's _bonus_mana_symbols reads it to
     add that color alongside the Forest's own G whenever it's tapped."""
-    cast_aura(state, card_def, lambda p: p.card_def.name == "Forest", on_attached=_utopia_sprawl_attach(color))
+    cast_aura(state, card_def, lambda p: _is_forest_card(p.card_def), on_attached=_utopia_sprawl_attach(color))
 
 
 def abundant_growth_attach(state, aura):
@@ -823,7 +835,6 @@ GREEN_EFFECT_REGISTRY = {
     },
     EffectId.GENEROUS_ENT: {
         # Reach + ETB creates a Food token, alongside its Forestcycling {1}.
-        # Power/toughness is this catalog's own design-choice value.
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
         "keywords": {"reach"},
         "etb_trigger": lambda state, permanent: create_token(state, FOOD_TOKEN_CARD_DEF),
@@ -831,6 +842,7 @@ GREEN_EFFECT_REGISTRY = {
             "cost_key": "forestcycling_cost",
             "resolve": lambda state, card_def: forestcycle_generous_ent(state, card_def),
         },
+        "pending_kinds": {"search_fetch"},
     },
     EffectId.FOOD_TOKEN: {
         # "{2}, {T}, Sacrifice: gain 3 life." Only ever created by Generous
@@ -959,6 +971,7 @@ GREEN_EFFECT_REGISTRY = {
             "extra_legal": lambda state: land_grant_alt_cost_legal(state),
             "resolve": lambda state, card_def: cast_land_grant_alt(state, card_def),
         },
+        "pending_kinds": {"search_fetch"},
     },
     EffectId.CROP_ROTATION: {
         "cast": {
@@ -1040,27 +1053,27 @@ GREEN_EFFECT_REGISTRY = {
         "cast_modes": {
             "green": {
                 "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "G"),
-                "extra_legal": lambda state: any(p.card_def.name == "Forest" for p in state.battlefield),
+                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
                 "precast_choice": True,  # enchant target Forest -- chosen before the stack
             },
             "white": {
                 "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "W"),
-                "extra_legal": lambda state: any(p.card_def.name == "Forest" for p in state.battlefield),
+                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
                 "precast_choice": True,
             },
             "blue": {
                 "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "U"),
-                "extra_legal": lambda state: any(p.card_def.name == "Forest" for p in state.battlefield),
+                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
                 "precast_choice": True,
             },
             "black": {
                 "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "B"),
-                "extra_legal": lambda state: any(p.card_def.name == "Forest" for p in state.battlefield),
+                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
                 "precast_choice": True,
             },
             "red": {
                 "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "R"),
-                "extra_legal": lambda state: any(p.card_def.name == "Forest" for p in state.battlefield),
+                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
                 "precast_choice": True,
             },
         },

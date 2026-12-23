@@ -140,7 +140,6 @@ def test_quirion_ranger_bounces_forest_untaps_creature_once_per_turn():
     assert not Game(me=seat(bf=["Quirion Ranger"]), opp=seat(bf=["Forest"])).can("Activate Quirion Ranger (untap)")
 
 
-@XF("D-21")
 def test_quirion_ranger_can_return_a_nonbasic_forest():
     assert Game(me=seat(bf=["Quirion Ranger", "Gingerbread Cabin"])).can("Activate Quirion Ranger (untap)")
 
@@ -279,7 +278,6 @@ def test_utopia_sprawl_color_is_chosen_as_it_enters_not_on_cast():
     assert g.pending != "choose_cast_mode", f"color asked at cast: {g.labels()}"
 
 
-@XF("D-21")
 def test_utopia_sprawl_can_enchant_a_nonbasic_forest():
     assert Game(me=seat(bf=["Gingerbread Cabin", "Island"], hand=["Utopia Sprawl"])).can("Cast Utopia Sprawl")
 
@@ -518,14 +516,17 @@ def test_land_grant_finds_a_forest():
     g = Game(me=seat(hand=["Land Grant"], library=["Plains", "Forest", "Island"]))
     g.cast("Cast Land Grant (free)")
     g.resolve()
+    assert g.pending == "search_fetch" and [x for x in g.labels() if x.startswith("Choose:")] == ["Choose: Forest"]
+    g.resolve("Choose: Forest")
     assert g.hand_names() == ["Forest"]
 
 
-@XF("D-21")
 def test_land_grant_finds_a_nonbasic_forest_card():
-    g = Game(me=seat(hand=["Land Grant"], library=["Plains", "Gingerbread Cabin"]))
+    g = Game(me=seat(hand=["Land Grant"], library=["Plains", "Gingerbread Cabin", "Forest"]))
     g.cast("Cast Land Grant (free)")
     g.resolve()
+    assert sorted(x for x in g.labels() if x.startswith("Choose:")) == ["Choose: Forest", "Choose: Gingerbread Cabin"]
+    g.resolve("Choose: Gingerbread Cabin")
     assert g.hand_names() == ["Gingerbread Cabin"]
 
 
@@ -545,7 +546,6 @@ def test_generous_ent_cast_food_and_forestcycling():
     assert g2.hand_names() == ["Forest"] and "Generous Ent" in g2.gy_names()
 
 
-@XF("D-21")
 def test_generous_ent_forestcycling_finds_a_nonbasic_forest():
     g = Game(me=seat(bf=["Island"], hand=["Generous Ent"], library=["Plains", "Gingerbread Cabin"]))
     g.activate("Forestcycle Generous Ent")

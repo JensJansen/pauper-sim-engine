@@ -362,6 +362,12 @@ def begin_discard(state, n, optional, on_complete):
         complete_resolution(state, [])
 
 
+def has_card_to_discard(state):
+    """Is there a card in hand that a "discard a card" cost could discard (602.2b / 601.2h: a cost that can't be paid
+    can't be begun)?"""
+    return bool(_available_hand_names(state))
+
+
 def _available_hand_names(state):
     """Distinct names in hand still available to discard/pay as a cost --
     excluding any copy already reserved on state.stack (paid for, awaiting

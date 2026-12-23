@@ -37,7 +37,7 @@ that symbol; ("flexible", {symbols}) caller chooses one. "filter_mana":
 floating pip, then choose a color -- as opposed to a plain fixed mana
 source."""
 
-from .. import registry
+from .. import registry, resolution
 from ..cards import CardDef, CardType, EffectId, card_subtypes
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_permanent_from_hand, enters_battlefield, has_creature_target,
@@ -598,6 +598,7 @@ COLORLESS_EFFECT_REGISTRY = {
         "activated_abilities": {
             "sac": {
                 "cost_key": "sac_ability_cost",
+                "extra_legal": lambda state: resolution.has_card_to_discard(state),  # "Discard a card" is a cost
                 "taps": True, "resolve": lambda state, permanent: activate_blood_sac(state, permanent),
             },
         },

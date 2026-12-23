@@ -32,7 +32,8 @@ def create_token(state, card_def, tapped=False):
 def activate_blood_sac(state, permanent):
     """Blood's {1}, {T}, Discard a card, Sacrifice this token: Draw a
     card. The {1} mana and untapped precondition are handled generically
-    by drl_env's cost_key-based activated-ability wiring; this only covers
+    by drl_env's cost_key-based activated-ability wiring, and the registry's
+    extra_legal needs a card to discard (a cost); this only covers
     what's specific to Blood: sacrifice (a token, ceases to exist), then
     discard (reusing resolution.begin_discard, which makes Madness-
     awareness automatic), then draw.

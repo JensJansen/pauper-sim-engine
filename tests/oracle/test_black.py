@@ -153,7 +153,6 @@ def test_blood_token_ability():
     assert g.hand_names() == ["Forest"] and "Plains" in g.gy_names() and len(g.perms("Blood")) == 1
 
 
-@XF("D-19")
 def test_blood_token_needs_a_card_to_discard():
     g = Game(me=seat(bf=["Swamp", "Island", "Mountain"], hand=["Vampire's Kiss"]))
     g.cast("Cast Vampire's Kiss", "Target: opponent", taps=["Tap Swamp", "Tap Island"])

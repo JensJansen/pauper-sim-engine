@@ -18,7 +18,8 @@ tests/component/action_space/test_action_table_order.py:
      immediately, never the stack. "Tap <name>" (Saruli Caretaker): same
      gate-free category, but its extra cost (tap another creature, a cost
      choice, 602.5g) opens a mana_subdecision instead of resolving in one
-     shot. "Filter <name>, paying <input_color>" (Conduit Pylons/Barrels):
+     shot. "Filter <name>, paying <input_color>" (Conduit Pylons/Barrels/
+     Chromatic Star):
      pays the {1} immediately, then opens the same choose_color
      mana_subdecision stage for the output color.
   3. Cast <name>                  -- one per card with a registry "cast"
@@ -130,8 +131,6 @@ from ._actions_combat import (
     _done_blocking_legal,
 )
 from ._actions_mana import (
-    _choose_mana_color_execute,
-    _choose_mana_color_legal,
     _filter_mana_execute,
     _filter_mana_legal,
     _mana_ability_execute,
@@ -211,7 +210,7 @@ def _deck_context(decklist, registry, token_card_defs):
     distinct_names = sorted({name for name, *_rest in decklist})
     # This decklist's own derived kinds. Used below for kinds confirmed self-only
     # (impulse, discard_or_sacrifice, may_transform, may_cast, madness_decision,
-    # ancient_stirrings, malevolent_rumble, select_to_hand, choose_mana_color),
+    # ancient_stirrings, malevolent_rumble, select_to_hand),
     # so those rows don't inflate a deck's table for a card it doesn't run.
     # Confirmed-cross-player kinds (pay_unless, tuck_position, may_copy,
     # choose_any_target, choose_room, choose_target_player, scry/search_fetch's
@@ -321,7 +320,7 @@ def _extra_tap_source_names(distinct_names, registry, token_card_defs):
 
 
 def _filter_source_names(distinct_names, registry):
-    """Mana-filter sources (Conduit Pylons / Barrels of Blasting Jelly)."""
+    """Mana-filter sources (Conduit Pylons / Barrels of Blasting Jelly / Chromatic Star)."""
     return sorted({n for n in distinct_names if "filter_mana" in registry.get(game.CARD_DEFS[n].effect_id, {})})
 
 
@@ -339,7 +338,7 @@ def _mana_extra_choose_rows(extra_tap_source_names):
 
 
 def _mana_filter_rows(filter_source_names):
-    # Mana filters (Conduit Pylons / Barrels of Blasting Jelly): "{1}: add one
+    # Mana filters (Conduit Pylons / Barrels of Blasting Jelly / Chromatic Star): "{1}: add one
     # mana of any color" -- the {1} half is a flat fixed-table row per
     # (source, input_color), paid immediately. input_color ranges over every
     # pool color. The output half is a separate, later choice via the shared
@@ -662,7 +661,7 @@ def _pending_decision_rows(own_pending_kinds):
     #
     # Gated below on own_pending_kinds instead (confirmed self-only: each has
     # exactly one call site, always the deciding player's own card):
-    # may_transform, may_cast, choose_mana_color, ancient_stirrings/
+    # may_transform, may_cast, ancient_stirrings/
     # malevolent_rumble/select_to_hand, madness_decision (always triggers off
     # your own discarded card), and discard_or_sacrifice (the caster's own
     # optional cost, never posed to an opponent, same as `impulse` above).
@@ -798,11 +797,6 @@ def _target_decision_rows(own_pending_kinds):
     # of its own can still be the one venturing.
     for room in game.ROOM_NAMES:
         actions.append((f"Enter room: {room}", _choose_room_legal(room), _choose_room_execute(room)))
-    # "Add one mana of any color": self-only (single call site). Gated,
-    # unlike the room set above.
-    if "choose_mana_color" in own_pending_kinds:
-        for color in game.COLORS:
-            actions.append((f"Add mana: {color}", _choose_mana_color_legal(color), _choose_mana_color_execute(color)))
     return actions
 
 

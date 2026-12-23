@@ -9,7 +9,6 @@ from .state_based import is_token, sacrifice_to_graveyard
 from .win_check import gain_life
 from .. import resolution
 from ..cards import CardDef, CardType, EffectId
-from ..mana import float_mana
 
 TOKEN_LIMIT = 20  # shared across every token name, not per-name
 
@@ -46,23 +45,6 @@ def activate_blood_sac(state, permanent):
         state, 1, optional=False,
         on_complete=lambda s, _cards: push_ability_to_stack(s, permanent.card_def, lambda st: st.draw(1)),
     )
-
-
-def activate_eldrazi_spawn_sac(state, permanent):
-    """Malevolent Rumble's Eldrazi Spawn token: "Sacrifice this creature:
-    Add {C}." No {T} in the real cost, so summoning sickness never gates
-    it and it isn't offered through mana.py's tap-based machinery. Modeled
-    as a standalone no-mana-cost activated ability whose only effect is
-    floating {C} directly into the mana pool.
-
-    taggable=False: this token has no registry "mana" spec, so
-    mana.discount_departing_source's sacrifice-time lookup can't find it
-    the way it finds a land -- forced untagged at the source instead."""
-    # Mana floated before the sacrifice so it's on the pool ahead of the
-    # dies-trigger's queueing.
-    float_mana(state, ["C"], taggable=False)
-    state.log_event("mana_tap", permanent=(permanent.card_def.name, permanent.slot), mode="sac_ability", produced=["C"])
-    sacrifice_to_graveyard(state, permanent)  # dies-trigger queued (Writhing Chrysalis)
 
 
 def activate_clue_sac(state, permanent):

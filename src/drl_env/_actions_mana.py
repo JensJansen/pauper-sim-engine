@@ -1,11 +1,10 @@
 """Mana production: native/flexible tap abilities, Saruli-Caretaker-shaped
-extra-cost ("tap another creature") sources, mana filters (Conduit Pylons/
-Barrels of Blasting Jelly), and Chromatic Star's choose_mana_color.
+extra-cost ("tap another creature") sources, and mana filters (Conduit
+Pylons/Barrels of Blasting Jelly/Chromatic Star).
 
 None of these carry a _pending_gate (605.1a/605.3b: a mana ability never
 uses the stack or requires priority), except the shared choose_color
-mana_subdecision buttons and choose_mana_color, which are pending-kind-
-gated. That is what makes CR 601.2f work: a mana ability stays legal
+mana_subdecision buttons, which are pending-kind-gated. That is what makes CR 601.2f work: a mana ability stays legal
 during an open payment, the normal way mana gets produced under
 cast-then-pay.
 
@@ -25,7 +24,7 @@ legal(state)/execute(state) factory pairs build_action_table
 
 import game
 
-from ._actions_common import distinct_copies, taps_away, unusable_for_extra_cost
+from ._actions_common import distinct_copies, extra_cost_holds_without, taps_away, unusable_for_extra_cost
 
 _mana_ability_options_cache = None  # (state, result) -- one legal_action_mask sweep, same lifecycle as this module's other sweep-scoped caches
 
@@ -297,28 +296,11 @@ def _mana_subdecision_color_execute(color):
     return execute
 
 
-def _choose_mana_color_legal(color):
-    def legal(state):
-        pending = state.pending_resolution
-        return pending is not None and pending["kind"] == "choose_mana_color"
-    legal._pending_gate = frozenset({"choose_mana_color"})
-    return legal
-
-
-def _choose_mana_color_execute(color):
-    return lambda state: game.execute_choose_mana_color(state, color)
-
-
 def _find_filter_source(state, name):
-    """An unused mana filter named `name` -- Conduit Pylons (gated by tapped),
-    Barrels of Blasting Jelly (gated by its own once-per-turn used_this_turn)."""
-    for p in state.battlefield:
-        if p.card_def.name != name or game.EFFECT_REGISTRY.get(p.card_def.effect_id, {}).get("filter_mana") is None:
-            continue
-        used = p.flags.get("used_this_turn", False) if name == "Barrels of Blasting Jelly" else p.tapped
-        if not used:
-            return p
-    return None
+    """A usable mana filter named `name` (game.filter_usable: Conduit Pylons /
+    Chromatic Star gated by tapped, Barrels of Blasting Jelly by its own
+    once-per-turn used_this_turn)."""
+    return next((p for p in state.battlefield if p.card_def.name == name and game.filter_usable(state, p)), None)
 
 
 _filter_source_cache = None  # (state, {name: Permanent or None}) -- one legal_action_mask sweep, same lifecycle as this module's other sweep-scoped caches
@@ -348,7 +330,8 @@ def _filter_mana_legal(name, input_color):
     timing window allows a mana ability (_mana_timing_legal), an unused
     filter named `name` exists, the pool holds a floating `input_color`
     pip, and converting it away would not strand an open payment
-    (_filter_would_strand_payment)."""
+    (_filter_would_strand_payment). Usable mid-payment like any mana
+    ability, and counted toward affordability (game.mana.Filter)."""
     def legal(state):
         if not _mana_timing_legal(state) or _cached_filter_source(state, name) is None \
                 or state.mana_pool.get(input_color, 0) <= 0:
@@ -368,10 +351,18 @@ def _filter_would_strand_payment(state, name, input_color):
     matters because a filter source (e.g. Conduit Pylons) can also be a
     plain mana source counted toward affordability: filtering with it can
     delete a unit the cast was relying on even though the pool's total size
-    is unchanged."""
+    is unchanged.
+
+    A filter that sacrifices itself (Chromatic Star) is also refused when it
+    is needed for an open payment's non-mana cost (pending["extra_legal"]),
+    as _tap_survives does for a Lotus Petal."""
     source = _cached_filter_source(state, name)
     if source is None:
         return False
+    pending = state.pending_resolution
+    extra = pending.get("extra_legal") if pending is not None and pending["kind"] == "pay_cost" else None
+    if extra is not None and taps_away(state, source) and not extra_cost_holds_without(state, extra, [source]):
+        return True
     output_colors = game.EFFECT_REGISTRY[source.card_def.effect_id]["filter_mana"]["colors"]
     return not game.payment_survives(state, game.units_after(
         state, tapped=[source], spent=[input_color], produced=[output_colors]))
@@ -385,14 +376,17 @@ def _filter_mana_execute(name, input_color):
     not a closed-over table-build-time value."""
     def execute(state):
         p = _find_filter_source(state, name)
-        if name == "Barrels of Blasting Jelly":
+        spec = game.EFFECT_REGISTRY[p.card_def.effect_id]["filter_mana"]
+        if spec.get("once_each_turn"):
             p.flags["used_this_turn"] = True
         else:
             p.tapped = True
         game.spend_one_pip(state, input_color)
         state.log_event("mana_spend", color=input_color, toward="filter")
+        if spec.get("sacrifice"):  # Chromatic Star: the sacrifice is part of the cost (its dies-trigger queues)
+            game.effects.state_based.sacrifice_to_graveyard(state, p)
 
-        colors = game.EFFECT_REGISTRY[p.card_def.effect_id]["filter_mana"]["colors"]
+        colors = spec["colors"]
 
         def can_produce(state, color):
             return color in colors
@@ -430,6 +424,4 @@ __all__ = [
     '_mana_extra_choose_execute',
     '_mana_subdecision_color_legal',
     '_mana_subdecision_color_execute',
-    '_choose_mana_color_legal',
-    '_choose_mana_color_execute',
 ]

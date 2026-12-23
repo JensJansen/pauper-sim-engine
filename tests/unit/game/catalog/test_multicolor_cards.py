@@ -82,8 +82,8 @@ def test_writhing_chrysalis_devoid_eldrazi_spawn_and_sacrifice_counter():
     wr = next(p for p in state.battlefield if p.card_def.name == "Writhing Chrysalis")
     assert card_colors(wr.card_def) == set()  # Devoid -> colorless
     spawn = next(p for p in state.battlefield if p.card_def.name == "Eldrazi Spawn")
-    registry.EFFECT_REGISTRY[EffectId.ELDRAZI_SPAWN_TOKEN]["activated_abilities"]["sac"]["resolve"](state, spawn)
-    assert state.mana_pool_single_pip == {}  # the forced {C} float must not count as avoidable burn
+    mana.activate_mana_source(state, spawn)  # "Sacrifice this token: Add {C}" -- a mana ability
+    assert state.mana_pool_single_pip == {}  # the sacrificed source excuses its own {C} (discount_departing_source)
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)
     assert wr.counters.get("+1/+1") == 1

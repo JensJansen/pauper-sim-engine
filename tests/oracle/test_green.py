@@ -433,17 +433,19 @@ def test_eldrazi_spawn_sacrifice_floats_C():
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Malevolent Rumble"], library=["Plains"] * 5))
     g.cast("Cast Malevolent Rumble")
     g.resolve("Decline (Malevolent Rumble)")
-    g.do("Activate Eldrazi Spawn (sac)")
+    g.do("Tap Eldrazi Spawn")
     assert g.me.mana_pool == {"C": 1} and g.stack_names() == [] and g.perm("Eldrazi Spawn") is None  # a mana ability: no stack
 
 
-@XF("D-29")
 def test_eldrazi_spawn_is_a_mana_ability_usable_while_paying():
     """'Sacrifice this token: Add {C}.' is a mana ability (605.1a): usable in the middle of paying a cost."""
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Malevolent Rumble", "Chromatic Star"], library=["Plains"] * 5))
     g.cast("Cast Malevolent Rumble")
     g.resolve("Decline (Malevolent Rumble)")
     assert g.can("Cast Chromatic Star")  # {1}: the only source is the Spawn
+    g.cast("Cast Chromatic Star")
+    g.resolve()
+    assert g.perm("Chromatic Star") is not None and g.perm("Eldrazi Spawn") is None
 
 
 # ---------------------------------------------------------------- Pulse of Murasa
@@ -772,11 +774,10 @@ def test_avenging_hunter_takes_initiative_and_ventures():
     assert "Plains" in g.hand_names()
 
 
-@XF("D-29")
 def test_eldrazi_spawn_offered_during_an_open_payment():
     """Window 1 (an open payment, 601.2g/605.3a) allows every mana ability; the Spawn's sacrifice is one."""
     g = Game(me=seat(bf=["Forest", "Island", "Swamp"], hand=["Malevolent Rumble", "Chromatic Star"], library=["Plains"] * 5))
     g.cast("Cast Malevolent Rumble", taps=["Tap Forest", "Tap Island"])
     g.resolve("Decline (Malevolent Rumble)")
     g.do("Cast Chromatic Star")
-    assert "Activate Eldrazi Spawn (sac)" in g.labels()
+    assert "Tap Eldrazi Spawn" in g.labels()

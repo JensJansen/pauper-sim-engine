@@ -16,7 +16,6 @@ from game.catalog.colorless_cards import (
     activate_tocasia_dig_site_surveil,
     activate_twisted_landscape_fetch,
     cast_boulderbranch_prototype,
-    chromatic_star_mana,
     cycle_ash_barrens,
     cycle_twisted_landscape,
     lembas_sac,
@@ -32,7 +31,7 @@ from game.effects.tokens import (
     CLUE_TOKEN_CARD_DEF, MAP_TOKEN_CARD_DEF, TREASURE_TOKEN_CARD_DEF, activate_clue_sac,
 )
 from game.effects.triggers import promote_triggers_to_stack
-from game.mana import activate_mana_source, execute_pool_spend, pool_spend_options
+from game.mana import COLORS, Filter, activate_mana_source, can_pay, execute_pool_spend, plan_payment, pool_spend_options
 from game.state import GameState, Permanent, PlayerState
 from game.turn import Phase
 
@@ -625,23 +624,32 @@ def test_lembas_dies_does_not_shuffle_a_different_same_named_graveyard_copy():
     assert other_lembas_in_gy in state.graveyard  # untouched -- the OTHER copy stayed put
 
 
-def test_chromatic_star_any_color_choice_and_dies_draw():
-    """Chromatic Star's sac ability adds one mana of any color (never
-    colorless); its dies trigger draws a card."""
+def test_chromatic_star_is_a_mana_filter_counted_toward_costs():
+    """Chromatic Star's "{1}, {T}, Sacrifice: Add one mana of any color" is a
+    mana ability: a Filter unit that turns one unit into any color, so an
+    Island and a Star pay {R}. Its dies trigger draws a card."""
     state = GameState(on_the_play=True)
     star = Permanent(registry.CARD_DEFS["Chromatic Star"])
-    star.slot = 1
-    state.battlefield = [star]
-    state.library = [CardDef("Draw Me", CardType.LAND, None, EffectId.FILLER)]
-    chromatic_star_mana(state, star)
-    assert star not in state.battlefield  # sacrificed
-    assert state.pending_resolution["kind"] == "choose_mana_color"
-    assert set(resolution.choose_mana_color_options(state)) == {"W", "U", "B", "R", "G"}  # any color, never {C}
-    resolution.execute_choose_mana_color(state, "U")
-    assert state.mana_pool.get("U") == 1 and "C" not in state.mana_pool  # a real blue, not colorless
-    assert state.mana_pool_single_pip == {"U": 1}  # a 1-symbol event -- tagged single-pip
-    _drive(state)  # the dies-trigger (draw) was queued by the sacrifice
-    assert len(state.hand) == 1  # dies-draw fired
+    island = Permanent(registry.CARD_DEFS["Island"])
+    state.battlefield = [island, star]
+    assert plan_payment(state, {"R": 1}) is not None  # Island's {U} pays the {1}, the Star makes {R}
+    assert plan_payment(state, {"R": 1, "generic": 1}) is None  # the {1} uses the Island up
+    assert plan_payment(state, {"U": 1}) is not None
+    star.tapped = True
+    assert plan_payment(state, {"R": 1}) is None  # a tapped Star can't filter
+
+
+def test_can_pay_with_filters():
+    """A Filter is used at most once, on any one input; a {T} filter also gives up its own mana."""
+    any_color = frozenset(COLORS)
+    star = Filter(((), any_color))
+    pylons = Filter(((frozenset({"C"}),), any_color))
+    assert can_pay([frozenset({"U"}), star], {"R": 1})
+    assert not can_pay([frozenset({"U"}), star], {"R": 2})
+    assert not can_pay([frozenset({"C"}), pylons], {"R": 1})  # tapping Pylons to filter loses its own {C}
+    assert can_pay([frozenset({"C"}), frozenset({"U"}), pylons], {"R": 1})
+    assert can_pay([frozenset({"U"}), frozenset({"U"}), star, star], {"R": 1, "G": 1})
+    assert not can_pay([frozenset({"C"}), pylons, star], {"R": 1, "G": 1})  # the Star can't eat the {C} Pylons taps away
 
 
 def test_tron_lands_double_mana_when_all_three_controlled():

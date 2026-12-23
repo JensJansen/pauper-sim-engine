@@ -740,7 +740,6 @@ def test_self_only_decision_rows_gated_per_deck():
         "discard_or_sacrifice": ("Decline (discard or sacrifice)",),
         "ancient_stirrings": ("Decline (Ancient Stirrings)",),
         "malevolent_rumble": ("Decline (Malevolent Rumble)",),
-        "choose_mana_color": tuple(f"Add mana: {c}" for c in game.COLORS),
     }
     with open(f"{DATA_DIR}/league_decks.json") as _f:
         roster = json.load(_f)

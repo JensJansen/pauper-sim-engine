@@ -93,7 +93,10 @@ every tap; the solver only decides whether a cost is payable.
 **Exact solver**, via the deficiency form of Hall's theorem: payable iff
 there are at least as many mana units as pips, and for every subset of
 colours demanded, at least that many units can produce one of them. At most
-six colours can be demanded, so the subset sweep is <=63 iterations.
+six colours can be demanded, so the subset sweep is <=63 iterations. A mana
+filter (Conduit Pylons, Barrels of Blasting Jelly, Chromatic Star: "{1}: Add
+one mana of any colour") is a mana ability too, so it counts: the solver tries
+each filter unused or used on each distinct input (`game.mana.Filter`).
 
 **Stranding invariant.** A payment can't be abandoned, so any action taken
 mid-payment that reduces available mana is gated on the payment surviving

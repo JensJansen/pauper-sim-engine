@@ -94,6 +94,9 @@ side or any token created this game) and against Fanatical Offering/Reckoner's B
 deck for `Treasure`, `Lotus Petal`, `Wall of Roots`; replay with a pip-by-pip event log.
 
 ### H4 (rank: medium-low). Eldrazi Spawn sacrifice floats mana outside the payment window and pre-loads the pool
+*Since resolved (oracle review D-29): the Spawn's sacrifice is now a real mana ability (`"mana"` spec with `mana_no_tap`,
+sacrificed by `on_tap`), under the same timing and strand rules as any other mana source. The text below is the original
+hypothesis.*
 `activate_eldrazi_spawn_sac` ([tokens.py:50](src/game/effects/tokens.py#L50)) is an *activated ability* (not a mana ability),
 legal at instant speed in any phase when nothing is pending, which bypasses the owner-approved "floating only in your own main
 phase" restriction ([_actions_mana.py:46](src/drl_env/_actions_mana.py#L46)). Writhing Chrysalis (4 copies) makes the Spawn

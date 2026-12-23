@@ -456,6 +456,44 @@ class EitherOr(tuple):
         return tuple(self)
 
 
+class Filter(tuple):
+    """A mana filter's supply (registry "filter_mana": Conduit Pylons, Barrels
+    of Blasting Jelly, Chromatic Star): "{1}[, {T}][, Sacrifice]: Add one
+    mana of <colors>", a mana ability usable mid-payment (605.1a) -- it turns
+    one unit (the {1}) into one unit of `output`, and a {T} filter also gives
+    up its own mana (`self_units`). Equal by value, like EitherOr; can_pay
+    tries using it or not, on each distinct input."""
+
+    @property
+    def self_units(self):
+        return self[0]
+
+    @property
+    def output(self):
+        return self[1]
+
+
+def filter_usable(state, permanent):
+    """Can `permanent`'s mana filter be activated now? Unused this turn for a
+    once-each-turn filter (Barrels), else untapped and not summoning-locked."""
+    spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("filter_mana")
+    if spec is None:
+        return False
+    if spec.get("once_each_turn"):
+        return not permanent.flags.get("used_this_turn", False)
+    return not permanent.tapped and not tap_summoning_locked(state, permanent)
+
+
+def filter_unit(state, permanent, exclude=()):
+    """`permanent`'s Filter unit, or None if it has no usable filter."""
+    if not filter_usable(state, permanent):
+        return None
+    spec = registry.EFFECT_REGISTRY[permanent.card_def.effect_id]["filter_mana"]
+    taps = not spec.get("once_each_turn")
+    own = tuple(source_mana_units(state, permanent, exclude=exclude)) if taps else ()
+    return Filter((own, frozenset(spec["colors"])))
+
+
 def source_mana_units(state, permanent, exclude=()):
     """The mana units `permanent` could still contribute, or () if it can't
     be tapped for mana right now. A "unit" is one mana symbol, as the
@@ -516,7 +554,8 @@ def source_mana_units(state, permanent, exclude=()):
 def available_mana_units(state, exclude=()):
     """Every mana unit the ACTIVE player could still put toward a cost right
     now: one per floating pool pip, plus whatever each untapped, available
-    source would produce (source_mana_units).
+    source would produce (source_mana_units), plus a Filter per usable mana
+    filter (filter_unit).
 
     exclude: permanents to treat as already gone from the battlefield --
     both their own contribution AND any OTHER source's "count"/"count_all"
@@ -535,6 +574,9 @@ def available_mana_units(state, exclude=()):
         if p in exclude:
             continue
         units.extend(source_mana_units(state, p, exclude=exclude))
+        f = filter_unit(state, p, exclude=exclude)
+        if f is not None:
+            units.append(f)
     return units
 
 
@@ -560,8 +602,12 @@ def can_pay(units, cost):
 
     An EitherOr unit (a multi-symbol source with a granted ability) is resolved by trying each of its alternatives and
     asking the two conditions above of the resulting flat list: exact, and exponential only in the number of such
-    sources (one or two at most).
+    sources (one or two at most). A Filter unit is resolved first, the same way: unused, or used on each distinct
+    input unit (that unit and the filter's own mana out, one unit of its output in).
     Pure (no mutation)."""
+    filters = [u for u in units if isinstance(u, Filter)]
+    if filters:
+        return _can_pay_filtered([u for u in units if not isinstance(u, Filter)], filters, cost)
     choices = [u for u in units if isinstance(u, EitherOr)]
     if choices:
         plain = [u for u in units if not isinstance(u, EitherOr)]
@@ -569,6 +615,32 @@ def can_pay(units, cost):
             _can_pay_flat(plain + [unit for alt in combo for unit in alt], cost)
             for combo in product(*(c.alternatives for c in choices)))
     return _can_pay_flat(units, cost)
+
+
+def _can_pay_filtered(units, filters, cost):
+    """can_pay with the mana filters `filters` each used at most once, in any order of inputs.
+    # ponytail: tries every input per filter; a game holds two or three filters at most."""
+    if not filters:
+        return can_pay(units, cost)
+    f, rest = filters[0], filters[1:]
+    if _can_pay_filtered(units, rest, cost):
+        return True
+    base = list(units)
+    for unit in f.self_units:
+        if unit not in base:
+            return False  # an earlier filter's input was this one's own mana: it can't also tap to filter
+        base.remove(unit)
+    for unit in set(base):
+        if isinstance(unit, EitherOr):  # one symbol of one way of tapping it pays the {1}; the rest stay
+            leftovers = [list(alt[:i] + alt[i + 1:]) for alt in unit.alternatives for i in range(len(alt))]
+        else:
+            leftovers = [[]]
+        for left in leftovers:
+            after = list(base)
+            after.remove(unit)
+            if _can_pay_filtered(after + left + [f.output], rest, cost):
+                return True
+    return False
 
 
 def _can_pay_flat(units, cost):
@@ -667,7 +739,8 @@ def _mana_tap_removes_self(state, permanent):
 
 def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None):
     """available_mana_units as it WOULD be after a hypothetical mana action:
-    every permanent in `tapped` loses its still-available units, every color
+    every permanent in `tapped` loses its still-available units (its Filter
+    included), every color
     in `spent` loses one pool pip, and each entry in `produced` adds one
     unit that could be any of those colors.
 
@@ -705,6 +778,9 @@ def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None):
     excl = {own_ability_tap} if dying else ()
     units = list(available_mana_units(state, exclude=excl))
     for permanent in tapped:
+        f = filter_unit(state, permanent, exclude=excl)
+        if f is not None and f in units:
+            units.remove(f)  # tapped (or used): its filter is gone too
         if dying and permanent is own_ability_tap:
             continue  # already excluded from the baseline above -- don't double-subtract
         for unit in source_mana_units(state, permanent, exclude=excl):

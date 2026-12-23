@@ -96,25 +96,6 @@ def execute_may_cast(state, do_cast):
     complete_resolution(state, do_cast)
 
 
-_ANY_COLORS = ("W", "U", "B", "R", "G")  # "any color" -- the five colors, never colorless {C}
-
-
-def begin_choose_mana_color(state, on_complete):
-    """"Add one mana of any color" (Chromatic Star): the activating player picks
-    one of the five colors. A mana ability, so it resolves immediately (no
-    stack); on_complete(state, color) is what actually adds the mana. Always
-    has five legal options, so it never softlocks."""
-    begin_resolution(state, "choose_mana_color", on_complete)
-
-
-def choose_mana_color_options(state):
-    return list(_ANY_COLORS)
-
-
-def execute_choose_mana_color(state, color):
-    complete_resolution(state, color)
-
-
 def begin_choose_cast_mode(state, card_def, modes, on_complete):
     """A modal spell's mode choice (601.2b: chosen as the spell is cast,
     before its total cost is calculated) -- shared "Mode 1".."Mode 5"

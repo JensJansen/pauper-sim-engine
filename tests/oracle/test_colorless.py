@@ -308,12 +308,11 @@ def test_treasure_token():
 #  battlefield, draw a card."  {1}.
 def test_chromatic_star_mana_and_draw():
     assert Game(me=seat(bf=["Island"], hand=["Chromatic Star"])).can("Cast Chromatic Star")
-    assert not Game(me=seat(bf=["Chromatic Star"])).can("Activate Chromatic Star (sac)")
+    assert not Game(me=seat(bf=["Chromatic Star"])).can("Filter Chromatic Star, paying U")  # nothing to pay {1} with
     g = Game(me=seat(bf=["Chromatic Star", "Island"], library=["Plains"]))
-    g.do("Activate Chromatic Star (sac)")
-    while g.paying():
-        g.pay()
-    g.do("Add mana: R")
+    g.do("Tap Island")
+    g.do("Filter Chromatic Star, paying U")
+    g.do("Produce R")
     assert g.me.mana_pool == {"R": 1} and g.gy_names() == ["Chromatic Star"]
     g.resolve()
     assert g.hand_names() == ["Plains"]
@@ -326,11 +325,13 @@ def test_chromatic_star_draws_when_destroyed_too():
     assert "Plains" in g.hand_names()
 
 
-@XF("D-29")
 def test_chromatic_star_is_a_mana_ability_usable_while_paying():
     """Island -> {1} for the Star -> {R} for Lightning Bolt: the Star's ability is a mana ability (605.1a)."""
-    g = Game(me=seat(bf=["Island", "Chromatic Star"], hand=["Lightning Bolt"]), phase=Phase.END)
+    g = Game(me=seat(bf=["Island", "Chromatic Star"], hand=["Lightning Bolt"], library=["Plains"]), phase=Phase.END)
     assert g.can("Cast Lightning Bolt")
+    g.cast("Cast Lightning Bolt", "Target any: opponent", taps=["Tap Island", "Filter Chromatic Star, paying U", "Produce R"])
+    g.resolve()
+    assert g.opp.life_total == 17 and g.gy_names() == ["Chromatic Star", "Lightning Bolt"] and g.hand_names() == ["Plains"]
 
 
 # ---------------------------------------------------------------- Ichor Wellspring

@@ -16,10 +16,10 @@ from ..effects.shared import (
  shuffle_library, set_tapped, tap_for_cost,
 )
 from ..effects.stack import push_ability_to_stack, push_to_stack
-from ..effects.state_based import check_state_based_actions, leave_battlefield
+from ..effects.state_based import check_state_based_actions, leave_battlefield, sacrifice_to_graveyard
 from ..effects.stats import can_be_targeted, controller_idx, enchantment_count, has_keyword, permanent_power, permanent_toughness
 from ..effects.tokens import (
-    ELDRAZI_SPAWN_TOKEN_CARD_DEF, FOOD_TOKEN_CARD_DEF, activate_eldrazi_spawn_sac, activate_food_sac, create_token,
+    ELDRAZI_SPAWN_TOKEN_CARD_DEF, FOOD_TOKEN_CARD_DEF, activate_food_sac, create_token,
 )
 from ..effects import undercity
 from ..effects.win_check import deal_damage, gain_life, queue_damage_life_triggers
@@ -1131,12 +1131,12 @@ GREEN_EFFECT_REGISTRY = {
         "pending_kinds": {"malevolent_rumble"},
     },
     EffectId.ELDRAZI_SPAWN_TOKEN: {
-        "activated_abilities": {
-            "sac": {
-                "legal": lambda state, permanent: True,
-                "taps": False, "resolve": lambda state, permanent: activate_eldrazi_spawn_sac(state, permanent),
-            },
-        },
+        # "Sacrifice this token: Add {C}." -- a mana ability (605.1a) with no {T} in its cost, so summoning sickness
+        # and being tapped never gate it; the sacrifice is its cost (Writhing Chrysalis's on_sacrifice sees it).
+        "mana": ("fixed", "C"),
+        "mana_no_tap": True,
+        "on_tap": lambda state, permanent: sacrifice_to_graveyard(state, permanent),
+        "mana_tap_removes_self": lambda state, permanent: True,
     },
     # --- G12: initiative / Undercity ---
     EffectId.AVENGING_HUNTER: {

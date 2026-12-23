@@ -108,24 +108,35 @@ def _cost_needs(cost):
     return need, cost.get("generic", 0)
 
 
+FILTER_INPUT = "+1"  # a mana filter's own {1}: one more mana owed, payable by any symbol
+
+
 def payable(pool, sources, cost):
     """Can `cost` be paid from the floating `pool` (list of colour symbols) plus `sources` (a list; each entry is a list of
     ALTERNATIVES, each alternative a list of symbols produced together by that source)? Exact: it tries every
     alternative of every source, applying each produced symbol to its own coloured need first (never worse than
-    spending it on generic), and asks whether some combination zeroes the cost."""
+    spending it on generic), and asks whether some combination zeroes the cost. A FILTER_INPUT in an alternative is a
+    mana filter's {1}: paid from a spare symbol already made, else owed like generic (so the order of sources is moot)."""
     need, generic = _cost_needs(cost)
     colors = tuple(need)
 
     def apply(state, symbols):
-        left, gen = list(state[0]), state[1]
+        left, gen, spare = list(state[0]), state[1], state[2]
         for s in symbols:
-            if s in colors and left[colors.index(s)] > 0:
+            if s == FILTER_INPUT:
+                if spare > 0:
+                    spare -= 1
+                else:
+                    gen += 1
+            elif s in colors and left[colors.index(s)] > 0:
                 left[colors.index(s)] -= 1
             elif gen > 0:
                 gen -= 1
-        return (tuple(left), gen)
+            else:
+                spare += 1
+        return (tuple(left), gen, spare)
 
-    frontier = {apply((tuple(need[c] for c in colors), generic), pool)}
+    frontier = {apply((tuple(need[c] for c in colors), generic, 0), pool)}
     for alts in sources:
         frontier = {apply(st, alt) for st in frontier for alt in alts}
         if any(not any(st[0]) and st[1] == 0 for st in frontier):
@@ -159,10 +170,35 @@ def source_gate_open(state, p):
     return True
 
 
+def _filter_alternatives(state, p):
+    """A mana filter's ways to be used now ("{1}[, {T}][, Sacrifice]: Add one mana of <colors>", 605.1a), each
+    [FILTER_INPUT, colour]; [] when it has none or can't be used (tapped, or Barrels' once-each-turn spent)."""
+    spec = REG.get(p.card_def.effect_id, {}).get("filter_mana")
+    if spec is None:
+        return []
+    if spec.get("once_each_turn"):
+        if p.flags.get("used_this_turn", False):
+            return []
+    elif p.tapped or (p.card_type == CardType.CREATURE and p.summoning_sick):
+        return []
+    return [[FILTER_INPUT, c] for c in sorted(spec["colors"])]
+
+
 def source_alternatives(state, p, exclude=()):
     """What `p` could add if tapped for mana right now, as a list of alternatives (see `payable`), or None when it
     cannot be tapped. Follows the card data: native ability, plus either/or grants from Auras, plus bonus symbols that
-    ride along with every tap."""
+    ride along with every tap, plus a mana filter's ways of being used (_filter_alternatives) -- a {T} filter instead of
+    its own mana, a no-{T} one (Barrels) beside it, and either may go unused."""
+    own = _source_alternatives(state, p, exclude)
+    filters = _filter_alternatives(state, p)
+    if not filters:
+        return own
+    if REG[p.card_def.effect_id]["filter_mana"].get("once_each_turn"):  # no {T}: beside its own mana
+        return [alt + f for alt in (own or [[]]) for f in [[]] + filters]
+    return (own or [[]]) + filters  # a {T} filter: its own mana, or the filter
+
+
+def _source_alternatives(state, p, exclude=()):
     entry = REG.get(p.card_def.effect_id, {})
     if entry.get("mana_extra_choose") is not None:  # AUTHORIZED saruli-supply-excluded
         return None
@@ -398,8 +434,6 @@ def _pending_labels(state, me, pend):
             out.add("Choose no target")
     if kind == "choose_room":
         out |= {f"Enter room: {r}" for r in pend["options"]}
-    if kind == "choose_mana_color":
-        out |= {f"Add mana: {c}" for c in COLORS}
     if kind == "choose_cast_x":
         for x in range(pend["max_x"] + 1):
             c = dict(pend["base_cost"])

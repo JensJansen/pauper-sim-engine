@@ -45,11 +45,11 @@ from game.effects.stack import push_to_stack, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions
 from game.effects.stats import can_be_targeted, has_keyword, permanent_power, permanent_toughness
 from game.effects.tokens import (
-    FOOD_TOKEN_CARD_DEF, SKELETON_TOKEN_CARD_DEF, activate_eldrazi_spawn_sac, activate_food_sac, create_token,
+    FOOD_TOKEN_CARD_DEF, SKELETON_TOKEN_CARD_DEF, activate_food_sac, create_token,
 )
 from game.effects.triggers import promote_triggers_to_stack
 from game.mana import (
-    COLORS, activate_mana_source, execute_pool_spend, mana_ability_options, mana_output, pool_spend_options,
+    COLORS, activate_mana_source, available_mana_units, execute_pool_spend, mana_ability_options, mana_output, pool_spend_options,
     tap_summoning_locked,
 )
 from game.resolution import (
@@ -93,14 +93,16 @@ def test_malevolent_rumble_take_creature():
 
 
 def test_eldrazi_spawn_token_sac_ability():
-    """Eldrazi Spawn token: "Sacrifice: Add {C}" floats mana with no {T}, and is never tagged as single-pip burn."""
+    """Eldrazi Spawn token: "Sacrifice: Add {C}" is a mana ability with no {T} (summoning sickness never gates it),
+    counted as an available source, and never tagged as single-pip burn."""
     state, _rumble = _malevolent_rumble_cast()
     spawn = state.battlefield[0]
     assert state.mana_pool == {}
-    activate_eldrazi_spawn_sac(state, spawn)
+    assert spawn.summoning_sick and available_mana_units(state) == [frozenset({"C"})]
+    activate_mana_source(state, spawn)
     assert state.battlefield == []  # sacrificed -- token ceases to exist
     assert state.mana_pool == {"C": 1}
-    assert state.mana_pool_single_pip == {}  # forced untagged, not the usual 1-symbol tag
+    assert state.mana_pool_single_pip == {}  # the sacrificed source excuses its own pip (discount_departing_source)
 
 
 def test_malevolent_rumble_decline():

@@ -51,9 +51,9 @@ from ..effects.state_based import check_state_based_actions, leave_battlefield, 
 from ..effects.stats import can_be_targeted, permanent_power
 from ..effects.tokens import activate_blood_sac, activate_clue_sac, activate_map_sac
 from ..effects.win_check import deal_damage, gain_life
-from ..mana import COLORS, float_mana
+from ..mana import COLORS
 from ..resolution import (
-    begin_choose_any_target, begin_choose_graveyard_card, begin_choose_mana_color,
+    begin_choose_any_target, begin_choose_graveyard_card,
     begin_choose_permanent, begin_choose_target_player, begin_choose_up_to_graveyard, begin_may_cast, begin_pay_unless,
     begin_scry_surveil, begin_search_fetch, scry, surveil,
 )
@@ -120,7 +120,7 @@ COLORLESS_CARD_CATALOG = {
 
     # --- G8: artifact value engines (grixis_affinity / jund_wildfire) ---
     "Ichor Wellspring": CardDef("Ichor Wellspring", CardType.ARTIFACT, {"generic": 2}, EffectId.ICHOR_WELLSPRING),
-    "Chromatic Star": CardDef("Chromatic Star", CardType.ARTIFACT, {"generic": 1}, EffectId.CHROMATIC_STAR, sac_ability_cost={"generic": 1}),
+    "Chromatic Star": CardDef("Chromatic Star", CardType.ARTIFACT, {"generic": 1}, EffectId.CHROMATIC_STAR),
     "Nihil Spellbomb": CardDef("Nihil Spellbomb", CardType.ARTIFACT, {"generic": 1}, EffectId.NIHIL_SPELLBOMB, sac_ability_cost={}),
     "Lembas": CardDef("Lembas", CardType.ARTIFACT, {"generic": 2}, EffectId.LEMBAS, sac_ability_cost={"generic": 2}, subtypes=("Food",)),
 }
@@ -129,18 +129,6 @@ COLORLESS_CARD_CATALOG = {
 def ichor_wellspring_draw(state, *_a):
     """ETB and dies both "draw a card"."""
     state.draw(1)
-
-
-def chromatic_star_mana(state, permanent):
-    """{1}, {T}, Sacrifice: Add one mana of any color. Sacrificing fires its
-    dies-trigger (draw); the activating player then chooses a color."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (draw)
-
-    def _add_color(state, color):
-        float_mana(state, [color])
-        state.log_event("mana_tap", permanent=(permanent.card_def.name, permanent.slot), mode="chromatic_star", produced=[color])
-
-    begin_choose_mana_color(state, _add_color)
 
 
 def nihil_spellbomb_sac(state, permanent):
@@ -637,7 +625,7 @@ COLORLESS_EFFECT_REGISTRY = {
     },
     EffectId.BARRELS_OF_BLASTING_JELLY: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
-        "filter_mana": {"colors": set(COLORS)},
+        "filter_mana": {"colors": set(COLORS), "once_each_turn": True},  # "{1}: Add one mana of any color. Activate only once each turn."
         "activated_abilities": {
             "blast": {
                 "cost_key": "blast_ability_cost",
@@ -736,11 +724,11 @@ COLORLESS_EFFECT_REGISTRY = {
     },
     EffectId.CHROMATIC_STAR: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
-        "activated_abilities": {
-            "sac": {"cost_key": "sac_ability_cost", "taps": True, "resolve": lambda state, permanent: chromatic_star_mana(state, permanent)},
-        },
+        # "{1}, {T}, Sacrifice: Add one mana of any color" -- a mana ability (605.1a), so a mana filter: usable
+        # mid-payment and counted toward affordability (game.mana.Filter). The sacrifice is part of its cost.
+        "filter_mana": {"colors": set(COLORS), "sacrifice": True},
+        "mana_tap_removes_self": lambda state, permanent: True,  # never also fodder for a sacrifice cost it pays for
         "ltb_trigger": lambda state, permanent: ichor_wellspring_draw(state),  # dies -> draw
-        "pending_kinds": {"choose_mana_color"},  # "add one mana of any color" color choice
     },
     EffectId.NIHIL_SPELLBOMB: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},

@@ -243,7 +243,7 @@ def test_writhing_chrysalis_grows_when_i_sacrifice_another_eldrazi():
     g = Game(me=seat(bf=["Mountain", "Forest", "Forest", "Forest"], hand=["Writhing Chrysalis"]))
     g.cast("Cast Writhing Chrysalis")
     g.resolve()
-    g.do("Activate Eldrazi Spawn (sac)")
+    g.do("Tap Eldrazi Spawn")
     g.resolve()
     c = g.perm("Writhing Chrysalis")
     assert c.counters.get("+1/+1") == 1 and g.power(c) == 3 and g.toughness(c) == 4

@@ -96,12 +96,13 @@ def jagged_barrens_etb(state, permanent):
     push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False)
 
 
-def cast_writhing_chrysalis(state, card_def):
-    """{2}{R}{G} Devoid: when you cast this spell, create two 0/1 Eldrazi
-    Spawn, then the 2/3 enters on resolution."""
+def writhing_chrysalis_when_cast(state):
+    """{2}{R}{G} Devoid: "When you cast this spell, create two 0/1 colorless
+    Eldrazi Spawn" -- a cast trigger (stack.on_cast_trigger queues it), on
+    the stack above the spell and resolving first; the 2/3 enters when the
+    spell itself resolves."""
     create_token(state, ELDRAZI_SPAWN_TOKEN_CARD_DEF)
     create_token(state, ELDRAZI_SPAWN_TOKEN_CARD_DEF)
-    push_to_stack(state, card_def, lambda st, cd: cast_permanent_from_hand(st, cd))
 
 
 def _writhing_chrysalis_on_sacrifice(state, permanent, sacrificed_card_def):
@@ -214,10 +215,8 @@ MULTICOLOR_EFFECT_REGISTRY = {
         "pending_kinds": {"choose_any_target"},
     },
     EffectId.WRITHING_CHRYSALIS: {
-        "cast": {
-            "resolve": lambda state, card_def: cast_writhing_chrysalis(state, card_def),
-            "precast_choice": True,  # the two Eldrazi Spawn are made as it's cast, then it enters
-        },
+        "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
+        "when_cast": lambda state: writhing_chrysalis_when_cast(state),  # two Eldrazi Spawn, a trigger on the stack
         "keywords": {"reach"},
         "on_sacrifice": lambda state, permanent, sacrificed_card_def: _writhing_chrysalis_on_sacrifice(state, permanent, sacrificed_card_def),
     },

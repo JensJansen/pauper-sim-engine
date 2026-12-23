@@ -5,11 +5,11 @@ import pytest
 from game import mana, registry, resolution
 from game.cards import CardDef, CardType, EffectId, card_colors, is_artifact
 from game.catalog.blue_cards import islandcycle_lorien_revealed
-from game.catalog.multicolor_cards import cast_agony_warp, cast_terminate, cast_writhing_chrysalis
-from game.effects.casting import enters_battlefield
+from game.catalog.multicolor_cards import cast_agony_warp, cast_terminate
+from game.effects.casting import cast_permanent_from_hand, enters_battlefield
 from game.effects.combat import can_block
 from game.effects.shared import affinity_reduction
-from game.effects.stack import push_to_stack, resolve_top_of_stack
+from game.effects.stack import begin_cast, push_to_stack, resolve_top_of_stack
 from game.effects.stats import can_be_targeted, permanent_power, permanent_toughness
 from game.effects.triggers import promote_triggers_to_stack
 from game.state import GameState, Permanent, PlayerState
@@ -65,13 +65,19 @@ def test_agony_warp_same_creature_stacks_to_minus_three_three():
 
 
 def test_writhing_chrysalis_devoid_eldrazi_spawn_and_sacrifice_counter():
-    """Cast creates two Eldrazi Spawn immediately; the 2/3 enters as
-    colorless (Devoid) on resolution. Sacrificing another Eldrazi triggers
-    +1/+1, queued and placed on the stack, not applied immediately."""
+    """Casting it triggers (two Eldrazi Spawn), the trigger above the spell
+    on the stack; the 2/3 enters as colorless (Devoid) on resolution.
+    Sacrificing another Eldrazi triggers +1/+1, queued and placed on the
+    stack, not applied immediately."""
     state = GameState(on_the_play=True)
-    state.hand = [registry.CARD_DEFS["Writhing Chrysalis"]]
-    cast_writhing_chrysalis(state, registry.CARD_DEFS["Writhing Chrysalis"])
-    assert sum(1 for p in state.battlefield if p.card_def.name == "Eldrazi Spawn") == 2  # made at cast
+    chrysalis = registry.CARD_DEFS["Writhing Chrysalis"]
+    state.hand = [chrysalis]
+    begin_cast(state, chrysalis, None, lambda s: push_to_stack(s, chrysalis, lambda st, cd: cast_permanent_from_hand(st, cd)))
+    assert [e["type"] for e in state.trigger_queue] == ["when_cast"] and not state.battlefield  # no Spawn yet
+    promote_triggers_to_stack(state)
+    assert len(state.stack) == 2
+    resolve_top_of_stack(state)  # the cast trigger resolves first
+    assert sum(1 for p in state.battlefield if p.card_def.name == "Eldrazi Spawn") == 2
     resolve_top_of_stack(state)  # Writhing enters
     wr = next(p for p in state.battlefield if p.card_def.name == "Writhing Chrysalis")
     assert card_colors(wr.card_def) == set()  # Devoid -> colorless

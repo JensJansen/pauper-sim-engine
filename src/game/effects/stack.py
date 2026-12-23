@@ -10,10 +10,15 @@ from ..cards import CardType
 
 
 def on_cast_trigger(state, card_def):
-    """A "whenever you cast an instant/sorcery" ability (Guttersnipe).
-    Queues the trigger (state.trigger_queue) rather than running it inline;
-    game.turn's priority round promotes it above the triggering spell once
-    the cast is fully done. Every cast path calls this identically."""
+    """The spell `card_def` has just become cast (601.2i): queue its own
+    "when you cast this spell" trigger (registry "when_cast": Writhing
+    Chrysalis) and every "whenever you cast an instant/sorcery" ability
+    (Guttersnipe). Queued (state.trigger_queue) rather than run inline;
+    game.turn's priority round promotes them above the triggering spell
+    once the cast is fully done. Every cast path calls this identically."""
+    if registry.EFFECT_REGISTRY.get(card_def.effect_id, {}).get("when_cast") is not None:
+        state.log_event("trigger_fired", source=card_def.name, trigger_kind="when_cast", triggering_card=card_def.name)
+        state.trigger_queue.append({"type": "when_cast", "card_def": card_def})
     if card_def.card_type not in (CardType.INSTANT, CardType.SORCERY):
         return
     for permanent in state.battlefield:

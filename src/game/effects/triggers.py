@@ -111,6 +111,13 @@ def _trigger_resolve(entry):
             if hook is not None:
                 hook(state, permanent, sacrificed_card_def)
         return resolve
+    if entry["type"] == "when_cast":
+        # "When you cast this spell" (Writhing Chrysalis) -- stack.
+        # on_cast_trigger queued it; resolves above the spell, whatever
+        # became of the spell meanwhile.
+        def resolve(state, card_def):
+            registry.EFFECT_REGISTRY[card_def.effect_id]["when_cast"](state)
+        return resolve
     if entry["type"] == "damage_life":
         # Armadillo Cloak: "whenever enchanted creature deals damage, you
         # gain that much life" -- win_check.queue_damage_life_triggers queued

@@ -257,13 +257,14 @@ def test_writhing_chrysalis_ignores_a_non_eldrazi_sacrifice():
     assert not g.perm("Writhing Chrysalis").counters.get("+1/+1")
 
 
-@XF("D-31")
 def test_writhing_chrysalis_cast_trigger_uses_the_stack():
     """'When you cast this spell' is a triggered ability (603.2): it goes on the stack above the spell; the Spawn exist
-    only once it resolves (engine: made as part of casting, no trigger on the stack)."""
+    only once it resolves."""
     g = Game(me=seat(bf=["Mountain", "Forest", "Forest", "Forest"], hand=["Writhing Chrysalis"]))
     g.cast("Cast Writhing Chrysalis")
     assert len(g.stack_names()) == 2 and g.perm("Eldrazi Spawn") is None
+    g.resolve()
+    assert len(g.perms("Eldrazi Spawn")) == 2 and g.perm("Writhing Chrysalis") is not None
 
 
 # ---------------------------------------------------------------- lands

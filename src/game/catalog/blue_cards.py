@@ -15,7 +15,7 @@ from ..effects.shared import (
     affinity_reduction, discard_from_hand_to_graveyard, find_to_hand, graveyard_instant_sorcery_count, mill,
     set_tapped,
 )
-from ..effects.stack import counter_spell, push_ability_to_stack, push_to_stack
+from ..effects.stack import add_cast_cost, counter_spell, push_ability_to_stack, push_to_stack
 from ..effects.state_based import departing_card_def, sacrifice_to_graveyard
 from ..effects.combat import remove_from_combat
 from ..effects.stats import can_be_targeted, controller_idx
@@ -166,35 +166,34 @@ def _sleep_escape_legal(state):
 
 
 def escape_sleep_of_the_dead(state, inst):
-    """Escape: {2}{U} + exile three other graveyard cards, then Sleep leaves
-    the graveyard and taps a target creature (chosen at cast).
+    """Escape: {2}{U} + exile three other graveyard cards. Sleep leaves the
+    graveyard as it's cast, the target creature is chosen (601.2c), then the
+    mana and the three-card exile are paid (601.2g-h); it taps the target on
+    resolution.
 
     inst: the exact graveyard CardInstance being escaped, removed by object
     identity; also the exclusion passed to _exile_n_other_from_graveyard."""
     sleep_inst = inst
+    state.graveyard.remove(sleep_inst)  # exiled after resolution
+    idx = state.active_idx
+    add_cast_cost(state, lambda s, done: _exile_n_other_from_graveyard(s, 3, sleep_inst, done))
 
-    def _after_exile(state):
-        state.graveyard.remove(sleep_inst)  # exiled after resolution
-        idx = state.active_idx
+    def _on_target(state, descriptor):
+        captured = capture_any_target(state, descriptor)
 
-        def _on_target(state, descriptor):
-            captured = capture_any_target(state, descriptor)
+        def _resolve(state, cd):
+            if captured is None or not target_still_legal(state, captured):
+                _log_target_fizzle(state, cd, None)
+                return
+            _sleep_tap_skip(state, captured[1])
 
-            def _resolve(state, cd):
-                if captured is None or not target_still_legal(state, captured):
-                    _log_target_fizzle(state, cd, None)
-                    return
-                _sleep_tap_skip(state, captured[1])
+        push_to_stack(state, sleep_inst, _resolve, reserves_hand_card=False, is_spell=True,
+                      targets=() if captured is None else (captured,))
 
-            push_to_stack(state, sleep_inst, _resolve, reserves_hand_card=False, is_spell=True,
-                          targets=() if captured is None else (captured,))
-
-        begin_choose_any_target(
-            state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, idx),
-            _on_target, allow_players=False,
-        )
-
-    _exile_n_other_from_graveyard(state, 3, sleep_inst, _after_exile)
+    begin_choose_any_target(
+        state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, idx),
+        _on_target, allow_players=False,
+    )
 
 
 def sewer_cam_tap_or_untap(state, source_card_def):
@@ -375,7 +374,8 @@ def flashback_deep_analysis(state, inst):
     inst: the exact graveyard CardInstance being flashed back, removed by
     object identity."""
     state.graveyard.remove(inst)
-    lose_life(state, 3, reason="deep_analysis_flashback")
+    # The 3 life is paid after the target is chosen and the mana paid (601.2c, 601.2g-h).
+    add_cast_cost(state, lambda s, done: (lose_life(s, 3, reason="deep_analysis_flashback"), done(s)))
     _deep_analysis_choose_and_push(state, inst, lambda s, cd: None, reserves_hand_card=False, exiles_on_resolve=True)
 
 

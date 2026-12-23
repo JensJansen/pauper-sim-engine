@@ -45,6 +45,8 @@ MUTATIONS = [
     (R, "def _pass_legal(state):\n    if state.pending_resolution is not None:\n        return False",
      "def _pass_legal(state):\n    state.rng.random()\n    if state.pending_resolution is not None:\n        return False",
      "computing the mask consumes randomness"),
+    (GM, '    if state.cast_in_flight is not None and pending["kind"] not in PAYMENT_PENDING_KINDS:\n        return True\n', "",
+     "mana abilities offered while a spell's targets are being chosen (601.2c comes before the payment)"),
     # --- casting ---
     (C, "        if not payable_keeping_extra_cost(state, _effective_cast_cost(state, card_def), extra_legal):\n            return False\n        return extra_legal is None or extra_legal(state)",
      "        return extra_legal is None or extra_legal(state)", "a spell is offered without checking it can be paid for"),

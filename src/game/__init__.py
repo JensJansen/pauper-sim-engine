@@ -70,7 +70,10 @@ from .effects.undercity import (
 )
 from .effects.madness_and_plot import execute_madness_cast, plot_to_exile
 from .effects.shared import find_and_remove_by_name
-from .effects.stack import counter_spell, on_cast_trigger, push_ability_to_stack, push_to_stack, resolve_top_of_stack
+from .effects.stack import (
+    add_cast_cost, begin_cast, counter_spell, on_cast_trigger, pay_cast_cost_then, push_ability_to_stack, push_to_stack,
+    resolve_top_of_stack,
+)
 from .effects.state_based import HAND_SIZE_LIMIT, cleanup_step
 from .effects.stats import creature_keywords, enchanting_by_target, enchantment_count, has_keyword, permanent_power, permanent_toughness
 from .effects.tokens import (

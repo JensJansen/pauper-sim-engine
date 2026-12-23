@@ -3,8 +3,8 @@ no-pending-resolution gate sentinel (used by _actions_cast,
 _actions_cast_altzone, _actions_combat, _actions_resolution) and
 _hand_count_available, shared by _actions_cast and _actions_cast_altzone.
 Lives here rather than in either of them to avoid a cast <-> cast_altzone
-import cycle. Also `_begin_cast_payment`, the one place a cast opens its mana payment (cast, precast-choice and
-flashback paths all share it)."""
+import cycle. Also the checks a spell's non-mana precondition (its registry `extra_legal`) puts on its mana payment;
+game.effects.stack.begin_cast stamps it on the open payment as pending["extra_legal"]."""
 import itertools
 
 import game
@@ -68,16 +68,6 @@ def cast_extra_legal(name, key="cast"):
     return spec.get("legal" if key == "flashback" else "extra_legal")
 
 
-def _begin_cast_payment(state, cost, on_complete, extra_legal):
-    """game.begin_pay_cost for a cast, plus the spell's own non-mana precondition (its registry `extra_legal`, e.g. "you
-    control something to sacrifice") recorded on the open payment as pending["extra_legal"], so every later tap is judged
-    by `unusable_for_extra_cost` (601.2h: all costs are paid together, so the cast cannot be finished without it)."""
-    game.begin_pay_cost(state, cost, on_complete=on_complete)
-    pending = state.pending_resolution
-    if extra_legal is not None and pending is not None and pending["kind"] == "pay_cost" and pending["on_complete"] is on_complete:
-        pending["extra_legal"] = extra_legal
-
-
 def extra_cost_holds_without(state, extra_legal, gone):
     """Would `extra_legal(state)` still hold with the permanents `gone` off the battlefield? Pure (they are put back)."""
     battlefield = state.battlefield
@@ -129,7 +119,6 @@ def payable_keeping_extra_cost(state, cost, extra_legal):
 
 __all__ = [
     '_GATE_NO_PENDING',
-    '_begin_cast_payment',
     'cast_extra_legal',
     'taps_away',
     'extra_cost_holds_without',

@@ -427,6 +427,11 @@ class GameState:
         # begin_pay_cost path that skips push_to_stack.
         self.casting_depth = 0
 
+        # None, or the spell being cast through game.effects.stack.begin_cast: {"card", "cost", "extra_legal",
+        # "paid", optional "extra_cost"}. Set while its targets (601.2c) are chosen and its cost (601.2g-h) is paid;
+        # cleared by the push_to_stack that puts it on the stack. Reset with casting_depth at every fresh priority round.
+        self.cast_in_flight = None
+
         # None, or a dict describing an in-progress GATE-FREE mana ability's
         # own multi-step choice -- Saruli Caretaker's "tap another
         # creature, then choose a color", a mana filter's "pay the

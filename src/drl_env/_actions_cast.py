@@ -9,7 +9,7 @@ import game
 
 from ._actions_cast_altzone import _with_chosen_copy
 from ._actions_common import (
-    _GATE_NO_PENDING, _begin_cast_payment, _hand_count_available, cast_extra_legal, distinct_copies, payable_keeping_extra_cost,
+    _GATE_NO_PENDING, _hand_count_available, cast_extra_legal, distinct_copies, payable_keeping_extra_cost,
 )
 
 # Shared button-count caps for choose_cast_mode/choose_cast_x/
@@ -89,28 +89,24 @@ def _cast_legal(name, extra_legal, speed):
 def _cast_execute(name, resolve):
     def execute(state):
         card_def = game.CARD_DEFS[name]
-        def _after_pay(s):
-            # 601.2i: not "cast" until cost is paid, so a cast trigger fires here.
-            game.on_cast_trigger(s, card_def)
-            # Cast but not yet resolved -- push onto the stack rather than
-            # resolving immediately, so priority can pass first.
-            game.push_to_stack(s, card_def, resolve)
-        _begin_cast_payment(state, _effective_cast_cost(state, card_def), _after_pay, cast_extra_legal(name))
+        # Nothing to choose before paying: push_to_stack pays at once, and the
+        # spell is cast (on_cast_trigger, 601.2i) only once it's on the stack.
+        game.begin_cast(state, card_def, _effective_cast_cost(state, card_def),
+                        lambda s: game.push_to_stack(s, card_def, resolve), cast_extra_legal(name))
     return execute
 
 
 def _precast_choice_execute(name, resolve):
     """Cast-like execute for a card whose `resolve` must settle a target
     (cast_aura) or additional cost (cast_crop_rotation) before the spell is
-    fully cast, not on resolution. Unlike _cast_execute, `resolve` is called
-    directly as pay_cost's on_complete and pushes to the stack itself.
-    Selected via a cast/cast_modes spec's "precast_choice": True flag."""
+    fully cast, not on resolution. `resolve` runs first (601.2c: targets are
+    chosen before the cost is paid) and pushes to the stack itself; its
+    push_to_stack opens the mana payment (game.begin_cast). Selected via a
+    cast/cast_modes spec's "precast_choice": True flag."""
     def execute(state):
         card_def = game.CARD_DEFS[name]
-        def _after_pay(s):
-            game.on_cast_trigger(s, card_def)
-            resolve(s, card_def)
-        _begin_cast_payment(state, _effective_cast_cost(state, card_def), _after_pay, cast_extra_legal(name))
+        game.begin_cast(state, card_def, _effective_cast_cost(state, card_def), lambda s: resolve(s, card_def),
+                        cast_extra_legal(name))
     return execute
 
 
@@ -148,10 +144,7 @@ def _x_precast_choice_execute(name, cost, resolve):
     cost)."""
     def execute(state):
         card_def = game.CARD_DEFS[name]
-        def _after_pay(s):
-            game.on_cast_trigger(s, card_def)
-            resolve(s, card_def)
-        game.begin_pay_cost(state, cost, on_complete=_after_pay)
+        game.begin_cast(state, card_def, cost, lambda s: resolve(s, card_def))
     return execute
 
 
@@ -277,12 +270,13 @@ def _modal_execute(name, mode_items):
                 cost = _effective_cast_cost(state, card_def)
             resolve = mode_spec["resolve"]
 
+            if mode_spec.get("precast_choice"):
+                game.begin_cast(state, card_def, cost, lambda s: resolve(s, card_def))
+                return
+
             def _after_pay(s):
                 game.on_cast_trigger(s, card_def)
-                if mode_spec.get("precast_choice"):
-                    resolve(s, card_def)
-                else:
-                    game.push_to_stack(s, card_def, resolve)
+                game.push_to_stack(s, card_def, resolve)
             game.begin_pay_cost(state, cost, on_complete=_after_pay)
 
         game.begin_choose_cast_mode(state, card_def, modes_for_gate, _after_mode)
@@ -344,12 +338,13 @@ def _x_modal_execute(name, mode_items):
                 cost["generic"] = cost.get("generic", 0) + x
                 resolve = make_resolve(x)
 
+                if mode_spec.get("precast_choice"):
+                    game.begin_cast(state, card_def, cost, lambda s: resolve(s, card_def))
+                    return
+
                 def _after_pay(s):
                     game.on_cast_trigger(s, card_def)
-                    if mode_spec.get("precast_choice"):
-                        resolve(s, card_def)
-                    else:
-                        game.push_to_stack(s, card_def, resolve)
+                    game.push_to_stack(s, card_def, resolve)
                 game.begin_pay_cost(state, cost, on_complete=_after_pay)
 
             game.begin_choose_cast_x(state, base_cost, max_x, _after_x)
@@ -583,20 +578,23 @@ def _play_impulse_cast_execute(name, cost, resolve, precast):
     """Cast an impulse-exiled spell for `cost` (its normal cost -- impulse,
     unlike Plot, is not free). The card leaves the impulse zone only once
     mana is paid, then is inserted into hand so the card's own resolve
-    (written for a hand cast) finds and removes it, then either pushed to
-    the stack or resolved directly if precast."""
+    (written for a hand cast) finds and removes it, then pushed to the
+    stack. A precast (targeted) spell leaves the impulse zone at once
+    instead and chooses its targets before paying (game.begin_cast)."""
     def execute(state):
         entry = _impulse_entry(state, name)
+        if precast:
+            state.impulse.remove(entry)
+            state.hand.append(entry[0])
+            game.begin_cast(state, entry[0], cost, lambda s: resolve(s, entry[0]))
+            return
 
         def _after_pay(s):
             if entry in s.impulse:
                 s.impulse.remove(entry)
             s.hand.append(entry[0])
             game.on_cast_trigger(s, entry[0])
-            if precast:
-                resolve(s, entry[0])
-            else:
-                game.push_to_stack(s, entry[0], resolve)
+            game.push_to_stack(s, entry[0], resolve)
 
         game.begin_pay_cost(state, cost, on_complete=_after_pay)
     return execute

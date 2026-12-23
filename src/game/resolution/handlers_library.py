@@ -492,11 +492,16 @@ def begin_sacrifice(state, predicate, n, on_complete):
 
     Caller's legality check guarantees n eligible permanents exist before
     this is offered -- on_complete(state, True) once n are sacrificed
-    (False only via the defensive n<=0 fallback)."""
+    (False only via the defensive n<=0 fallback).
+
+    As a spell's additional cost, the spell's mana is paid first (601.2g
+    before 601.2h; game.effects.stack.pay_cast_cost_then, a no-op outside a
+    cast)."""
     if n <= 0:
         on_complete(state, False)
         return
-    _sacrifice_n_via_choice(state, predicate, n, on_complete)
+    from ..effects.stack import pay_cast_cost_then
+    pay_cast_cost_then(state, lambda s: _sacrifice_n_via_choice(s, predicate, n, on_complete))
 
 
 def _sacrifice_n_via_choice(state, predicate, remaining, on_complete):

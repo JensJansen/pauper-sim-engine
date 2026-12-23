@@ -390,6 +390,7 @@ def _run_priority_round_gen(state):
     # the rest of the game" -- a fresh priority round is never legitimately
     # entered mid-cast (casting only ever spans actions within one round).
     state.casting_depth = 0
+    state.cast_in_flight = None
     consecutive_passes = 0
     while True:
         if state.turn_won is not None:  # decided by the action/resolution that just finished: ask no one anything further

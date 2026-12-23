@@ -13,7 +13,7 @@ from ..effects.shared import (
     discard_from_hand_to_graveyard, find_and_remove_by_name, impulse_exile,
  shuffle_library,
 )
-from ..effects.stack import push_ability_to_stack, push_to_stack
+from ..effects.stack import add_cast_cost, push_ability_to_stack, push_to_stack
 from ..effects.state_based import check_state_based_actions, destroy_permanent, sacrifice_to_graveyard
 from ..effects.stats import can_be_targeted, controller_idx, has_keyword
 from ..effects.tokens import (
@@ -500,13 +500,12 @@ def _fireblast_alt_extra_legal(state):
 
 def cast_fireblast_alt(state, card_def):
     """You may sacrifice two Mountains rather than pay this spell's mana
-    cost. Same "4 damage to any target" as the hard cast, once the sacrifice
-    is paid."""
+    cost. Same "4 damage to any target" as the hard cast: the target is
+    chosen first (601.2c), then the two Mountains are sacrificed (601.2h)."""
     discard_from_hand_to_graveyard(state, card_def)
-    resolution.begin_sacrifice(
-        state, lambda p: p.card_def.name == "Mountain", 2,
-        on_complete=lambda s, ok: _burn_choose_target_and_push(s, card_def, 4, lambda st, cd: None, reserves_hand_card=False),
-    )
+    add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
+        s, lambda p: p.card_def.name == "Mountain", 2, on_complete=lambda st, _ok: done(st)))
+    _burn_choose_target_and_push(state, card_def, 4, lambda st, cd: None, reserves_hand_card=False)
 
 
 def cast_lava_dart(state, card_def):
@@ -521,10 +520,10 @@ def flashback_lava_dart(state, inst):
     inst: the exact graveyard CardInstance being flashed back -- see
     black_cards.flashback_dread_return."""
     state.graveyard.remove(inst)  # leaves the graveyard the moment Flashback is chosen; exiled on resolution
-    resolution.begin_sacrifice(
-        state, lambda p: p.card_def.name == "Mountain", 1,
-        on_complete=lambda s, ok: _burn_choose_target_and_push(s, inst, 1, lambda st, cd: None, reserves_hand_card=False, exiles_on_resolve=True),
-    )
+    # Target first (601.2c), then the Mountain is sacrificed (601.2h).
+    add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
+        s, lambda p: p.card_def.name == "Mountain", 1, on_complete=lambda st, _ok: done(st)))
+    _burn_choose_target_and_push(state, inst, 1, lambda st, cd: None, reserves_hand_card=False, exiles_on_resolve=True)
 
 
 def cast_end_the_festivities(state, card_def):

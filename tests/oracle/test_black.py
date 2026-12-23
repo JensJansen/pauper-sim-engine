@@ -379,7 +379,7 @@ def test_dread_return_hard_cast():
 def test_dread_return_flashback_sacrifice_three():
     g = Game(me=seat(bf=["Llanowar Elves", "Fyndhorn Elves", "Wellwisher"], gy=["Dread Return", "Guttersnipe"]))
     assert g.can("Flashback Dread Return")
-    g.cast("Flashback Dread Return", g.perm("Llanowar Elves"), g.perm("Fyndhorn Elves"), g.perm("Wellwisher"), g.gy_card("Guttersnipe"))
+    g.cast("Flashback Dread Return", g.gy_card("Guttersnipe"), g.perm("Llanowar Elves"), g.perm("Fyndhorn Elves"), g.perm("Wellwisher"))
     g.resolve()
     assert g.perm("Guttersnipe") is not None and g.perms("Llanowar Elves") == []
     assert not Game(me=seat(bf=["Llanowar Elves", "Fyndhorn Elves"], gy=["Dread Return", "Guttersnipe"])).can("Flashback Dread Return")
@@ -387,7 +387,6 @@ def test_dread_return_flashback_sacrifice_three():
                     phase=Phase.END).can("Flashback Dread Return")
 
 
-@XF("D-18")
 def test_dread_return_flashback_needs_a_target_before_the_sacrifice():
     """601.2c before 601.2h: the target is chosen before the sacrifice is paid, so with no creature card already in the
     graveyard there is no legal target and the spell can't be cast -- the creatures about to be sacrificed are not yet
@@ -399,7 +398,7 @@ def test_dread_return_flashback_needs_a_target_before_the_sacrifice():
 @XF("D-14")
 def test_dread_return_flashback_exiled():
     g = Game(me=seat(bf=["Llanowar Elves", "Fyndhorn Elves", "Wellwisher"], gy=["Dread Return", "Guttersnipe"]))
-    g.cast("Flashback Dread Return", g.perm("Llanowar Elves"), g.perm("Fyndhorn Elves"), g.perm("Wellwisher"), g.gy_card("Guttersnipe"))
+    g.cast("Flashback Dread Return", g.gy_card("Guttersnipe"), g.perm("Llanowar Elves"), g.perm("Fyndhorn Elves"), g.perm("Wellwisher"))
     g.resolve()
     assert g.exile_names() == ["Dread Return"]
 

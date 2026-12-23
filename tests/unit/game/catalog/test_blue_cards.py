@@ -28,7 +28,7 @@ from game.catalog.blue_cards import (
     sewer_cam_tap_or_untap,
 )
 from game.effects.casting import cast_permanent_from_hand, cast_targeting_creature
-from game.effects.stack import on_cast_trigger, push_to_stack, resolve_top_of_stack
+from game.effects.stack import begin_cast, on_cast_trigger, push_to_stack, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions, destroy_permanent, sacrifice_to_graveyard
 from game.effects.stats import creature_keywords, has_keyword, permanent_power, permanent_toughness
 from game.effects.triggers import promote_triggers_to_stack
@@ -249,16 +249,17 @@ def test_deep_analysis_cast():
 
 
 def test_deep_analysis_flashback():
-    """Flashback: pay 3 life plus mana, then cast from the graveyard."""
+    """Flashback from the graveyard: the target player first (601.2c), then the 3 life (601.2h)."""
     state = GameState(on_the_play=True)
     da = CardInstance(CardDef("Deep Analysis", CardType.SORCERY, {"generic": 3, "U": 1}, EffectId.DEEP_ANALYSIS))
     state.graveyard = [da]
     state.library = [_card(f"F{i}") for i in range(4)]
     state.players[0].life_total = 10
-    flashback_deep_analysis(state, da)  # mana already paid upstream in real play
-    assert state.graveyard == [] and state.life_total == 7 and state.stack == []
+    begin_cast(state, da, None, lambda s: flashback_deep_analysis(s, da))  # no mana here, so only the life is paid
+    assert state.graveyard == [] and state.life_total == 10 and state.stack == []
     assert state.pending_resolution["kind"] == "choose_target_player"
-    execute_choose_target_player_option(state, 0)  # locked; the effect now goes on the stack
+    execute_choose_target_player_option(state, 0)  # locked; the life is paid and the effect goes on the stack
+    assert state.life_total == 7
     assert len(state.stack) == 1 and state.stack[0]["card_def"] is da, \
         "the stack entry must carry the exact graveyard instance"
     resolve_top_of_stack(state)
@@ -383,8 +384,8 @@ def test_sleep_of_the_dead_tap_and_skip_next_untap():
 
 
 def test_sleep_of_the_dead_escape():
-    """Sleep of the Dead Escape: exile 3 other graveyard cards, then cast
-    from the graveyard to tap a target."""
+    """Sleep of the Dead Escape: the target first (601.2c), then the exile
+    of 3 other graveyard cards (601.2h); it taps the target."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     sd = CardInstance(registry.CARD_DEFS["Sleep of the Dead"])
     state.players[0].graveyard = [sd, CardInstance(CardDef("g1", CardType.INSTANT, {"U": 1}, EffectId.FILLER)),
@@ -395,12 +396,12 @@ def test_sleep_of_the_dead_escape():
     state.players[1].battlefield = [victim]
     state.active_idx = 0
     assert _sleep_escape_legal(state)
-    escape_sleep_of_the_dead(state, sd)
+    begin_cast(state, sd, None, lambda s: escape_sleep_of_the_dead(s, sd))  # no mana here, so only the exile
+    assert state.pending_resolution["kind"] == "choose_any_target"
+    execute_choose_any_target_creature(state, 1, "Victim", 1)
     for nm in ("g1", "g2", "g3"):
         assert state.pending_resolution["kind"] == "choose_graveyard_card"
         execute_choose_graveyard_card_option(state, next(c for c in state.graveyard if c.name == nm))
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    execute_choose_any_target_creature(state, 1, "Victim", 1)
     resolve_top_of_stack(state)
     assert victim.tapped and victim.flags.get("skip_next_untap")
     assert sd not in state.players[0].graveyard and state.players[0].graveyard == []  # 3 exiled + escaped

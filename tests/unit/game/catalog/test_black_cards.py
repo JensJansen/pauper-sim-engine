@@ -31,7 +31,7 @@ from game.catalog.black_cards import (
 from game.effects import madness_and_plot
 from game.effects.casting import enters_battlefield
 from game.effects.combat import combat_damage_step, creature_attack_eligible, declare_attacker, declare_attackers_step
-from game.effects.stack import resolve_top_of_stack
+from game.effects.stack import begin_cast, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions, cleanup_step, sacrifice_to_graveyard
 from game.effects.stats import has_keyword, lifelink_count, permanent_power, permanent_toughness
 from game.effects.triggers import promote_triggers_to_stack
@@ -300,9 +300,11 @@ def test_snuff_out_nonblack_targeting_and_alt_cost():
     state.players[0].hand = [registry.CARD_DEFS["Snuff Out"]]
     state.players[0].life_total = 20
     assert snuff_out_alt_legal(state)
-    cast_snuff_out_alt(state, registry.CARD_DEFS["Snuff Out"])
-    assert state.players[0].life_total == 16  # paid 4 life
+    snuff_out = registry.CARD_DEFS["Snuff Out"]
+    begin_cast(state, snuff_out, None, lambda s: cast_snuff_out_alt(s, snuff_out))
+    assert state.players[0].life_total == 20  # 601.2c: the target first
     resolution.execute_choose_any_target_creature(state, 1, "R Creature", 1)
+    assert state.players[0].life_total == 16  # then the 4 life (601.2h)
     resolve_top_of_stack(state)
     assert tgt not in state.players[1].battlefield
 
@@ -567,9 +569,8 @@ def test_lotleth_giant_etb_damages_opponent_per_graveyard_creature():
 
 def test_dread_return_flashback_sacrifices_three_creatures_and_reanimates():
     """Flashback: sacrifice three creatures instead of paying mana. The
-    sacrificed creatures land in the graveyard before the reanimation
-    target is chosen, so they're eligible targets too -- this picks the
-    pre-existing Grizzly Bears instead, to keep the assertion unambiguous."""
+    reanimation target is chosen first (601.2c) and the sacrifice paid after
+    (601.2h), so only the pre-existing Grizzly Bears can be the target."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     dread_return_inst = state.new_instance(_DREAD_RETURN)
     grizzly_inst = state.new_instance(_GRIZZLY_BEARS)
@@ -581,16 +582,17 @@ def test_dread_return_flashback_sacrifices_three_creatures_and_reanimates():
     state.battlefield = fodder
     assert registry.EFFECT_REGISTRY[EffectId.DREAD_RETURN]["flashback"]["legal"](state)  # >= 3 creatures
 
-    flashback_dread_return(state, dread_return_inst)
+    begin_cast(state, dread_return_inst, None, lambda s: flashback_dread_return(s, dread_return_inst))
     assert dread_return_inst not in state.graveyard  # left the graveyard the moment Flashback was chosen
-    assert state.pending_resolution["kind"] == "choose_permanent"
+    assert state.pending_resolution["kind"] == "choose_graveyard_card"  # the reanimation target, first
+    assert resolution.choose_graveyard_card_options(state) == [grizzly_inst]
+    resolution.execute_choose_graveyard_card_option(state, grizzly_inst)
+
+    assert state.pending_resolution["kind"] == "choose_permanent"  # then the sacrifice
     for _ in range(3):
         name, slot = resolution.choose_permanent_options(state)[0]
         resolution.execute_choose_permanent_option(state, name, slot)
     assert state.battlefield == []  # all 3 fodder sacrificed
-
-    assert state.pending_resolution["kind"] == "choose_graveyard_card"  # reanimation target, now that the cost is paid
-    resolution.execute_choose_graveyard_card_option(state, grizzly_inst)
     assert state.pending_resolution is None and len(state.stack) == 1
     resolve_top_of_stack(state)
     assert any(p.card_def is _GRIZZLY_BEARS for p in state.battlefield)  # reanimated

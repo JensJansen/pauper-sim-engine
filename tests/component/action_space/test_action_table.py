@@ -402,10 +402,10 @@ def test_flying_blocker_restriction():
 def test_aura_targeting_exact_slot_addressing():
     # A target is chosen once, at cast time, exact (name, slot) addressed,
     # and re-validated by identity only once the spell resolves off the
-    # stack. "Cast Rancor" pays its {G} cost, then (precast_choice) opens
-    # choose_permanent with both Slippery Bogles offered by distinct slot;
-    # picking slot 2 pushes to the stack; resolving attaches it to exactly
-    # the one chosen, not an arbitrary same-named match.
+    # stack. "Cast Rancor" (precast_choice) first opens its target choice
+    # with both Slippery Bogles offered by distinct slot (601.2c); picking
+    # slot 2 opens the {G} payment, which pushes it to the stack; resolving
+    # attaches it to exactly the one chosen, not an arbitrary same-named match.
     targeting_decklist = [("Slippery Bogle", 2), ("Rancor", 2), ("Forest", 10)]
     targeting_actions = build_action_table(targeting_decklist, game.EFFECT_REGISTRY)
 
@@ -423,21 +423,20 @@ def test_aura_targeting_exact_slot_addressing():
     targeting_actions[_action_index(targeting_actions, "Tap Forest")][2](state)  # float {G} before casting
     assert cast_rancor_legal(state)
     cast_rancor_execute(state)
-    assert state.pending_resolution["kind"] == "pay_cost"
-    targeting_actions[_action_index(targeting_actions, "Spend G from pool")][2](state)  # pays Rancor's {G} from the pool
 
-    # Cost fully paid -- precast_choice means cast_aura runs its target choice
-    # immediately here, not deferred to when this eventually pops off the
-    # stack. The creature half rides the identity pointer scheme
-    # (drl_env.action_bridge), so this drives it via the same execute the
-    # pointer path calls, not a "Choose target:" fixed action.
+    # precast_choice means cast_aura runs its target choice now, before the
+    # payment, not deferred to when this eventually pops off the stack. The
+    # creature half rides the identity pointer scheme (drl_env.action_bridge),
+    # so this drives it via the same execute the pointer path calls, not a
+    # "Choose target:" fixed action.
     assert state.pending_resolution["kind"] == "choose_any_target"
     assert set(game.choose_any_target_creature_options(state)) == {(0, "Slippery Bogle", 1), (0, "Slippery Bogle", 2)}
 
     game.execute_choose_any_target_creature(state, 0, "Slippery Bogle", 2)  # the specific slot-2 bogle
-    # Target chosen -- pushed to the stack, not yet attached. The card left
-    # hand at cast; resolve_top_of_stack restores it transiently for the
-    # attach resolve.
+    assert state.pending_resolution["kind"] == "pay_cost"
+    targeting_actions[_action_index(targeting_actions, "Spend G from pool")][2](state)  # pays Rancor's {G} from the pool
+    # Paid -- pushed to the stack, not yet attached. The card left hand at
+    # cast; resolve_top_of_stack restores it transiently for the attach resolve.
     assert state.pending_resolution is None
     assert state.hand == [] and len(state.stack) == 1
 
@@ -464,8 +463,8 @@ def test_aura_target_fizzle():
 
     targeting_actions[_action_index(targeting_actions, "Tap Forest")][2](state)  # float {G} first
     targeting_actions[_action_index(targeting_actions, "Cast Rancor")][2](state)
-    targeting_actions[_action_index(targeting_actions, "Spend G from pool")][2](state)
     game.execute_choose_any_target_creature(state, 0, "Slippery Bogle", 1)  # Aura targets via the any-target pointer path
+    targeting_actions[_action_index(targeting_actions, "Spend G from pool")][2](state)
     assert len(state.stack) == 1
     state.battlefield.remove(bogle_1)  # dies before the cast resolves
 

@@ -26,10 +26,54 @@ def on_cast_trigger(state, card_def):
             state.trigger_queue.append({"type": "cast_trigger", "card_def": permanent.card_def, "permanent": permanent})
 
 
+def begin_cast(state, card, cost, then, extra_legal=None):
+    """Start casting `card` in 601.2's order: `then(state)` runs first and makes the choices of 601.2b-c (targets,
+    and anything the card's own resolve settles before the stack); the total cost -- `cost` in mana (601.2g) and any
+    non-mana cost the resolve records with add_cast_cost (601.2h) -- is paid only when the spell's push_to_stack is
+    reached, which is also where it becomes cast (601.2i: on_cast_trigger). `extra_legal`: the spell's non-mana
+    precondition, stamped on the open payment like drl_env's cast rows (pending["extra_legal"]).
+
+    Counts as a cast from here (state.casting_depth), so no state-based actions run between the target pick and the
+    payment, and game.mana.mid_cast() holds -- no mana ability -- until the payment opens (601.2g)."""
+    state.cast_in_flight = {"card": card, "cost": dict(cost or {}), "extra_legal": extra_legal, "paid": False}
+    state.casting_depth += 1
+    then(state)
+
+
+def add_cast_cost(state, pay):
+    """Record a non-mana cost of the spell being cast (601.2h: sacrifice, life, exile from graveyard):
+    `pay(state, done)` runs after its mana is paid and calls `done(state)` once paid; the spell then goes on the
+    stack. A no-op outside a cast begun with begin_cast."""
+    if state.cast_in_flight is not None:
+        state.cast_in_flight["extra_cost"] = pay
+
+
+def pay_cast_cost_then(state, then):
+    """Pay the mana of the spell being cast now, if not yet paid, then run `then(state)` -- at once when there is no
+    cast in flight or it is already paid. Called by push_to_stack, and by the shared sacrifice-cost helpers
+    (resolution.begin_sacrifice, black_cards._sac_artifact_or_creature) so mana (601.2g) comes before a sacrifice
+    (601.2h): the land that tapped for Crop Rotation may then be the land it sacrifices."""
+    cast = state.cast_in_flight
+    if cast is None or cast["paid"]:
+        then(state)
+        return
+    cast["paid"] = True
+    if not any(cast["cost"].values()):
+        then(state)
+        return
+    from .. import mana
+    mana.begin_pay_cost(state, cast["cost"], on_complete=then, counts_as_cast=False)
+    pending = state.pending_resolution
+    if cast["extra_legal"] is not None and pending is not None and pending["kind"] == "pay_cost" and pending["on_complete"] is then:
+        pending["extra_legal"] = cast["extra_legal"]
+
+
 def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False, targets=()):
     """Defer `resolve(state, card_def)` onto state.stack, giving both
     players a priority window before it resolves. Pushed only once the
-    spell's cost is fully paid.
+    spell's cost is fully paid: for a cast begun with begin_cast (targets
+    already chosen), reaching here opens the mana payment, then any
+    add_cast_cost cost, and only then pushes, calling on_cast_trigger.
 
     targets: this entry's declared targets, a tuple of tagged descriptors
     (empty for a non-targeted push):
@@ -62,6 +106,19 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     promote_triggers_to_stack), which a cast in progress never is, so the
     two calls can't collide; the floor is just a backstop, not load-bearing
     for a real trigger call)."""
+    cast = state.cast_in_flight
+    if is_spell and cast is not None:
+        def _again(s):
+            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets)
+        if not cast["paid"]:
+            pay_cast_cost_then(state, _again)
+            return
+        pay = cast.pop("extra_cost", None)
+        if pay is not None:
+            pay(state, _again)
+            return
+        state.cast_in_flight = None
+        on_cast_trigger(state, cast["card"])
     if state.casting_depth > 0:
         state.casting_depth -= 1
     state.stack.append({

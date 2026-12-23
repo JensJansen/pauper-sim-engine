@@ -432,7 +432,7 @@ def _escape_sleep():
              opp=seat(bf=["Guttersnipe"]))
     gy = g.me.graveyard
     others = [c for c in gy if c.name != "Sleep of the Dead"]
-    g.cast("Escape Sleep of the Dead", *others, g.opp_perm("Guttersnipe"))
+    g.cast("Escape Sleep of the Dead", g.opp_perm("Guttersnipe"), *others)
     g.resolve()
     return g
 

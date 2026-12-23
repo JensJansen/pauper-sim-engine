@@ -601,14 +601,18 @@ def mid_cast(state):
     """Is a cast in flight and not yet at 601.2f? No mana ability may be
     activated while this holds.
 
-    Two sources: the kinds above only ever occur mid-cast; choose_graveyard_card
+    Three sources: the kinds above only ever occur mid-cast; choose_graveyard_card
     doesn't (it's also a resolution-time choice, e.g. Relic of Progenitus, where
     mana abilities are legal), so delve's exile stamps `mid_cast` on its own
-    pending instead (resolution.begin_exile_n_from_graveyard)."""
+    pending instead (resolution.begin_exile_n_from_graveyard); and a spell begun
+    with game.effects.stack.begin_cast is mid-cast through its target pick and its
+    non-mana costs, everywhere but its own mana payment."""
     pending = state.pending_resolution
-    return pending is not None and (
-        pending["kind"] in _CASTING_STEP_PENDING_KINDS or bool(pending.get("mid_cast"))
-    )
+    if pending is None:
+        return False
+    if state.cast_in_flight is not None and pending["kind"] not in PAYMENT_PENDING_KINDS:
+        return True
+    return pending["kind"] in _CASTING_STEP_PENDING_KINDS or bool(pending.get("mid_cast"))
 
 
 def payment_in_progress(state):

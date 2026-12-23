@@ -17,7 +17,7 @@ from ..effects.casting import (
     _log_target_fizzle, cast_permanent_from_hand, cast_targeting_creature, enters_battlefield, has_creature_target,
 )
 from ..effects.shared import affinity_reduction, discard_from_hand_to_graveyard, tap_for_cost
-from ..effects.stack import push_to_stack
+from ..effects.stack import add_cast_cost, pay_cast_cost_then, push_to_stack
 from ..effects.state_based import destroy_permanent, sacrifice_to_graveyard
 from ..effects.tokens import BLOOD_TOKEN_CARD_DEF, CLUE_TOKEN_CARD_DEF, MAP_TOKEN_CARD_DEF, create_token
 from ..effects.win_check import deal_damage_to_opponent, deal_damage_to_player, gain_life, lose_life
@@ -91,8 +91,8 @@ def snuff_out_alt_legal(state):
 
 
 def cast_snuff_out_alt(state, card_def):
-    """Pay 4 life instead of {3}{B}, then target and resolve like the normal cast."""
-    lose_life(state, 4, reason="snuff_out_alt")
+    """Pay 4 life instead of {3}{B}: the target is chosen first (601.2c), then the life is paid as it's cast (601.2h)."""
+    add_cast_cost(state, lambda s, done: (lose_life(s, 4, reason="snuff_out_alt"), done(s)))
     cast_snuff_out(state, card_def)
 
 
@@ -231,19 +231,17 @@ def cast_dread_return(state, card_def):
 
 
 def flashback_dread_return(state, inst):
-    """Flashback: sacrifice three creatures instead of {2}{B}{B}. Target is
-    chosen after the sacrifice, so newly sacrificed creatures are eligible.
-    Dread Return exiles afterward (untracked).
+    """Flashback: sacrifice three creatures instead of {2}{B}{B}. The target
+    is chosen first (601.2c) and the sacrifice paid after (601.2h), so a
+    creature being sacrificed can't be the target. Dread Return exiles
+    afterward (untracked).
 
     inst: the exact graveyard CardInstance being flashed back, removed by
     object identity."""
     state.graveyard.remove(inst)  # exiled after resolution
-    resolution.begin_sacrifice(
-        state, lambda p: p.card_type == CardType.CREATURE, 3,
-        on_complete=lambda s, ok: _dread_return_choose_and_push(
-            s, inst, to_graveyard=lambda st, cd: None, reserves_hand_card=False, exiles_on_resolve=True,
-        ) if ok else None,
-    )
+    add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
+        s, lambda p: p.card_type == CardType.CREATURE, 3, on_complete=lambda st, _ok: done(st)))
+    _dread_return_choose_and_push(state, inst, to_graveyard=lambda st, cd: None, reserves_hand_card=False, exiles_on_resolve=True)
 
 
 def madness_kitchen_imp(state, card_def):
@@ -369,9 +367,10 @@ def _sac_artifact_or_creature(state, on_sacrificed, source_name="?"):
         sacrifice_to_graveyard(state, perm)  # cost paid now -> fires dies + sacrifice triggers
         on_sacrificed(state, sacced)
 
-    resolution.begin_choose_permanent(
-        state, lambda p: p.card_type == CardType.CREATURE or is_artifact(p.card_def), _on_chosen,
-    )
+    # The spell's mana is paid before the sacrifice (601.2g before 601.2h).
+    pay_cast_cost_then(state, lambda s: resolution.begin_choose_permanent(
+        s, lambda p: p.card_type == CardType.CREATURE or is_artifact(p.card_def), _on_chosen,
+    ))
 
 
 def cast_fanatical_offering(state, card_def):
@@ -607,7 +606,9 @@ BLACK_EFFECT_REGISTRY = {
             "precast_choice": True,  # target locked at cast (real Magic), reanimation waits on the stack
         },
         "flashback": {
-            "legal": lambda state: sum(1 for p in state.battlefield if p.card_type == CardType.CREATURE) >= 3,
+            # 601.2c: a target (a creature card already in the graveyard) is needed before the sacrifice is paid.
+            "legal": lambda state: (sum(1 for p in state.battlefield if p.card_type == CardType.CREATURE) >= 3
+                                    and any(c.card_type == CardType.CREATURE for c in state.graveyard)),
             "resolve": lambda state, card_def: flashback_dread_return(state, card_def),
         },
         "pending_kinds": {"choose_graveyard_card", "choose_permanent"},

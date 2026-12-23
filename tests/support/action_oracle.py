@@ -284,9 +284,11 @@ def _oracle_labels(state):
     hand_names = [c.name for c in hand]
 
     # --- mana abilities and pool spending: usable under a payment, or speculatively in own main phase -------------
-    mid_cast = pend is not None and (pend["kind"] in ("choose_cast_mode", "choose_cast_x", "choose_delve_amount",
-                                                      "choose_cast_copy") or bool(pend.get("mid_cast")))
     paying = pend is not None and pend["kind"] in ("pay_cost", "pay_unless")
+    # 601.2: a spell being cast (its targets, its non-mana costs) gives no window for mana abilities outside its payment.
+    mid_cast = pend is not None and (pend["kind"] in ("choose_cast_mode", "choose_cast_x", "choose_delve_amount",
+                                                      "choose_cast_copy") or bool(pend.get("mid_cast"))
+                                     or (state.cast_in_flight is not None and not paying))
     own_main = (state.phase is not None and state.phase.value in ("main1", "main2")
                 and state.active_idx == state.turn_player_idx)
     if not mid_cast and (paying or own_main):

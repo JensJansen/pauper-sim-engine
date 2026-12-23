@@ -79,7 +79,7 @@ def _mana_timing_legal(state):
 
 def _tap_survives(state, source, color):
     """Would tapping `source` for `color` leave an open payment finishable (the strand rule)? True when none is open.
-    For a spell with a non-mana cost (pending["extra_legal"], see drl_env._actions_common._begin_cast_payment) the
+    For a spell with a non-mana cost (pending["extra_legal"], stamped by game.effects.stack.pay_cast_cost_then) the
     sources that would break it if tapped too (a Lotus Petal that is the only sacrifice fodder) are held back."""
     produced = [frozenset({symbol}) for symbol in game.mana_output(source, state, color)]
     pending = state.pending_resolution

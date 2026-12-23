@@ -8,7 +8,7 @@ card."""
 
 import game
 
-from ._actions_common import _GATE_NO_PENDING, _begin_cast_payment, _hand_count_available, cast_extra_legal, payable_keeping_extra_cost
+from ._actions_common import _GATE_NO_PENDING, _hand_count_available, cast_extra_legal, payable_keeping_extra_cost
 
 
 def _alt_cast_legal(name, extra_legal, speed):
@@ -31,15 +31,13 @@ def _alt_cast_legal(name, extra_legal, speed):
 
 
 def _alt_cast_execute(name, resolve):
-    """No generic engine-level cost mechanism for an alt cost, so this calls
-    resolve immediately and leaves paying the cost and pushing to the
-    stack entirely up to resolve itself (cost varies per card: some are
-    free, some like Fireblast's sacrifice cost must be paid before the
-    effect is pushed)."""
+    """An alt cost has no mana (game.begin_cast with an empty cost): resolve
+    runs at once, chooses the targets, records the alt cost itself with
+    game.add_cast_cost (Fireblast's two Mountains, Snuff Out's 4 life), and
+    pushes to the stack, which pays that cost first (601.2c before 601.2h)."""
     def execute(state):
         card_def = game.CARD_DEFS[name]
-        game.on_cast_trigger(state, card_def)
-        resolve(state, card_def)
+        game.begin_cast(state, card_def, None, lambda s: resolve(s, card_def))
     return execute
 
 
@@ -113,15 +111,9 @@ def _flashback_execute(name, resolve, cost=None):
     choice (_with_chosen_copy)."""
     def execute(state):
         def _proceed(state, inst):
-            if cost is None:
-                game.on_cast_trigger(state, inst)
-                resolve(state, inst)
-                return
-            # Mana cost paid after the copy is chosen (601.2a announce-then-pay).
-            def _after_pay(state, inst=inst):
-                game.on_cast_trigger(state, inst)
-                resolve(state, inst)
-            _begin_cast_payment(state, cost, _after_pay, cast_extra_legal(name, "flashback"))
+            # Copy chosen (601.2a), then resolve chooses the targets; its
+            # push_to_stack pays the mana and any add_cast_cost cost (601.2c-h).
+            game.begin_cast(state, inst, cost, lambda s: resolve(s, inst), cast_extra_legal(name, "flashback"))
 
         _with_chosen_copy(state, name, _proceed)
     return execute

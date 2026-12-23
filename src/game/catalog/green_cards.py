@@ -450,9 +450,10 @@ def cast_crop_rotation(state, card_def):
     battlefield (its own tapped/ETB rules apply), shuffle.
 
     The sacrifice is an additional cost, paid before the spell is fully
-    cast -- this function runs directly as pay_cost's on_complete, not
-    deferred onto the stack. Only the search (the spell's actual effect)
-    is pushed to the stack."""
+    cast -- this function runs at the cast (precast_choice), not deferred
+    onto the stack; begin_sacrifice takes the mana first, so the land that
+    tapped for {G} may be the one sacrificed. Only the search (the spell's
+    actual effect) is pushed to the stack."""
     discard_from_hand_to_graveyard(state, card_def)
 
     def _on_sacrificed(state, _ok):

@@ -37,7 +37,7 @@ from game.catalog.red_cards import (
 from game.effects.casting import cast_permanent_from_hand
 from game.effects.combat import combat_damage_step, declare_attacker, declare_attackers_step
 from game.effects.madness_and_plot import execute_madness_cast, plot_to_exile
-from game.effects.stack import on_cast_trigger, resolve_top_of_stack
+from game.effects.stack import begin_cast, on_cast_trigger, resolve_top_of_stack
 from game.effects.state_based import sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power
 from game.effects.triggers import promote_triggers_to_stack
@@ -663,14 +663,14 @@ def test_fiery_temper_madness_cast_via_real_discard_chain():
 
     activate_mana_source(state, mountain)
     execute_madness_cast(state)
+    assert state.pending_resolution["kind"] == "choose_any_target"  # 601.2c: the target before the payment
+    resolution.execute_choose_any_target_player(state, 1)
     assert state.pending_resolution["kind"] == "pay_cost"
     guard = 0
     while state.pending_resolution is not None and state.pending_resolution["kind"] == "pay_cost":
         guard += 1
         assert guard < 10
         execute_pool_spend(state, pool_spend_options(state)[0])
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    resolution.execute_choose_any_target_player(state, 1)
     resolve_top_of_stack(state)
     assert state.players[1].life_total == 17
     assert any(c.name == "Fiery Temper" for c in state.players[0].graveyard)
@@ -857,15 +857,15 @@ def test_fireblast_alt_cost_sacrifices_two_mountains_no_mana():
     state.players[0].battlefield = mountains
     assert _fireblast_alt_extra_legal(state)
 
-    cast_fireblast_alt(state, fb)
+    begin_cast(state, fb, None, lambda s: cast_fireblast_alt(s, fb))
     assert fb not in state.players[0].hand and any(c.name == "Fireblast" for c in state.players[0].graveyard)
-    assert state.pending_resolution["kind"] == "choose_permanent"
+    assert state.pending_resolution["kind"] == "choose_any_target"  # 601.2c: the target first
+    resolution.execute_choose_any_target_player(state, 1)
+    assert state.pending_resolution["kind"] == "choose_permanent"  # then the sacrifice (601.2h)
     resolution.execute_choose_permanent_option(state, "Mountain", 1)
     assert state.pending_resolution["kind"] == "choose_permanent"
     resolution.execute_choose_permanent_option(state, "Mountain", 2)
     assert state.players[0].battlefield == []
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    resolution.execute_choose_any_target_player(state, 1)
     resolve_top_of_stack(state)
     assert state.players[1].life_total == 16
     assert sum(state.players[0].mana_pool.values()) == 0  # no mana ever paid
@@ -885,7 +885,8 @@ def test_fireblast_alt_cost_discounts_tag_from_a_tapped_mountain():
     activate_mana_source(state, mountains[0])  # float+tag {R} before sacrificing it
     assert state.players[0].mana_pool_single_pip == {"R": 1}
 
-    cast_fireblast_alt(state, fb)
+    begin_cast(state, fb, None, lambda s: cast_fireblast_alt(s, fb))
+    resolution.execute_choose_any_target_player(state, 1)
     resolution.execute_choose_permanent_option(state, "Mountain", 1)
     resolution.execute_choose_permanent_option(state, "Mountain", 2)
     assert state.players[0].mana_pool_single_pip == {}  # the tagged R pip is excused
@@ -941,13 +942,13 @@ def test_lava_dart_flashback_sacrifices_mountain_no_mana():
     mountain.slot = 1
     state.players[0].battlefield = [mountain]
 
-    flashback_lava_dart(state, ld_inst)
+    begin_cast(state, ld_inst, None, lambda s: flashback_lava_dart(s, ld_inst))
     assert ld_inst not in state.players[0].graveyard  # left the graveyard the moment Flashback was chosen
-    assert state.pending_resolution["kind"] == "choose_permanent"
+    assert state.pending_resolution["kind"] == "choose_any_target"  # 601.2c: the target first
+    resolution.execute_choose_any_target_player(state, 1)
+    assert state.pending_resolution["kind"] == "choose_permanent"  # then the Mountain (601.2h)
     resolution.execute_choose_permanent_option(state, "Mountain", 1)
     assert mountain not in state.players[0].battlefield
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    resolution.execute_choose_any_target_player(state, 1)
     resolve_top_of_stack(state)
     assert state.players[1].life_total == 19
     assert sum(state.players[0].mana_pool.values()) == 0  # no mana spent

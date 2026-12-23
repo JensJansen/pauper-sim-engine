@@ -102,8 +102,16 @@ the wrong colour can strand a payment; filters and cost-paid mana sources
 (e.g. Saruli Caretaker) are handled the same way. `begin_pay_cost` asserts
 the invariant itself.
 
-Mana abilities are illegal for the whole of an in-flight cast before 601.2f
-(no player receives priority during 601.2).
+**Order of a cast** (`game.effects.stack.begin_cast`): the mode / X / copy
+choice, then the targets (601.2c), then the mana payment, then any non-mana
+cost — a sacrifice, life, an exile from the graveyard (601.2h; a card records
+it with `add_cast_cost`) — and only then does the spell go on the stack and
+count as cast (601.2i, "whenever you cast" triggers). Mana comes before a
+sacrifice, so the land that tapped for Crop Rotation may be the one it
+sacrifices.
+
+Mana abilities are illegal for the whole of an in-flight cast outside its own
+mana payment (no player receives priority during 601.2).
 
 > **AUTHORIZED SIMPLIFICATION** (owner-approved 2026-08-17). Speculative
 > floating — a mana ability activated with no payment open — is restricted

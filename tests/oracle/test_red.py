@@ -213,7 +213,7 @@ def test_fireblast_wooded_ridgeline_is_a_mountain():
 def test_fireblast_alt_cost_sacrifices_two_mountains_and_deals_four():
     g = Game(me=seat(bf=["Mountain", "Mountain", "Mountain"], hand=["Fireblast"]))
     m1, m2 = g.perms("Mountain")[:2]
-    g.cast("Cast Fireblast (free)", m1, m2, "Target any: opponent")
+    g.cast("Cast Fireblast (free)", "Target any: opponent", m1, m2)
     g.resolve()
     assert g.opp.life_total == 16
     assert len(g.perms("Mountain")) == 1 and g.gy_names().count("Mountain") == 2 and "Fireblast" in g.gy_names()
@@ -273,7 +273,7 @@ def test_lava_dart_one_damage_then_flashback_and_exile():
     g.cast("Cast Lava Dart", g.opp_perm("Llanowar Elves"), taps=["Tap Mountain"])
     g.resolve()
     assert g.opp_perm("Llanowar Elves") is None and g.gy_names() == ["Lava Dart"]
-    g.cast("Flashback Lava Dart", g.perm("Mountain"), "Target any: opponent")
+    g.cast("Flashback Lava Dart", "Target any: opponent", g.perm("Mountain"))
     g.resolve()
     assert g.opp.life_total == 19 and len(g.perms("Mountain")) == 1
     assert "Lava Dart" not in g.gy_names() and "Mountain" in g.gy_names()
@@ -282,7 +282,7 @@ def test_lava_dart_one_damage_then_flashback_and_exile():
 @XF("D-14")
 def test_lava_dart_flashback_is_exiled_on_resolution():
     g = Game(me=seat(bf=["Mountain"], gy=["Lava Dart"]))
-    g.cast("Flashback Lava Dart", g.perm("Mountain"), "Target any: opponent")
+    g.cast("Flashback Lava Dart", "Target any: opponent", g.perm("Mountain"))
     g.resolve()
     assert g.opp.life_total == 19 and g.exile_names() == ["Lava Dart"]
 

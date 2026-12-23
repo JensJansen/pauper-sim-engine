@@ -576,7 +576,7 @@ def test_winding_way_via_action_table():
 
 def test_utopia_sprawl_via_action_table():
     """Utopia Sprawl via the real action table: casting requires a Forest to enchant, and the aura's target
-    choice opens directly from payment (precast_choice), before the stack."""
+    choice (precast_choice) opens before the payment, which then puts it on the stack."""
     us_dl = [("Utopia Sprawl", 4), ("Forest", 8)]
     us_byname = {a[0]: (a[1], a[2]) for a in drl_env.build_action_table(us_dl, registry.EFFECT_REGISTRY)}
     us_state = GameState(on_the_play=True)
@@ -594,15 +594,17 @@ def test_utopia_sprawl_via_action_table():
     mode1_legal, mode1_execute = us_byname["Mode 1"]
     assert mode1_legal(us_state)
     mode1_execute(us_state)
+    assert us_state.pending_resolution["kind"] == "choose_any_target", (
+        "precast_choice must open cast_aura's own target choice before the payment (601.2c), not push to the stack first"
+    )
+    execute_choose_any_target_creature(us_state, 0, "Forest", us_forest.slot)
     assert us_state.pending_resolution["kind"] == "pay_cost"
     guard = 0
     while us_state.pending_resolution is not None and us_state.pending_resolution["kind"] == "pay_cost":
         guard += 1
         assert guard < 30
         execute_pool_spend(us_state, pool_spend_options(us_state)[0])
-    assert us_state.pending_resolution["kind"] == "choose_any_target", (
-        "precast_choice must hand off to cast_aura's own target choice directly, not push to the stack first"
-    )
+    assert us_state.pending_resolution is None and [e["card_def"].name for e in us_state.stack] == ["Utopia Sprawl"]
 
 
 def _drive_etb(state):
@@ -1139,14 +1141,13 @@ def test_utopia_sprawl_non_green_mode_via_action_table():
     mode2_legal, mode2_execute = us_byname["Mode 2"]
     assert mode2_legal(us_state)
     mode2_execute(us_state)
-    assert us_state.pending_resolution["kind"] == "pay_cost"
+    assert us_state.pending_resolution["kind"] == "choose_any_target"
+    execute_choose_any_target_creature(us_state, 0, "Forest", 1)
     guard = 0
     while us_state.pending_resolution is not None and us_state.pending_resolution["kind"] == "pay_cost":
         guard += 1
         assert guard < 30
         execute_pool_spend(us_state, pool_spend_options(us_state)[0])
-    assert us_state.pending_resolution["kind"] == "choose_any_target"
-    execute_choose_any_target_creature(us_state, 0, "Forest", 1)
     resolve_top_of_stack(us_state)
     sprawl = next(p for p in us_state.battlefield if p.card_def.name == "Utopia Sprawl")
     assert sprawl.flags["bonus_mana_color"] == "W"

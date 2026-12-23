@@ -755,9 +755,11 @@ def test_on_mana_burn_hook_wired_through_run_multiplayer_game():
 def test_cast_then_pay_end_to_end_with_an_empty_pool():
     # The headline sequence, through the REAL action table: with NOTHING
     # floating and two untapped Mountains, casting Lightning Bolt is
-    # already legal (601.2e), the payment window is where the Mountain
-    # gets tapped (601.2f), and the pool spend finishes it (601.2g).
+    # already legal (601.2e); its target is chosen first (601.2c), with no
+    # mana ability legal meanwhile; then the payment window is where the
+    # Mountain gets tapped (601.2g), and the pool spend finishes it (601.2h).
     from drl_env import build_action_table, legal_action_mask
+    from game.resolution import execute_choose_any_target_player
 
     actions = build_action_table([("Mountain", 4), ("Lightning Bolt", 2)], registry.EFFECT_REGISTRY)
     cast_idx = next(i for i, (n, _l, _e) in enumerate(actions) if n == "Cast Lightning Bolt")
@@ -772,23 +774,23 @@ def test_cast_then_pay_end_to_end_with_an_empty_pool():
 
     assert legal_action_mask(state, actions)[cast_idx], "castable off untapped lands, nothing floating"
     actions[cast_idx][2](state)
+    assert state.pending_resolution["kind"] == "choose_any_target"
+    assert not legal_action_mask(state, actions)[tap_idx], "no mana ability while the target is chosen"
+    execute_choose_any_target_player(state, 1)
     assert state.pending_resolution["kind"] == "pay_cost"
     assert state.pending_resolution["remaining"] == {"R": 1}
     assert state.pending_resolution["announced"] == {"R": 1}, "announced is stashed for the strand bug report"
 
-    # 601.2f: the mana ability is legal DURING the payment.
+    # The mana ability is legal DURING the payment.
     assert legal_action_mask(state, actions)[tap_idx]
     actions[tap_idx][2](state)
     assert state.mana_pool == {"R": 1}
 
-    # 601.2g: spend it. Nothing reached the stack before this point (601.2i).
+    # Spend it. Nothing reached the stack before this point (601.2i).
     assert not state.stack, "nothing reaches the stack until the cost is paid"
     mana.execute_pool_spend(state, "R")
     assert state.mana_pool == {}
-    # The payment is over; Bolt's own "any target" choice follows it. What
-    # matters here is that pay_cost is done, driven entirely by tapping.
-    assert state.pending_resolution is not None
-    assert state.pending_resolution["kind"] != "pay_cost", "the payment completed"
+    assert state.pending_resolution is None and [e["card_def"].name for e in state.stack] == ["Lightning Bolt"]
 
 
 def test_opponent_never_acts_inside_the_cast_window():
@@ -802,6 +804,7 @@ def test_opponent_never_acts_inside_the_cast_window():
     # (only a Pass flips active_idx), and Pass is illegal while a
     # resolution is pending.
     from drl_env import build_action_table, legal_action_mask
+    from game.resolution import execute_choose_any_target_player
 
     actions = build_action_table([("Mountain", 4), ("Lightning Bolt", 2)], registry.EFFECT_REGISTRY)
     cast_idx = next(i for i, (n, _l, _e) in enumerate(actions) if n == "Cast Lightning Bolt")
@@ -814,8 +817,12 @@ def test_opponent_never_acts_inside_the_cast_window():
     caster = state.active_idx
 
     actions[cast_idx][2](state)
-    assert state.pending_resolution["kind"] == "pay_cost"
+    assert state.pending_resolution["kind"] == "choose_any_target"
     assert state.active_idx == caster, "announcing must not hand priority to anyone"
+    assert not legal_action_mask(state, actions)[pass_idx], "Pass is illegal while the target is chosen"
+    execute_choose_any_target_player(state, 1)
+    assert state.pending_resolution["kind"] == "pay_cost"
+    assert state.active_idx == caster
     assert not legal_action_mask(state, actions)[pass_idx], (
         "Pass is illegal mid-payment, which is what stops the phase -- and priority -- "
         "advancing out from under an in-flight cast"
@@ -827,10 +834,5 @@ def test_opponent_never_acts_inside_the_cast_window():
     assert state.active_idx == caster
     assert not legal_action_mask(state, actions)[pass_idx], "still sealed mid-payment"
     mana.execute_pool_spend(state, "R")
-    assert state.active_idx == caster
-
-    # Bolt's target choice follows the payment, and Pass stays illegal
-    # through it too -- the cast is still in flight.
-    assert state.pending_resolution is not None
-    assert not legal_action_mask(state, actions)[pass_idx]
+    assert state.pending_resolution is None and len(state.stack) == 1
     assert state.active_idx == caster, "priority never left the caster for the whole cast"

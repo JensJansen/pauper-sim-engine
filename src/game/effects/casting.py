@@ -41,11 +41,10 @@ def cast_targeting_creature(state, card_def, on_resolve, eligible=lambda p: True
     supply on_resolve: destroy (Cast Down/Terminate/Snuff Out), put
     counters (Unexpected Fangs), or grant keywords (Toxin Analysis).
 
-    captured can be None even for this mandatory pick: this spell's own
-    cost payment (paid after targeting under this engine's cost-then-target
-    order) can kill the caster's last legal target between pick and
-    payment. target_still_legal(None) returns True by design (for optional-
-    pick callers), so it must be checked explicitly here too."""
+    The target is chosen as the spell is cast, before its cost is paid
+    (601.2c; the push_to_stack below opens the payment, game.effects.stack.
+    begin_cast). captured is checked for None defensively: target_still_legal
+    (None) returns True by design (for optional-pick callers)."""
     idx = state.active_idx
 
     def _on_target(state, descriptor):

@@ -247,7 +247,6 @@ def test_ancestral_mask_counts_other_enchantments_on_both_sides():
     assert g.power(elf) == 1 + 2 + 4 and g.toughness(elf) == 1 + 4  # Rancor +2/+0; two other enchantments
 
 
-@XF("D-05")
 def test_ancestral_mask_counts_an_unbestowed_nyxborn_hydra():
     g = Game(me=seat(bf=["Llanowar Elves", ("Ancestral Mask", {"aura_on": (0, 0)}), "Nyxborn Hydra"]))
     assert g.power(g.perm("Llanowar Elves")) == 3

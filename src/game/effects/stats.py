@@ -7,7 +7,7 @@ References registry.EFFECT_REGISTRY only inside function bodies -- see
 game/registry.py's docstring."""
 
 from .. import registry
-from ..cards import CardType
+from ..cards import CardType, is_enchantment
 
 # Counter kind -> (power, toughness) granted per counter. Kinds absent here
 # (Pinnacle Kill-Ship's "charge") are a threshold marker, not a stat bonus.
@@ -79,7 +79,8 @@ def enchanting_by_target(state):
 
 
 def enchantment_count(state, aura):
-    """How many ENCHANTMENT-type permanents `aura`'s own controller has on
+    """How many enchantment permanents (an Aura, or an Enchantment Creature
+    such as an unbestowed Nyxborn Hydra) `aura`'s own controller has on
     the battlefield -- shared by every "for each [other] enchantment you
     control" pt_bonus (Ancestral Mask/Ethereal Armor differ only in whether
     the caller subtracts 1 for itself). Finds the controller by membership,
@@ -88,7 +89,7 @@ def enchantment_count(state, aura):
     owner_idx = controller_idx(state, aura)
     assert owner_idx is not None, "enchantment_count: aura not found on any battlefield"
     owner = state.players[owner_idx]
-    return sum(1 for p in owner.battlefield if p.card_type == CardType.ENCHANTMENT)
+    return sum(1 for p in owner.battlefield if p.card_type == CardType.ENCHANTMENT or is_enchantment(p.card_def))
 
 
 def permanent_power(state, permanent, enchanting_auras=None):

@@ -5,7 +5,7 @@ GREEN_CARD_CATALOG / GREEN_EFFECT_REGISTRY shape as every color file, unioned
 by game/registry.py."""
 
 from .. import resolution
-from ..cards import CardDef, CardType, EffectId, card_subtypes, has_creature_type, is_artifact
+from ..cards import CardDef, CardType, EffectId, card_subtypes, has_creature_type, is_artifact, is_enchantment
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_aura, cast_permanent_from_hand, enters_battlefield,
     target_still_legal,
@@ -61,7 +61,7 @@ GREEN_CARD_CATALOG = {
         power=0, toughness=2,
         subtypes=("Plant",),
     ),
-    "Nyxborn Hydra": CardDef("Nyxborn Hydra", CardType.CREATURE, {"G": 1}, EffectId.NYXBORN_HYDRA, power=0, toughness=1, subtypes=("Hydra",)),
+    "Nyxborn Hydra": CardDef("Nyxborn Hydra", CardType.CREATURE, {"G": 1}, EffectId.NYXBORN_HYDRA, power=0, toughness=1, subtypes=("Hydra",), enchantment=True),
     "Quirion Ranger": CardDef("Quirion Ranger", CardType.CREATURE, {"G": 1}, EffectId.QUIRION_RANGER, power=1, toughness=1, subtypes=("Elf", "Ranger")),
     "Winding Way": CardDef("Winding Way", CardType.SORCERY, {"generic": 1, "G": 1}, EffectId.WINDING_WAY),
     "Lead the Stampede": CardDef("Lead the Stampede", CardType.SORCERY, {"generic": 2, "G": 1}, EffectId.LEAD_THE_STAMPEDE),
@@ -706,7 +706,8 @@ def masked_vandal_etb(state, permanent):
         return
 
     def _targetable(p):
-        return (is_artifact(p.card_def) or p.card_type == CardType.ENCHANTMENT) and can_be_targeted(state, p, state.active_idx)
+        return ((is_artifact(p.card_def) or p.card_type == CardType.ENCHANTMENT or is_enchantment(p.card_def))
+                and can_be_targeted(state, p, state.active_idx))
 
     if not any(_targetable(p) for p in state.opponent.battlefield):
         return  # no legal target -> not put on the stack (603.3c)

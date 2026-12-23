@@ -1,5 +1,5 @@
 """Card data model: EffectId, CardType, CardDef, plus the pure CardDef
-predicates every catalog reads (is_artifact, card_colors, card_subtypes, has_creature_type).
+predicates every catalog reads (is_artifact, is_enchantment, card_colors, card_subtypes, has_creature_type).
 
 A CardDef is the definition shared by every physical copy of a named
 card; quantity is handled separately by game.decklist against the
@@ -237,6 +237,14 @@ def is_artifact(card_def):
     with extra["artifact"] set (artifact lands, artifact creatures like Myr
     Enforcer)."""
     return card_def.card_type == CardType.ARTIFACT or card_def.extra.get("artifact", False)
+
+
+def is_enchantment(card_def):
+    """True if `card_def` is an enchantment: card_type ENCHANTMENT, or a
+    creature with extra["enchantment"] set (an Enchantment Creature, Nyxborn
+    Hydra). A permanent's own type_override (a bestowed Aura) is read by the
+    caller from permanent.card_type."""
+    return card_def.card_type == CardType.ENCHANTMENT or card_def.extra.get("enchantment", False)
 
 
 def card_colors(card_def):

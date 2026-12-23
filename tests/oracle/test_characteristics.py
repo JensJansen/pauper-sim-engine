@@ -36,7 +36,6 @@ KNOWN = {
     ("Sagu Wildling", "pt"): "D-04",
     ("Sagu Wildling", "keywords"): "D-04",
     ("Sagu Wildling", "subtypes"): "D-04",
-    ("Nyxborn Hydra", "types"): "D-05",
 }
 
 # Creature/land subtypes some card in the pool reads (Rally's Humans, Breath Weapon's Dragons, the Elf counters,
@@ -121,6 +120,8 @@ def test_card_types(name):
     have = {cd.card_type}
     if is_artifact(cd):
         have.add(CardType.ARTIFACT)
+    if game.cards.is_enchantment(cd):
+        have.add(CardType.ENCHANTMENT)
     if name == "Pinnacle Kill-Ship":
         want.discard(CardType.CREATURE)  # a Spacecraft is not a creature until 7+ charge counters (tested per card)
     assert have == want, f"type line {_front(name)['type_line']!r}"

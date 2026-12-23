@@ -299,7 +299,9 @@ def cast_alms_of_the_vein(state, card_def):
 
 
 def madness_alms_of_the_vein(state, card_def):
-    """Madness {B}: same effect, cast from exile. No-op if no opponent exists."""
+    """Madness {B}: same effect, cast from exile (precast_choice: runs as it is
+    cast and pushes itself, target opponent locked then). No-op if no
+    opponent exists."""
     opponent_idx = 1 - state.active_idx
 
     def _resolve(state, card_def):
@@ -645,7 +647,10 @@ BLACK_EFFECT_REGISTRY = {
             "extra_legal": lambda state: len(state.players) > 1,  # a mandatory "target opponent" needs one to exist
             "precast_choice": True,  # target opponent locked at cast
         },
-        "madness": {"cost": {"B": 1}, "resolve": lambda state, card_def: madness_alms_of_the_vein(state, card_def)},
+        "madness": {
+            "cost": {"B": 1}, "resolve": lambda state, card_def: madness_alms_of_the_vein(state, card_def),
+            "precast_choice": True,  # pushes itself, target opponent locked at cast
+        },
         "pending_kinds": {"madness_decision", "order_triggers"},  # see EffectId.KITCHEN_IMP's own comment
     },
 }

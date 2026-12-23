@@ -179,6 +179,19 @@ def test_alms_of_the_vein_madness_at_instant_speed():
     assert g.opp.life_total == 17 and g.me.life_total == 23 and "Alms of the Vein" in g.gy_names()
 
 
+def test_alms_of_the_vein_madness_cast_is_one_spell_on_the_stack():
+    """Cast with madness, it is one spell: the two players' passes resolve it, with no second stack object."""
+    g = Game(me=seat(bf=["Swamp", "Mountain"], hand=["Faithless Looting", "Alms of the Vein"], library=["Plains", "Plains"]))
+    g.cast("Cast Faithless Looting", taps=["Tap Mountain"])
+    g.resolve("Choose: Alms of the Vein", "Choose: Plains")
+    g.choose("Cast (madness)")
+    g.pay()
+    assert g.stack_names() == ["Alms of the Vein"]
+    g.pass_()
+    g.pass_()
+    assert g.stack_names() == [] and g.opp.life_total == 17
+
+
 # ---------------------------------------------------------------- Kitchen Imp
 # "Flying, haste / Madness {B}"  {3}{B} 2/2.
 def test_kitchen_imp_cast_and_madness():

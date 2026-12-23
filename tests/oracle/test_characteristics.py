@@ -37,7 +37,6 @@ KNOWN = {
     ("Sagu Wildling", "keywords"): "D-04",
     ("Sagu Wildling", "subtypes"): "D-04",
     ("Nyxborn Hydra", "types"): "D-05",
-    ("Nyxborn Hydra", "keywords"): "D-07",
 }
 
 # Creature/land subtypes some card in the pool reads (Rally's Humans, Breath Weapon's Dragons, the Elf counters,

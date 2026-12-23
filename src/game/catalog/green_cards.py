@@ -933,6 +933,10 @@ GREEN_EFFECT_REGISTRY = {
                 "resolve": cast_nyxborn_hydra_bestow,
             },
         },
+        # Reach and trample: the creature's own, and while bestowed what the
+        # enchanted creature gets ("... and has reach and trample") -- an
+        # Aura's registry keywords are granted to what it enchants.
+        "keywords": {"reach", "trample"},
         # Read back only while Bestowed -- the bonus is this permanent's own
         # +1/+1 counters, not a fixed constant like Rancor's +2.
         "pt_bonus": lambda state, aura: aura.counters.get("+1/+1", 0),

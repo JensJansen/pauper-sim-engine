@@ -322,7 +322,6 @@ def test_nyxborn_hydra_bestow_gives_counters_as_pt():
     assert g.power(gs) == 3 and g.toughness(gs) == 3
 
 
-@XF("D-07")
 def test_nyxborn_hydra_bestowed_grants_reach_and_trample():
     g = Game(me=seat(bf=["Forest", "Forest", "Forest", "Guttersnipe"], hand=["Nyxborn Hydra"]))
     gs = g.perm("Guttersnipe")

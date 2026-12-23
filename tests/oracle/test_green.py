@@ -74,19 +74,21 @@ def test_wall_of_roots_no_tap_once_per_turn_and_summoning_sick_ok():
     assert not g.can("Tap Wall of Roots")
 
 
-@XF("D-24")
 def test_wall_of_roots_again_on_the_opponents_turn():
-    """'Once each turn': used on my turn, it can be used again during the opponent's turn."""
-    g = Game(me=seat(bf=["Wall of Roots"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
+    """'Once each turn': used on my turn, it can be used again during the opponent's turn (here to pay for an instant:
+    floating mana outside my own main phase is an authorized simplification)."""
+    g = Game(me=seat(bf=["Wall of Roots", ("Plains", T)], hand=["Crop Rotation"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
     g.do("Tap Wall of Roots")
     g.state.players[0].mana_pool.clear()
-    g.state.turn_number += 1
-    g.give_turn_to(1, phase=Phase.UNTAP)
-    g.enter_phase(Phase.UNTAP)
+    g.start_turn(1)
     g.give_turn_to(1)
     g.cast("Cast Lightning Bolt", "Target any: opponent")
     g.pass_()
-    assert g.state.active_idx == 0 and g.can("Tap Wall of Roots")
+    assert g.state.active_idx == 0
+    g.do("Cast Crop Rotation")
+    assert g.can("Tap Wall of Roots")
+    g.pay(taps=["Tap Wall of Roots"])
+    assert g.perm("Wall of Roots").counters.get("-0/-1") == 2
 
 
 # Saruli Caretaker: "Defender / {T}, Tap an untapped creature you control: Add one mana of any color."  {G} 0/3.
@@ -144,14 +146,11 @@ def test_quirion_ranger_can_return_a_nonbasic_forest():
     assert Game(me=seat(bf=["Quirion Ranger", "Gingerbread Cabin"])).can("Activate Quirion Ranger (untap)")
 
 
-@XF("D-24")
 def test_quirion_ranger_once_each_turn_including_the_opponents():
     g = Game(me=seat(bf=["Quirion Ranger", "Forest", "Forest", ("Llanowar Elves", T)]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
     g.activate("Activate Quirion Ranger (untap)", g.perm("Forest"), g.perm("Llanowar Elves"))
     g.resolve()
-    g.state.turn_number += 1
-    g.give_turn_to(1, phase=Phase.UNTAP)
-    g.enter_phase(Phase.UNTAP)
+    g.start_turn(1)
     g.give_turn_to(1)
     g.cast("Cast Lightning Bolt", "Target any: opponent")
     g.pass_()

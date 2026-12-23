@@ -59,7 +59,7 @@ from game.resolution import (
     search_fetch_options,
 )
 from game.state import CardInstance, GameState, Permanent, PlayerState
-from game.turn import Phase, untap_step
+from game.turn import Phase, reset_once_each_turn
 
 
 def _malevolent_rumble_cast():
@@ -383,12 +383,12 @@ def test_wall_of_roots_no_tap_ability_and_counter_death():
     assert wall.counters["-0/-1"] == 1
     assert state.mana_pool.get("G", 0) == 1  # produced mana floated into the pool
 
-    # once per turn -- not offered again until untap_step
+    # once each turn -- not offered again until the next turn starts
     assert ("Wall of Roots", None) not in mana_ability_options(state)
 
     # 4 more activations (1/turn) reach the 5th counter, lethal at 5 toughness
     for _ in range(4):
-        untap_step(state)  # resets used_this_turn, re-enabling the ability
+        reset_once_each_turn(state)  # the next turn's start re-enables the ability
         activate_mana_source(state, wall)
 
     assert wall.counters["-0/-1"] == 5

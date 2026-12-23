@@ -169,6 +169,34 @@ MINIMAL_PHASES = (Phase.UNTAP, Phase.DRAW, Phase.MAIN1, Phase.END)
 # another silent mid-resolution truncation here.
 
 
+def start_turn(state):
+    """The per-turn bookkeeping at a turn's start, before its untap step."""
+    # Whoever active_idx is right now is the true turn owner for the
+    # whole turn -- callers always invoke this before any priority
+    # consult could flip it away. Set once, untouched until next turn.
+    state.turn_player_idx = state.active_idx
+    state.turn_number += 1
+    state.turns_taken += 1  # this player's own turn count, distinct from turn_number once a 2nd player exists
+    state.lands_played_this_turn = 0
+    state.cards_drawn_this_turn = 0
+    reset_once_each_turn(state)
+    # BOTH players: the non-active player can float/burn mana too.
+    for player in state.players:
+        player.mana_burnt_this_turn = 0
+        player.mana_burnt_this_turn_single_pip = 0
+        player.mana_burn_penalty_credited = 0.0
+    state.log_event("turn_start", turn_player_idx=state.turn_player_idx)
+
+
+def reset_once_each_turn(state):
+    """ "Activate only once each turn" (Wall of Roots, Quirion Ranger, Barrels
+    of Blasting Jelly) counts per turn, whoever's turn it is: at every turn's
+    start, both players' permanents get their activation back."""
+    for player in state.players:
+        for permanent in player.battlefield:
+            permanent.flags.pop("used_this_turn", None)
+
+
 def untap_step(state):
     # `untapped` only records a permanent once its FINAL tapped state for
     # this step is known (after skip_next_untap has had its say).
@@ -177,7 +205,6 @@ def untap_step(state):
         was_tapped = permanent.tapped
         permanent.tapped = False
         permanent.summoning_sick = False
-        permanent.flags.pop("used_this_turn", None)  # Barrels of Blasting Jelly
         # "doesn't untap during its controller's next untap step" (Sleep of
         # the Dead): skip this permanent's untap once, consuming the flag.
         if permanent.flags.pop("skip_next_untap", False):
@@ -465,20 +492,7 @@ def _run_turn_gen(state, combat_enabled=False):
     combat_enabled: per-deck opt-in (default off) -- only rakdos
     madness/mono red madness/boggles pass True."""
     try:
-        # Whoever active_idx is right now is the true turn owner for the
-        # whole turn -- callers always invoke this before any priority
-        # consult could flip it away. Set once, untouched until next turn.
-        state.turn_player_idx = state.active_idx
-        state.turn_number += 1
-        state.turns_taken += 1  # this player's own turn count, distinct from turn_number once a 2nd player exists
-        state.lands_played_this_turn = 0
-        state.cards_drawn_this_turn = 0
-        # BOTH players: the non-active player can float/burn mana too.
-        for player in state.players:
-            player.mana_burnt_this_turn = 0
-            player.mana_burnt_this_turn_single_pip = 0
-            player.mana_burn_penalty_credited = 0.0
-        state.log_event("turn_start", turn_player_idx=state.turn_player_idx)
+        start_turn(state)
 
         phases = FULL_PHASES if combat_enabled else MINIMAL_PHASES
         for phase in phases:

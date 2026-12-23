@@ -309,7 +309,7 @@ def land_grant_alt_cost_legal(state):
 
 
 def quirion_ranger_untap_legal(state, permanent):
-    """Legal once per turn (used_this_turn, reset every untap_step) with a
+    """Legal once each turn (used_this_turn, reset at every turn's start) with a
     Forest controlled. No {T} in the real cost, so this permanent's own
     tapped state doesn't matter."""
     if permanent.flags.get("used_this_turn", False):

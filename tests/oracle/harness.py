@@ -270,6 +270,14 @@ class Game:
         self.state.phase = phase
         self._start_round()
 
+    def start_turn(self, idx):
+        """Begin `idx`'s next turn the way the turn loop does (turn_start bookkeeping), then enter its untap step."""
+        from game.turn import start_turn
+        assert not self.state.stack and self.pending is None
+        self.state.active_idx = idx
+        start_turn(self.state)
+        self.enter_phase(Phase.UNTAP)
+
     def enter_phase(self, phase):
         """Move to `phase` the way the turn loop does: run its turn-based action (untap, upkeep triggers, draw, ...),
         then open its priority round."""

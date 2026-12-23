@@ -368,22 +368,33 @@ def has_card_to_discard(state):
     return bool(_available_hand_names(state))
 
 
-def _available_hand_names(state):
-    """Distinct names in hand still available to discard/pay as a cost --
-    excluding any copy already reserved on state.stack (paid for, awaiting
-    resolution; its own hand-removal is deferred until it resolves, so it's
-    still physically in hand but must not be offered twice). Shared by
-    discard_options and discard_or_sacrifice_discard_options below."""
-    stacked_counts = {}
+def available_hand_counts(state):
+    """Per name, how many cards in hand are still available to discard/pay
+    as a cost -- excluding any copy already reserved on state.stack (paid
+    for, awaiting resolution; its own hand-removal is deferred until it
+    resolves, so it's still physically in hand but must not be offered
+    twice), and the spell being cast from hand right now (601.2a: it is
+    already on the stack while its costs are paid; cast_in_flight
+    ["from_hand"], set by a spell with a discard cost, Grab the Prize)."""
+    reserved = {}
     for entry in state.stack:
         if not entry["reserves_hand_card"]:
             continue
         name = entry["card_def"].name
-        stacked_counts[name] = stacked_counts.get(name, 0) + 1
-    hand_counts = {}
+        reserved[name] = reserved.get(name, 0) + 1
+    cast = state.cast_in_flight
+    if cast is not None and cast.get("from_hand"):
+        reserved[cast["card"].name] = reserved.get(cast["card"].name, 0) + 1
+    counts = {}
     for c in state.hand:
-        hand_counts[c.name] = hand_counts.get(c.name, 0) + 1
-    return sorted(name for name, count in hand_counts.items() if count > stacked_counts.get(name, 0))
+        counts[c.name] = counts.get(c.name, 0) + 1
+    return {name: n - reserved.get(name, 0) for name, n in counts.items() if n > reserved.get(name, 0)}
+
+
+def _available_hand_names(state):
+    """Distinct names of available_hand_counts. Shared by discard_options
+    and discard_or_sacrifice_discard_options below."""
+    return sorted(available_hand_counts(state))
 
 
 def discard_options(state):

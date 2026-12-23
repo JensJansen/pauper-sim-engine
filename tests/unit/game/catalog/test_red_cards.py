@@ -763,9 +763,13 @@ def test_grab_the_prize_discard_nonland_deals_damage():
     state.players[0].hand = [gtp, nonland]
     state.players[0].library = [CardDef(f"D{i}", CardType.LAND, None, EffectId.MOUNTAIN) for i in range(2)]
 
-    cast_grab_the_prize(state, gtp)
+    begin_cast(state, gtp, None, lambda s: cast_grab_the_prize(s, gtp))
     assert state.pending_resolution["kind"] == "discard"
+    assert resolution.discard_options(state) == ["Spare Bolt"]  # not Grab the Prize itself
     resolution.execute_discard_option(state, "Spare Bolt")
+    # the discard is a cost: paid as it's cast, before it resolves
+    assert [c.name for c in state.players[0].graveyard] == ["Spare Bolt"] and len(state.stack) == 1
+    resolve_top_of_stack(state)
     assert len(state.players[0].hand) == 2  # drew 2
     assert state.players[1].life_total == 18
     assert any(c.name == "Grab the Prize" for c in state.players[0].graveyard)
@@ -780,8 +784,9 @@ def test_grab_the_prize_discard_land_no_damage():
     state.players[0].hand = [gtp, land]
     state.players[0].library = [CardDef(f"D{i}", CardType.LAND, None, EffectId.MOUNTAIN) for i in range(2)]
 
-    cast_grab_the_prize(state, gtp)
+    begin_cast(state, gtp, None, lambda s: cast_grab_the_prize(s, gtp))
     resolution.execute_discard_option(state, "Spare Land")
+    resolve_top_of_stack(state)
     assert len(state.players[0].hand) == 2  # drew 2
     assert state.players[1].life_total == 20
 

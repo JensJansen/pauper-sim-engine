@@ -455,21 +455,36 @@ def cast_highway_robbery_from_exile(state, card_def):
 
 def _grab_the_prize_extra_legal(state):
     """Additional-cost discard needs a card in hand besides the one cast."""
-    return len(state.hand) >= 2
+    return sum(resolution.available_hand_counts(state).values()) >= 2
 
 
 def _grab_the_prize_effect(state, discarded_cards):
     """Draw two cards. If the discarded card wasn't a land, deal 2 damage to
-    each opponent. discarded_cards is always exactly 1 card (mandatory
-    discard, guaranteed payable by extra_legal above)."""
+    each opponent. discarded_cards is the card discarded to cast it, always
+    exactly 1 (guaranteed payable by extra_legal above)."""
     state.draw(2)
     if discarded_cards and discarded_cards[0].card_type != CardType.LAND:
         deal_damage_to_opponent(state, 2)
 
 
 def cast_grab_the_prize(state, card_def):
-    discard_from_hand_to_graveyard(state, card_def)
-    resolution.begin_discard(state, 1, optional=False, on_complete=lambda s, cards: _grab_the_prize_effect(s, cards))
+    """{1}{R}, discard a card as an additional cost (601.2h: paid while
+    casting, after the mana): draw two, then 2 damage to each opponent if
+    the discarded card wasn't a land. A countered Grab the Prize still cost
+    the discard; a madness card discarded this way is cast above it."""
+    discarded = []
+    if state.cast_in_flight is not None:
+        state.cast_in_flight["from_hand"] = True  # not discardable to pay for itself
+
+    def _pay(s, done):
+        resolution.begin_discard(s, 1, optional=False, on_complete=lambda st, cards: (discarded.extend(cards), done(st)))
+
+    def _resolve(s, cd):
+        discard_from_hand_to_graveyard(s, cd)
+        _grab_the_prize_effect(s, discarded)
+
+    add_cast_cost(state, _pay)
+    push_to_stack(state, card_def, _resolve)
 
 
 def melded_moxite_etb(state):
@@ -707,6 +722,7 @@ RED_EFFECT_REGISTRY = {
         "cast": {
             "resolve": lambda state, card_def: cast_grab_the_prize(state, card_def),
             "extra_legal": lambda state: _grab_the_prize_extra_legal(state),
+            "precast_choice": True,  # pushes itself: the discard is a cost, paid as it's cast
         },
         "pending_kinds": {"discard"},
     },

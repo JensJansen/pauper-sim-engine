@@ -111,7 +111,6 @@ def test_grab_the_prize_land_discard_no_damage():
     assert sorted(g.hand_names()) == ["Forest", "Swamp"] and g.opp.life_total == 20
 
 
-@XF("D-11")
 def test_grab_the_prize_discard_is_paid_while_casting():
     """601.2h: the additional cost is paid as the spell is cast -- the card is in the graveyard while Grab the Prize is
     still on the stack (so a countered Grab the Prize has still cost the card)."""
@@ -125,7 +124,6 @@ def test_grab_the_prize_discard_is_paid_while_casting():
     assert g.stack_names() == ["Grab the Prize"] and "Lightning Bolt" in g.gy_names() and g.hand_names() == []
 
 
-@XF("D-11")
 def test_grab_the_prize_countered_still_cost_the_discard():
     g = Game(me=seat(bf=["Mountain", "Island"], hand=["Grab the Prize", "Lightning Bolt"]),
              opp=seat(bf=["Island", "Island"], hand=["Counterspell"]))

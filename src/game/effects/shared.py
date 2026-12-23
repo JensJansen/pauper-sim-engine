@@ -2,6 +2,7 @@
 state manipulation -- no registry/mana/resolution dependency."""
 
 from ..cards import CardType, is_artifact
+from .stats import can_be_targeted
 
 
 def set_tapped(state, permanent, tapped, reason=None):
@@ -141,18 +142,23 @@ def discard_from_hand_to_graveyard(state, card_def):
 def any_creature_on_battlefield(state):
     """"Is there a legal target" gate for an "enchant creature you control"
     restriction (Cartouche of Solidarity). Caster's own battlefield only --
-    see any_creature_on_either_battlefield for the unrestricted version."""
-    return any(p.card_type == CardType.CREATURE for p in state.battlefield)
+    see any_creature_on_either_battlefield for the unrestricted version.
+    Targeting-aware (shroud), like every gate here: an Aura spell targets
+    (303.4a), so it needs a creature it can legally target (601.2c)."""
+    return any(p.card_type == CardType.CREATURE and can_be_targeted(state, p, state.active_idx) for p in state.battlefield)
 
 
 def any_creature_on_either_battlefield(state):
     """"Is there a legal target" gate for a plain "enchant/target creature"
     effect (Rancor, Ancestral Mask, Armadillo Cloak, Ethereal Armor, Bestow)
-    that can target either side."""
-    return any(p.card_type == CardType.CREATURE for player in state.players for p in player.battlefield)
+    that can target either side -- a creature the caster can target, so not
+    an opponent's hexproof one."""
+    return any(p.card_type == CardType.CREATURE and can_be_targeted(state, p, state.active_idx)
+               for player in state.players for p in player.battlefield)
 
 
 def any_land_on_either_battlefield(state):
     """Land-side counterpart to any_creature_on_either_battlefield
     (Abundant Growth)."""
-    return any(p.card_type == CardType.LAND for player in state.players for p in player.battlefield)
+    return any(p.card_type == CardType.LAND and can_be_targeted(state, p, state.active_idx)
+               for player in state.players for p in player.battlefield)

@@ -192,7 +192,6 @@ def test_rancor_cast_needs_a_creature_target():
     assert not Game(me=seat(bf=["Forest", "Llanowar Elves"], hand=["Rancor"]), phase=Phase.END).can("Cast Rancor")
 
 
-@XF("D-27")
 @pytest.mark.parametrize("aura,lands", [("Rancor", ["Forest"]), ("Ancestral Mask", ["Forest", "Forest", "Forest"]),
                                         ("Armadillo Cloak", ["Forest", "Plains", "Plains"]), ("Ethereal Armor", ["Plains"])])
 def test_aura_not_castable_when_the_only_creature_is_hexproof(aura, lands):

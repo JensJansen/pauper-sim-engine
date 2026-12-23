@@ -7,8 +7,8 @@ Random boards of REAL creatures (every creature in the card pool is sampled, eva
        goaded creature that can attack has not been declared. A depth-first search over every declaration sequence reaches
        EXACTLY the attacker sets the rules allow (every subset of the eligible, containing all goaded-and-able ones).
   A6b  declare blockers: the blocker mask and the nested "which attacker" mask equal the rules (untapped creature, not yet
-       committed, can block something; fliers need flying/reach); "Done blocking" is refused exactly while a menace
-       attacker has a lone blocker. A depth-first search over every declaration sequence reaches EXACTLY the legal block
+       committed, can block something; fliers need flying/reach, 'except by flying' needs flying); "Done blocking" is
+       refused exactly while a menace attacker has a lone blocker. A depth-first search over every declaration sequence reaches EXACTLY the legal block
        assignments (a blocker blocks one attacker; flying; menace = 0 or 2+ blockers), with no dead end. (A declaration the
        engine abandons because a menace attacker is stuck with one blocker and no second is available is judged after
        enforce_menace, as the engine does.)
@@ -102,8 +102,10 @@ def _can_attack(state, p):
 
 def _may_block(state, blocker, attacker):
     """702.9 (flying) / 702.17 (reach), and the 'can't be blocked except by flying' creatures."""
-    needs = stats.has_keyword(state, attacker, "flying") or stats.has_keyword(state, attacker, "cant_be_blocked_except_by_flying")
-    return (not needs) or stats.has_keyword(state, blocker, "flying") or stats.has_keyword(state, blocker, "reach")
+    flies = stats.has_keyword(state, blocker, "flying")
+    if stats.has_keyword(state, attacker, "cant_be_blocked_except_by_flying") and not flies:
+        return False  # reach doesn't help here
+    return not stats.has_keyword(state, attacker, "flying") or flies or stats.has_keyword(state, blocker, "reach")
 
 
 def _legal_assignments(state):

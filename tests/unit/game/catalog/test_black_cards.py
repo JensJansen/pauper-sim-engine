@@ -563,7 +563,9 @@ def test_lotleth_giant_etb_damages_opponent_per_graveyard_creature():
         CardDef("c3", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=1),
         CardDef("Not A Creature", CardType.SORCERY, {"generic": 1}, EffectId.FILLER),  # doesn't count
     ]
-    lotleth_giant_etb(state)
+    giant = Permanent(registry.CARD_DEFS["Lotleth Giant"])
+    state.players[0].battlefield = [giant]
+    lotleth_giant_etb(state, giant)
     assert state.players[1].life_total == 17  # 3 creature cards -> 3 damage, sorcery excluded
 
 

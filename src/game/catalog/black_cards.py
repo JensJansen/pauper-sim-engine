@@ -20,7 +20,7 @@ from ..effects.shared import affinity_reduction, discard_from_hand_to_graveyard,
 from ..effects.stack import add_cast_cost, pay_cast_cost_then, push_to_stack
 from ..effects.state_based import destroy_permanent, sacrifice_to_graveyard
 from ..effects.tokens import BLOOD_TOKEN_CARD_DEF, CLUE_TOKEN_CARD_DEF, MAP_TOKEN_CARD_DEF, create_token
-from ..effects.win_check import deal_damage_to_opponent, deal_damage_to_player, gain_life, lose_life
+from ..effects.win_check import deal_damage, deal_damage_to_player, gain_life, lose_life
 
 BLACK_CARD_CATALOG = {
     "Swamp": CardDef("Swamp", CardType.LAND, None, EffectId.SWAMP, basic=True, subtypes=("Swamp",)),
@@ -140,10 +140,11 @@ def mill_until_land(state, permanent):
     resolution.begin_choose_target_player(state, _on_player_chosen)
 
 
-def lotleth_giant_etb(state):
+def lotleth_giant_etb(state, permanent):
     """Undergrowth ETB: 1 damage to the opponent per creature card in your graveyard."""
     creature_count = sum(1 for c in state.graveyard if c.card_type == CardType.CREATURE)
-    deal_damage_to_opponent(state, creature_count)
+    if len(state.players) > 1:
+        deal_damage(state, permanent, creature_count, player_idx=1 - state.active_idx)
 
 
 def bojuka_bog_etb(state, permanent):
@@ -592,7 +593,7 @@ BLACK_EFFECT_REGISTRY = {
     },
     EffectId.LOTLETH_GIANT: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
-        "etb_trigger": lambda state, permanent: lotleth_giant_etb(state),
+        "etb_trigger": lambda state, permanent: lotleth_giant_etb(state, permanent),
     },
     EffectId.MESMERIC_FIEND: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},

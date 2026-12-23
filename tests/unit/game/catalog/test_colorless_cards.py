@@ -493,7 +493,9 @@ def test_pinnacle_kill_ship_etb_hits_opponent_creature_lethal():
     victim = Permanent(CardDef("Victim", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=3))
     victim.slot = 1
     state.players[1].battlefield = [victim]
-    pinnacle_kill_ship_etb(state)
+    kill_ship = Permanent(registry.CARD_DEFS["Pinnacle Kill-Ship"])
+    state.players[0].battlefield = [kill_ship]
+    pinnacle_kill_ship_etb(state, kill_ship)
     assert state.pending_resolution["kind"] == "choose_any_target" and state.pending_resolution["optional"]
     resolution.execute_choose_any_target_creature(state, 1, "Victim", 1)
     assert len(state.stack) == 1  # the ETB effect waits on the stack
@@ -507,7 +509,9 @@ def test_pinnacle_kill_ship_etb_decline_resolves_doing_nothing():
     bystander = Permanent(CardDef("Bystander", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=3))
     bystander.slot = 1
     state.players[1].battlefield = [bystander]
-    pinnacle_kill_ship_etb(state)
+    kill_ship = Permanent(registry.CARD_DEFS["Pinnacle Kill-Ship"])
+    state.players[0].battlefield = [kill_ship]
+    pinnacle_kill_ship_etb(state, kill_ship)
     resolution.execute_choose_any_target_decline(state)
     resolve_top_of_stack(state)
     assert bystander in state.players[1].battlefield and bystander.damage_marked == 0
@@ -522,7 +526,9 @@ def test_pinnacle_kill_ship_etb_fizzles_if_target_leaves_before_resolution():
     bystander = Permanent(CardDef("Bystander", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=3))
     bystander.slot = 2
     state.players[1].battlefield = [doomed, bystander]
-    pinnacle_kill_ship_etb(state)
+    kill_ship = Permanent(registry.CARD_DEFS["Pinnacle Kill-Ship"])
+    state.players[0].battlefield = [kill_ship]
+    pinnacle_kill_ship_etb(state, kill_ship)
     resolution.execute_choose_any_target_creature(state, 1, "Doomed", 1)
     state.players[1].battlefield.remove(doomed)  # exiled/bounced before resolution
     resolve_top_of_stack(state)

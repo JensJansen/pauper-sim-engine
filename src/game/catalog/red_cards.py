@@ -22,7 +22,7 @@ from ..effects.tokens import (
 )
 from ..mana import begin_pay_cost, float_mana, plan_payment
 from ..turn import Speed
-from ..effects.win_check import deal_damage_to_opponent, deal_damage_to_player
+from ..effects.win_check import deal_damage, deal_damage_to_opponent, deal_damage_to_player
 
 RED_CARD_CATALOG = {
     "Mountain": CardDef("Mountain", CardType.LAND, None, EffectId.MOUNTAIN, basic=True, subtypes=("Mountain",)),
@@ -107,7 +107,7 @@ def krark_clan_shaman_activate(state, permanent):
             for player in st.players:
                 for p in player.battlefield:
                     if p.card_type == CardType.CREATURE and not has_keyword(st, p, "flying"):
-                        p.damage_marked += 1
+                        deal_damage(st, permanent, 1, permanent=p)
             check_state_based_actions(st)
         push_ability_to_stack(state, permanent.card_def, _effect)
 
@@ -260,10 +260,11 @@ def cast_cleansing_wildfire(state, card_def):
     )
 
 
-def voldaren_epicure_etb(state):
+def voldaren_epicure_etb(state, permanent):
     """When this creature enters: deal 1 damage to each opponent, create a
     Blood token."""
-    deal_damage_to_opponent(state, 1)
+    if len(state.players) > 1:
+        deal_damage(state, permanent, 1, player_idx=1 - state.active_idx)
     create_token(state, BLOOD_TOKEN_CARD_DEF)
 
 
@@ -505,7 +506,8 @@ def activate_melded_moxite_sac(state, permanent):
 def guttersnipe_on_cast(state, permanent):
     """Whenever you cast an instant or sorcery, deal 2 damage to each
     opponent."""
-    deal_damage_to_opponent(state, 2)
+    if len(state.players) > 1:
+        deal_damage(state, permanent, 2, player_idx=1 - state.active_idx)
 
 
 def cast_fireblast(state, card_def):
@@ -676,7 +678,7 @@ RED_EFFECT_REGISTRY = {
     },
     EffectId.VOLDAREN_EPICURE: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
-        "etb_trigger": lambda state, permanent: voldaren_epicure_etb(state),
+        "etb_trigger": lambda state, permanent: voldaren_epicure_etb(state, permanent),
     },
     EffectId.LIGHTNING_BOLT: {
         # precast_choice: target locked as the spell is cast, not at resolution

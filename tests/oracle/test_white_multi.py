@@ -115,7 +115,6 @@ def test_armadillo_cloak_life_is_a_trigger_on_the_stack():
     assert g.me.life_total == 20 and (g.state.trigger_queue or g.state.players[0].trigger_queue or g.state.stack)
 
 
-@XF("D-12")
 def test_armadillo_cloak_life_from_noncombat_damage():
     """'deals damage' is any damage, e.g. Ram Through's."""
     g = Game(me=seat(bf=["Forest", "Island", "Llanowar Elves", ("Armadillo Cloak", {"aura_on": (0, 2)})], hand=["Ram Through"]),

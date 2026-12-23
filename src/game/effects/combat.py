@@ -1,7 +1,8 @@
 """Attack/block declaration, eligibility, and combat damage. Depends on
 stats.py for effective power/toughness/keywords, state_based.py for the
 state-based-action check combat damage triggers, and win_check.py for the
-opponent-facing damage effect (and, for "lifelink", the life-gaining one)."""
+opponent-facing damage effect (and, for "lifelink", the life-gaining one).
+Non-combat damage from a permanent is win_check.deal_damage's."""
 
 from . import stats, state_based
 from .win_check import deal_damage_to_opponent, gain_life

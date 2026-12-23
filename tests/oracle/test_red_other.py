@@ -385,7 +385,6 @@ def test_guttersnipe_ignores_creature_spells_and_opponent_spells():
     assert g2.me.life_total == 20 and g2.opp.life_total == 17
 
 
-@XF("D-12")
 def test_guttersnipe_with_lifelink_counter_gains_life():
     """Damage from a source with lifelink gains its controller that much life (702.15b), whatever kind of damage."""
     g = Game(me=seat(bf=[("Guttersnipe", {"counters": {"lifelink": 1}}), "Mountain"], hand=["Lightning Bolt"]))
@@ -413,7 +412,6 @@ def test_krark_clan_shaman_sweeps_non_flyers_both_sides():
     assert g.opp_perm("Kitchen Imp").damage_marked == 0 and g.perm("Murmuring Mystic").damage_marked == 1
 
 
-@XF("D-12")
 def test_krark_clan_shaman_with_deathtouch_and_lifelink():
     """Toxin Analysis gives it deathtouch and lifelink: any damage from it is lethal (702.2b) and its controller gains
     life equal to all the damage it deals (702.15b)."""

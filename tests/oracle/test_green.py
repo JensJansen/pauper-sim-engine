@@ -698,7 +698,6 @@ def test_ram_through_one_sided_and_trample_excess():
     assert g.opp_perm("Guttersnipe") is None and g.opp.life_total == 20 - 5 and g.perm("Bramble Wurm").damage_marked == 0
 
 
-@XF("D-12")
 def test_ram_through_deathtouch_trample_needs_only_one_to_the_creature():
     g = Game(me=seat(bf=["Forest", "Island", "Swamp", "Bramble Wurm"], hand=["Ram Through", "Toxin Analysis"]), opp=seat(bf=["Murmuring Mystic"]))
     g.cast("Cast Toxin Analysis", g.perm("Bramble Wurm"), taps=["Tap Swamp"])

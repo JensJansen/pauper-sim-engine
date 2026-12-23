@@ -619,7 +619,9 @@ def test_voldaren_epicure_etb_damages_opponent_and_creates_blood():
     a Blood token."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
-    voldaren_epicure_etb(state)
+    epicure = Permanent(registry.CARD_DEFS["Voldaren Epicure"])
+    state.players[0].battlefield = [epicure]
+    voldaren_epicure_etb(state, epicure)
     assert state.players[1].life_total == 19
     assert any(p.card_def.name == "Blood" for p in state.players[0].battlefield)
 

@@ -51,7 +51,7 @@ from ..effects.shared import (
 from ..effects.state_based import check_state_based_actions, leave_battlefield, sacrifice_to_graveyard
 from ..effects.stats import can_be_targeted, permanent_power
 from ..effects.tokens import activate_blood_sac, activate_clue_sac, activate_map_sac
-from ..effects.win_check import gain_life
+from ..effects.win_check import deal_damage, gain_life
 from ..mana import COLORS, float_mana
 from ..resolution import (
     begin_choose_any_target, begin_choose_graveyard_card, begin_choose_mana_color,
@@ -453,7 +453,7 @@ def rooftop_percher_etb(state, permanent):
     begin_choose_up_to_graveyard(state, lambda c: True, 2, _on_targets, graveyard=combined)
 
 
-def pinnacle_kill_ship_etb(state):
+def pinnacle_kill_ship_etb(state, permanent):
     """ETB: deals 10 damage to up to one target creature (either side).
     Target chosen as the ability goes on the stack; fizzles if the target
     has left the battlefield by resolution."""
@@ -468,7 +468,7 @@ def pinnacle_kill_ship_etb(state):
             if not target_still_legal(state, captured):
                 _log_target_fizzle(state, card_def, (captured[1].card_def.name, captured[1].slot))
                 return
-            captured[1].damage_marked += 10
+            deal_damage(state, permanent, 10, permanent=captured[1])
             check_state_based_actions(state)
 
         push_to_stack(state, kill_ship_def, _resolve, reserves_hand_card=False, is_spell=False,
@@ -549,7 +549,7 @@ def activate_barrels_of_blasting_jelly_burn(state, permanent):
                 where = (captured[1].card_def.name, captured[1].slot) if captured is not None else None
                 _log_target_fizzle(state, card_def, where)
                 return
-            captured[1].damage_marked += 5
+            deal_damage(state, permanent, 5, permanent=captured[1])
             check_state_based_actions(state)
 
         push_to_stack(
@@ -700,7 +700,7 @@ COLORLESS_EFFECT_REGISTRY = {
     },
     EffectId.PINNACLE_KILL_SHIP: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
-        "etb_trigger": lambda state, permanent: pinnacle_kill_ship_etb(state),
+        "etb_trigger": lambda state, permanent: pinnacle_kill_ship_etb(state, permanent),
         "etb_targets": True,  # "up to one target creature" chosen at promotion
         "activated_abilities": {
             "station": {

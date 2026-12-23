@@ -36,7 +36,7 @@ def check_state_based_actions(state):
     enchanting_by_target = stats.enchanting_by_target(state) if candidates else {}
     if state.event_log is not None:
         _log_stat_changes(state, candidates, enchanting_by_target)
-    # flags["deathtouched"] (set by combat on a real deathtouch hit) implies
+    # flags["deathtouched"] (set on a deathtouch hit: combat, win_check.deal_damage) implies
     # damage was dealt (704.5h); toughness <= 0 is caught too (0 >= 0).
     dead = [
         p for p in candidates
@@ -65,10 +65,14 @@ def _log_stat_changes(state, candidates, enchanting_by_target):
 
 def leave_battlefield(state, player, permanent):
     """Take `permanent` off `player`'s battlefield, every route (dies, exile,
-    bounce, sacrifice) -- first recording its last-known power
-    (flags["last_known_power"]), which an ability resolving after it left
-    reads instead (608.2h: Boulderbranch Golem's "life equal to its power")."""
+    bounce, sacrifice) -- first recording its last-known power, deathtouch
+    and lifelink (flags["last_known_*"]), which an ability resolving after
+    it left reads instead (608.2h: Boulderbranch Golem's "life equal to its
+    power", a Guttersnipe trigger's damage -- win_check.deal_damage)."""
     permanent.flags["last_known_power"] = stats.permanent_power(state, permanent)
+    permanent.flags["last_known_deathtouch"] = stats.has_keyword(state, permanent, "deathtouch")
+    permanent.flags["last_known_lifelink"] = stats.lifelink_count(state, permanent)
+    permanent.flags.setdefault("owner_idx", stats.controller_idx(state, permanent))
     player.battlefield.remove(permanent)
 
 

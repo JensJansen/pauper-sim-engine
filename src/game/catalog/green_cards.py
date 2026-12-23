@@ -22,7 +22,7 @@ from ..effects.tokens import (
     ELDRAZI_SPAWN_TOKEN_CARD_DEF, FOOD_TOKEN_CARD_DEF, activate_eldrazi_spawn_sac, activate_food_sac, create_token,
 )
 from ..effects import undercity
-from ..effects.win_check import deal_damage_to_opponent, gain_life
+from ..effects.win_check import deal_damage, gain_life
 from ..mana import COLORS, discount_departing_source, tap_summoning_locked
 
 GREEN_CARD_CATALOG = {
@@ -670,19 +670,21 @@ def cast_ram_through(state, card_def):
                 if power <= 0:
                     return  # deals 0 damage -- nothing happens
                 if has_keyword(state, source, "trample"):
-                    lethal = max(permanent_toughness(state, target) - target.damage_marked, 0)
+                    # excess beyond lethal damage; from a deathtouch source, 1 is lethal
+                    lethal = 1 if has_keyword(state, source, "deathtouch") else max(
+                        permanent_toughness(state, target) - target.damage_marked, 0)
                     to_creature = min(power, lethal)
                     to_controller = power - to_creature
                 else:
                     to_creature, to_controller = power, 0
-                target.damage_marked += to_creature
+                deal_damage(state, source, to_creature, permanent=target)
                 state.log_event(
                     "fight_damage", source=(source.card_def.name, source.slot),
                     target=(target.card_def.name, target.slot), amount=to_creature,
                     trample_excess_to_controller=to_controller,
                 )
                 if to_controller > 0:
-                    deal_damage_to_opponent(state, to_controller)  # "that creature's controller" == the opponent
+                    deal_damage(state, source, to_controller, player_idx=controller_idx(state, target))
                 check_state_based_actions(state)  # kills the target if the damage was lethal
 
             push_to_stack(state, card_def, _resolve, targets=tuple(t for t in (cap_source, cap_target) if t is not None))

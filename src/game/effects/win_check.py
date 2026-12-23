@@ -1,5 +1,7 @@
-"""Win-condition checking + the one damage function that can trigger it. A
+"""Win-condition checking + the damage functions that can trigger it. A
 shared leaf both casting.py and combat.py reach without needing each other."""
+
+from . import stats
 
 
 def _check_end_of_game(state):
@@ -74,11 +76,43 @@ def lose_life(state, n, reason="cost"):
 
 
 def deal_damage_to_opponent(state, n):
-    """Every 'deals N damage to the opponent' effect routes through here --
-    the single choke point for opponent-facing damage. A no-op in a
-    1-player state (beyond the end-of-game check)."""
+    """'Deals N damage to the opponent' from a spell or combat -- a
+    permanent's own damage goes through deal_damage, for its lifelink and
+    deathtouch. A no-op in a 1-player state (beyond the end-of-game check)."""
     if len(state.players) > 1:
         _apply_life(state, 1 - state.active_idx, -n, "damage")
+    _check_end_of_game(state)
+
+
+def deal_damage(state, source, n, player_idx=None, permanent=None):
+    """`n` non-combat damage from the permanent `source` to a player
+    (player_idx) or a permanent, with the source's damage keywords: any
+    damage from a deathtouch source is lethal (702.2b; the "deathtouched"
+    flag, read by the state-based check), and damage from a lifelink source
+    gains its controller that much life (702.15b; times lifelink_count, for
+    Armadillo Cloak). A source that has already left the battlefield (a
+    Guttersnipe trigger) uses its last-known values (608.2h, recorded by
+    state_based.leave_battlefield). Spells use the plain helpers below:
+    none in this card pool has lifelink or deathtouch."""
+    if n <= 0:
+        return
+    on_battlefield = stats.controller_idx(state, source) is not None
+    if on_battlefield:
+        deathtouch = stats.has_keyword(state, source, "deathtouch")
+        lifelink = stats.lifelink_count(state, source)
+        controller = stats.controller_idx(state, source)
+    else:
+        deathtouch = source.flags.get("last_known_deathtouch", False)
+        lifelink = source.flags.get("last_known_lifelink", 0)
+        controller = source.flags.get("owner_idx", state.active_idx)
+    if permanent is not None:
+        permanent.damage_marked += n
+        if deathtouch:
+            permanent.flags["deathtouched"] = True
+    else:
+        _apply_life(state, player_idx, -n, "damage")
+    if lifelink:
+        gain_life(state, n * lifelink, player_idx=controller)
     _check_end_of_game(state)
 
 

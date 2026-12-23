@@ -2,13 +2,16 @@
 
 Live log of the per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`).
 Oracle text: Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23, all 141 engine cards matched).
-No engine code was changed while building this suite. Every deviation below has at least one test that shows it. Those
-tests are plain tests marked `@pytest.mark.deviation("D-xx")`: they **fail** while the engine deviates (owner's call,
-2026-12-23), and the failure output names the D-number. `-m "not deviation"` runs only the conformance tests, which
+No engine code was changed while building this suite; the fixes came afterwards, on branch `oracle-fixes` (section 0).
+Every deviation below has at least one test that shows it. While open, those tests are plain tests marked
+`@pytest.mark.deviation("D-xx")`: they **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
+output names the D-number; a fixed deviation's tests lose the mark. `-m "not deviation"` runs only the conformance tests, which
 should all pass; `-m deviation` runs only the deviations.
 
-Status (2026-12-23): every one of the 141 cards is covered, plus the tokens named in the Progress table. 42 unauthorized deviations (D-01 to D-40, D-42, D-43) are shown by
-102 failing deviation tests; 1250 conformance tests pass (7 skipped: authorized simplifications). No open questions.
+Status (2026-12-23, end of `oracle-fixes`): every one of the 141 cards is covered, plus the tokens named in the Progress
+table. All 45 unauthorized deviations found (D-01 to D-40, D-42 to D-46) are fixed; no test carries a `deviation` mark.
+`pytest tests/oracle --run-oracle`: 1376 passed, 7 skipped (authorized simplifications), 0 failed. No open questions;
+D-41 and I-05 are owner-authorized (section 1a). The main-repo follow-ups at merge are I-04 and I-06 to I-11.
 
 ## 0. Fixed on branch `oracle-fixes` (engine worktree, 2026-12-23)
 

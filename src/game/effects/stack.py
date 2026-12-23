@@ -157,15 +157,18 @@ def counter_spell(state, entry):
     resolves, and send its card to its owner's graveyard. A normally-cast
     spell already left hand at cast, so this just moves the on-stack card
     to the graveyard (the `if cd in controller.hand` guard is defensive
-    only). A spell cast from elsewhere has already left its origin zone,
-    so there's nothing to move. No-op if the entry already left the stack.
+    only); a flashback spell is exiled instead. Any other spell cast from
+    elsewhere has already left its origin zone, so there's nothing to
+    move. No-op if the entry already left the stack.
     Returns True iff it actually countered something."""
     if entry not in state.stack:
         return False
     state.stack.remove(entry)
     cd = entry["card_def"]
-    if entry.get("reserves_hand_card"):
-        controller = state.players[entry["controller"]]
+    controller = state.players[entry["controller"]]
+    if entry.get("exiles_on_resolve"):
+        controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)
+    elif entry.get("reserves_hand_card"):
         if cd in controller.hand:
             controller.hand.remove(cd)
         state.move_card(cd, controller.graveyard)
@@ -198,6 +201,7 @@ def resolve_top_of_stack(state):
         entry["resolve"](state, entry["card_def"])
     finally:
         state.resolving_card = prev_resolving
-    # Flashback exile: removed from the graveyard at cast and never re-homed
-    # by resolve, so it's now out of every zone -- not added to the castable
-    # exile zone (state.exile), since it can't be flashed back again.
+    # Flashback (702.34a): removed from the graveyard at cast and never
+    # re-homed by resolve, it goes to its controller's exile zone.
+    if entry["is_spell"] and entry.get("exiles_on_resolve"):
+        state.players[entry["controller"]].put_in_exile(entry["card_def"])

@@ -277,7 +277,6 @@ def test_lava_dart_one_damage_then_flashback_and_exile():
     assert "Lava Dart" not in g.gy_names() and "Mountain" in g.gy_names()
 
 
-@XF("D-14")
 def test_lava_dart_flashback_is_exiled_on_resolution():
     g = Game(me=seat(bf=["Mountain"], gy=["Lava Dart"]))
     g.cast("Flashback Lava Dart", "Target any: opponent", g.perm("Mountain"))

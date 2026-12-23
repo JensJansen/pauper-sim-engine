@@ -74,13 +74,23 @@ def test_faithless_looting_draw_two_discard_two():
     assert sorted(g.gy_names()) == ["Faithless Looting", "Island", "Swamp"] and g.lib_names() == ["Plains"]
 
 
-@XF("D-14")
 def test_faithless_looting_flashback_then_exiled():
     g = Game(me=seat(bf=["Mountain", "Island", "Island"], gy=["Faithless Looting"], library=["Swamp", "Forest"]))
     g.cast("Flashback Faithless Looting")
     g.resolve("Choose: Swamp", "Choose: Forest")
     assert "Faithless Looting" in g.exile_names() and "Faithless Looting" not in g.gy_names()
     assert g.hand_names() == []
+
+
+def test_faithless_looting_flashback_countered_is_exiled():
+    """702.34a: exiled whenever it leaves the stack -- countered too."""
+    g = Game(me=seat(bf=["Island", "Island"], hand=["Counterspell"]),
+             opp=seat(bf=["Mountain", "Mountain", "Mountain"], gy=["Faithless Looting"]), active=1)
+    g.cast("Flashback Faithless Looting")
+    g.pass_()
+    g.cast("Cast Counterspell", g.state.stack[0])
+    g.resolve()
+    assert g.exile_names(1) == ["Faithless Looting"] and "Faithless Looting" not in g.gy_names(1)
 
 
 # ---------------------------------------------------------------- Grab the Prize

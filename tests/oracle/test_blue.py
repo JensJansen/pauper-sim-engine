@@ -232,7 +232,6 @@ def test_deep_analysis_flashback_costs_1U_and_3_life():
     assert not Game(me=seat(bf=["Island", "Mountain"], gy=["Deep Analysis"]), phase=Phase.END).can("Flashback Deep Analysis")
 
 
-@XF("D-14")
 def test_deep_analysis_flashback_is_exiled():
     g = Game(me=seat(bf=["Island", "Mountain"], gy=["Deep Analysis"]))
     g.cast("Flashback Deep Analysis", "Target: yourself")

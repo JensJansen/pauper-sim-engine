@@ -353,7 +353,6 @@ def test_eviscerators_insight_and_flashback():
     assert not Game(me=seat(bf=["Swamp"] + ["Island"] * 3 + ["Guttersnipe"], gy=["Eviscerator's Insight"])).can("Flashback Eviscerator's Insight")
 
 
-@XF("D-14")
 def test_eviscerators_insight_flashback_exiled():
     g = Game(me=seat(bf=["Swamp"] + ["Island"] * 4 + ["Guttersnipe"], gy=["Eviscerator's Insight"]))
     g.cast("Flashback Eviscerator's Insight", g.perm("Guttersnipe"))
@@ -393,7 +392,6 @@ def test_dread_return_flashback_needs_a_target_before_the_sacrifice():
     assert not g.can("Flashback Dread Return")
 
 
-@XF("D-14")
 def test_dread_return_flashback_exiled():
     g = Game(me=seat(bf=["Llanowar Elves", "Fyndhorn Elves", "Wellwisher"], gy=["Dread Return", "Guttersnipe"]))
     g.cast("Flashback Dread Return", g.gy_card("Guttersnipe"), g.perm("Llanowar Elves"), g.perm("Fyndhorn Elves"), g.perm("Wellwisher"))

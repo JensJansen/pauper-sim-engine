@@ -233,7 +233,6 @@ def test_ancestral_mask_counts_my_other_enchantments():
     assert g.power(elf) == 1 + 2 + 4 and g.toughness(elf) == 1 + 4
 
 
-@XF("D-28")
 def test_ancestral_mask_counts_other_enchantments_on_both_sides():
     g = Game(me=seat(bf=["Forest", "Forest", "Forest", "Llanowar Elves", ("Rancor", {"aura_on": (0, 3)})], hand=["Ancestral Mask"]),
              opp=seat(bf=["Makeshift Munitions"]))

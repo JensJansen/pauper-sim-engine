@@ -1057,16 +1057,16 @@ GREEN_EFFECT_REGISTRY = {
         "keywords": {"trample"},
     },
     EffectId.ANCESTRAL_MASK: {
-        # +2/+2 per OTHER enchantment you control (excludes itself, unlike
-        # Ethereal Armor).
+        # +2/+2 per OTHER enchantment on the battlefield, either side
+        # (excludes itself; Ethereal Armor counts only its controller's).
         "cast": {
             "resolve": lambda state, card_def: cast_ancestral_mask(state, card_def),
             "extra_legal": lambda state: any_creature_on_either_battlefield(state),
             "precast_choice": True,  # enchant target creature -- chosen before the stack
         },
         "pending_kinds": {"choose_any_target"},  # Aura: any creature, either side, hexproof-aware
-        "pt_bonus": lambda state, aura: 2 * (enchantment_count(state, aura) - 1),
-        "toughness_bonus": lambda state, aura: 2 * (enchantment_count(state, aura) - 1),
+        "pt_bonus": lambda state, aura: 2 * (enchantment_count(state, aura, everyone=True) - 1),
+        "toughness_bonus": lambda state, aura: 2 * (enchantment_count(state, aura, everyone=True) - 1),
     },
     EffectId.UTOPIA_SPRAWL: {
         # One cast mode per color (WUBRG); the chosen color becomes the

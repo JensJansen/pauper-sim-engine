@@ -78,18 +78,20 @@ def enchanting_by_target(state):
     return result
 
 
-def enchantment_count(state, aura):
+def enchantment_count(state, aura, everyone=False):
     """How many enchantment permanents (an Aura, or an Enchantment Creature
     such as an unbestowed Nyxborn Hydra) `aura`'s own controller has on
-    the battlefield -- shared by every "for each [other] enchantment you
-    control" pt_bonus (Ancestral Mask/Ethereal Armor differ only in whether
-    the caller subtracts 1 for itself). Finds the controller by membership,
-    not state.battlefield, so a blocker's own Aura is counted against its
-    actual controller during combat, not whoever is currently active."""
+    the battlefield -- Ethereal Armor's "for each enchantment you control"
+    -- or, with everyone=True, all players have (Ancestral Mask's "for each
+    other enchantment on the battlefield", whose caller subtracts 1 for
+    itself). Finds the controller by membership, not state.battlefield, so
+    a blocker's own Aura is counted against its actual controller during
+    combat, not whoever is currently active."""
     owner_idx = controller_idx(state, aura)
     assert owner_idx is not None, "enchantment_count: aura not found on any battlefield"
-    owner = state.players[owner_idx]
-    return sum(1 for p in owner.battlefield if p.card_type == CardType.ENCHANTMENT or is_enchantment(p.card_def))
+    players = state.players if everyone else [state.players[owner_idx]]
+    return sum(1 for pl in players for p in pl.battlefield
+               if p.card_type == CardType.ENCHANTMENT or is_enchantment(p.card_def))
 
 
 def permanent_power(state, permanent, enchanting_auras=None):

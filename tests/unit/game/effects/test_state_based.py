@@ -31,7 +31,7 @@ def test_aura_orphaning_and_cleanup():
         state.players[1].battlefield = [blocker_with_mask, mask_permanent]
 
         attacker_with_rancor.damage_marked = 1  # lethal (toughness 1)
-        blocker_with_mask.damage_marked = 1  # lethal (toughness 1)
+        blocker_with_mask.damage_marked = 3  # lethal: 1/1 +2/+2 (the opponent's Rancor counts for Ancestral Mask)
         check_state_based_actions(state)
 
         assert attacker_with_rancor not in state.players[0].battlefield

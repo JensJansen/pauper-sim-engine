@@ -48,7 +48,7 @@ from ..effects.shared import (
     affinity_reduction, discard_from_hand_to_graveyard, find_and_remove_by_name, find_to_hand,
  shuffle_library, tap_for_cost,
 )
-from ..effects.state_based import check_state_based_actions, sacrifice_to_graveyard
+from ..effects.state_based import check_state_based_actions, leave_battlefield, sacrifice_to_graveyard
 from ..effects.stats import can_be_targeted, permanent_power
 from ..effects.tokens import activate_blood_sac, activate_clue_sac, activate_map_sac
 from ..effects.win_check import gain_life
@@ -234,6 +234,14 @@ def activate_expedition_map(state, permanent):
     push_ability_to_stack(state, permanent.card_def, lambda st: begin_search_fetch(st, lambda c: c.card_type == CardType.LAND, find_to_hand))
 
 
+def _boulderbranch_gain_life(state, permanent):
+    """"You gain life equal to its power": its power as the trigger resolves,
+    or its last-known power if it has left the battlefield (608.2h)."""
+    on_battlefield = any(permanent is p for pl in state.players for p in pl.battlefield)
+    power = permanent_power(state, permanent) if on_battlefield else permanent.flags["last_known_power"]
+    gain_life(state, max(power, 0))
+
+
 def activate_bonders_ornament_draw(state, permanent):
     """{4}, T: each player who controls a Bonder's Ornament draws a card,
     in APNAP order (101.4). On a deck-out active_idx stays on the player
@@ -265,7 +273,7 @@ def activate_candy_trail_sac(state, permanent):
 
 def activate_relic_of_progenitus_draw(state, permanent):
     """{1}, Exile this artifact: exile all graveyards, draw a card."""
-    state.battlefield.remove(permanent)  # exiled, not graveyard; exile is untracked
+    leave_battlefield(state, state.players[state.active_idx], permanent)  # exiled, not graveyard; exile is untracked
     state.log_event(
         "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
         to_zone="exile_untracked", reason="activate_exile_self",
@@ -674,7 +682,7 @@ COLORLESS_EFFECT_REGISTRY = {
     },
     EffectId.BOULDERBRANCH_GOLEM: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
-        "etb_trigger": lambda state, permanent: gain_life(state, 6),  # gain life equal to its power (6 in this mode)
+        "etb_trigger": lambda state, permanent: _boulderbranch_gain_life(state, permanent),
         # Prototype {3}{G} -- a second, cheaper cast option producing the 3/3 mode.
         "prototype": {
             "card_def": BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF,
@@ -683,8 +691,8 @@ COLORLESS_EFFECT_REGISTRY = {
         },
     },
     EffectId.BOULDERBRANCH_GOLEM_PROTOTYPE: {
-        # Reached only via the Prototype cast action. Gain life equal to its power (3 in this mode).
-        "etb_trigger": lambda state, permanent: gain_life(state, 3),
+        # Reached only via the Prototype cast action (a 3/3).
+        "etb_trigger": lambda state, permanent: _boulderbranch_gain_life(state, permanent),
     },
     EffectId.MAELSTROM_COLOSSUS: {
         "cast": {"resolve": lambda state, card_def: cast_maelstrom_colossus(state, card_def)},

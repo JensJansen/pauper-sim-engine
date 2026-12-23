@@ -63,6 +63,15 @@ def _log_stat_changes(state, candidates, enchanting_by_target):
             state.log_event("stats_changed", permanent=(p.card_def.name, p.slot), power=pt[0], toughness=pt[1])
 
 
+def leave_battlefield(state, player, permanent):
+    """Take `permanent` off `player`'s battlefield, every route (dies, exile,
+    bounce, sacrifice) -- first recording its last-known power
+    (flags["last_known_power"]), which an ability resolving after it left
+    reads instead (608.2h: Boulderbranch Golem's "life equal to its power")."""
+    permanent.flags["last_known_power"] = stats.permanent_power(state, permanent)
+    player.battlefield.remove(permanent)
+
+
 def _queue_leave_triggers(state, permanent, owner_idx):
     """Queue a leaves-the-battlefield triggered ability (Mesmeric Fiend's
     exiled-card return) for a permanent that just left the battlefield,
@@ -101,7 +110,7 @@ def _destroy_creature(state, permanent):
     # Stashed so an ltb_trigger resolving later can recover the true
     # controller instead of misreading whoever's turn it now is.
     permanent.flags["owner_idx"] = owner_idx
-    owner.battlefield.remove(permanent)
+    leave_battlefield(state, owner, permanent)
     from .combat import remove_from_combat  # local: combat imports this module
     remove_from_combat(state, permanent)  # 506.4
     departing = departing_card_def(permanent)  # front face for a DFC leaving the battlefield
@@ -136,7 +145,7 @@ def orphan_unattached_auras(state):
                 aura.type_override = None
                 state.log_event("aura_orphaned", outcome="stays_as_creature", **event)
                 continue
-            holder.battlefield.remove(aura)
+            leave_battlefield(state, holder, aura)
             if spec.get("returns_to_hand_when_orphaned", False):
                 holder.hand.append(aura.card_def)
                 outcome = "hand"
@@ -162,7 +171,7 @@ def destroy_permanent(state, permanent):
     owner_idx = stats.controller_idx(state, permanent)
     assert owner_idx is not None, "destroy_permanent: permanent not found on any battlefield"
     owner = state.players[owner_idx]
-    owner.battlefield.remove(permanent)
+    leave_battlefield(state, owner, permanent)
     permanent_is_token = is_token(permanent.card_def.name)
     if not permanent_is_token:
         state.move_card(permanent.card_def, owner.graveyard)
@@ -193,7 +202,7 @@ def sacrifice_to_graveyard(state, permanent):
     owner = state.players[owner_idx]
     mana.discount_departing_source(state, permanent, owner_idx)
     permanent.flags["owner_idx"] = owner_idx  # true controller for a later-resolving ltb_trigger
-    owner.battlefield.remove(permanent)
+    leave_battlefield(state, owner, permanent)
     from .combat import remove_from_combat  # local: combat imports this module
     remove_from_combat(state, permanent)  # 506.4
     departing = departing_card_def(permanent)  # front face for a DFC leaving the battlefield

@@ -15,6 +15,7 @@ from ..cards import CardType
 from ..state import CardInstance
 from .shared import discard_from_hand_to_graveyard
 from .stack import push_to_stack
+from .state_based import leave_battlefield
 from .stats import can_be_targeted
 from .win_check import _check_end_of_game
 from .. import resolution
@@ -294,7 +295,7 @@ def bounce_land_etb(state):
             p for p in state.battlefield
             if p.card_def.name == name and p.slot == slot and p.card_def.card_type == CardType.LAND
         )
-        state.battlefield.remove(permanent)
+        leave_battlefield(state, state.players[state.active_idx], permanent)
         state.hand.append(permanent.card_def)
         state.log_event(
             "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",

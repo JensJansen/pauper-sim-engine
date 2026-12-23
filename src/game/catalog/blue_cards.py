@@ -16,7 +16,7 @@ from ..effects.shared import (
     set_tapped,
 )
 from ..effects.stack import add_cast_cost, counter_spell, push_ability_to_stack, push_to_stack
-from ..effects.state_based import departing_card_def, sacrifice_to_graveyard
+from ..effects.state_based import departing_card_def, leave_battlefield, sacrifice_to_graveyard
 from ..effects.combat import remove_from_combat
 from ..effects.stats import can_be_targeted, controller_idx
 from ..effects.tokens import BIRD_ILLUSION_TOKEN_CARD_DEF, create_token
@@ -97,7 +97,7 @@ def cast_deem_inferior(state, card_def):
                 return
             permanent = captured[1]
             owner_idx = controller_idx(state, permanent)
-            state.players[owner_idx].battlefield.remove(permanent)
+            leave_battlefield(state, state.players[owner_idx], permanent)
             remove_from_combat(state, permanent)  # tucking an attacker removes it from combat
             # a tucked DFC reverts to its front face
             begin_tuck_to_library(state, departing_card_def(permanent), owner_idx)

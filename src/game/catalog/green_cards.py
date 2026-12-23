@@ -16,7 +16,7 @@ from ..effects.shared import (
  shuffle_library, set_tapped, tap_for_cost,
 )
 from ..effects.stack import push_ability_to_stack, push_to_stack
-from ..effects.state_based import check_state_based_actions
+from ..effects.state_based import check_state_based_actions, leave_battlefield
 from ..effects.stats import can_be_targeted, controller_idx, enchantment_count, has_keyword, permanent_power, permanent_toughness
 from ..effects.tokens import (
     ELDRAZI_SPAWN_TOKEN_CARD_DEF, FOOD_TOKEN_CARD_DEF, activate_eldrazi_spawn_sac, activate_food_sac, create_token,
@@ -333,7 +333,7 @@ def quirion_ranger_untap_resolve(state, permanent):
     def _on_forest_chosen(state, choice):
         name, slot = choice
         forest = next(p for p in state.battlefield if p.card_def.name == name and p.slot == slot)
-        state.battlefield.remove(forest)
+        leave_battlefield(state, state.players[state.active_idx], forest)
         state.hand.append(forest.card_def)
         state.log_event(
             "zone_move", permanent=(forest.card_def.name, forest.slot), from_zone="battlefield", to_zone="hand",
@@ -742,7 +742,7 @@ def masked_vandal_etb(state, permanent):
                 if owner is None:
                     _log_target_fizzle(state, card_def, (target.card_def.name, target.slot))
                     return
-                owner.battlefield.remove(target)  # exiled, untracked
+                leave_battlefield(state, owner, target)  # exiled, untracked
                 state.log_event(
                     "zone_move", permanent=(target.card_def.name, target.slot), from_zone="battlefield",
                     to_zone="exile_untracked", reason="masked_vandal",

@@ -414,10 +414,9 @@ def test_boulderbranch_golem_both_casts():
     assert not Game(me=seat(bf=["Island"] * 4, hand=["Boulderbranch Golem"])).can("Cast Boulderbranch Golem (prototype)")
 
 
-@XF("D-38")
 def test_boulderbranch_golem_life_equals_its_power_as_the_trigger_resolves():
     """'gain life equal to its power' -- its power as the ETB resolves: pumped by Timberwatch Elf (+2, two Elves) in
-    response, the 3/3 prototype gains 5 (engine: a fixed 3 / 6 per mode)."""
+    response, the 3/3 prototype gains 5."""
     g = Game(me=seat(bf=["Forest", "Island", "Island", "Island", "Timberwatch Elf", "Llanowar Elves"], hand=["Boulderbranch Golem"]))
     g.cast("Cast Boulderbranch Golem (prototype)", taps=["Tap Forest", "Tap Island", "Tap Island", "Tap Island"])
     while g.stack_names() == ["Boulderbranch Golem"] and g.perm("Boulderbranch Golem") is None:
@@ -426,6 +425,23 @@ def test_boulderbranch_golem_life_equals_its_power_as_the_trigger_resolves():
     g.activate("Activate Timberwatch Elf (pump)", g.perm("Boulderbranch Golem"))
     g.resolve()
     assert g.me.life_total == 25
+
+
+def test_boulderbranch_golem_gone_before_its_trigger_resolves_uses_last_known_power():
+    """608.2h: destroyed in response after a +2/+2 pump, the 3/3 prototype still gains its last-known power, 5."""
+    g = Game(me=seat(bf=["Forest", "Island", "Island", "Island", "Timberwatch Elf", "Llanowar Elves"], hand=["Boulderbranch Golem"]),
+             opp=seat(bf=["Swamp"], hand=["Snuff Out"]))
+    g.cast("Cast Boulderbranch Golem (prototype)", taps=["Tap Forest", "Tap Island", "Tap Island", "Tap Island"])
+    while g.stack_names() == ["Boulderbranch Golem"] and g.perm("Boulderbranch Golem") is None:
+        g._send(None)
+    g.activate("Activate Timberwatch Elf (pump)", g.perm("Boulderbranch Golem"))
+    g.pass_()
+    g.pass_()  # the pump resolves; the ETB trigger is still on the stack
+    assert g.power(g.perm("Boulderbranch Golem")) == 5
+    g.pass_()
+    g.cast("Cast Snuff Out (free)", g.perm("Boulderbranch Golem"))
+    g.resolve()
+    assert g.perm("Boulderbranch Golem") is None and g.me.life_total == 25
 
 
 # ---------------------------------------------------------------- Maelstrom Colossus

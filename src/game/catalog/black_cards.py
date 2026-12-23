@@ -49,7 +49,7 @@ BLACK_CARD_CATALOG = {
 
     # --- G8: sac engines (grixis_affinity / jund_wildfire) ---
     "Blood Fountain": CardDef("Blood Fountain", CardType.ARTIFACT, {"B": 1}, EffectId.BLOOD_FOUNTAIN, sac_ability_cost={"generic": 3, "B": 1}),
-    "Gixian Infiltrator": CardDef("Gixian Infiltrator", CardType.CREATURE, {"generic": 1, "B": 1}, EffectId.GIXIAN_INFILTRATOR, power=2, toughness=1),
+    "Gixian Infiltrator": CardDef("Gixian Infiltrator", CardType.CREATURE, {"generic": 1, "B": 1}, EffectId.GIXIAN_INFILTRATOR, power=2, toughness=1, subtypes=("Phyrexian", "Human")),
     "Fanatical Offering": CardDef("Fanatical Offering", CardType.INSTANT, {"generic": 1, "B": 1}, EffectId.FANATICAL_OFFERING),
     "Eviscerator's Insight": CardDef("Eviscerator's Insight", CardType.INSTANT, {"generic": 1, "B": 1}, EffectId.EVISCERATORS_INSIGHT),
     "Reckoner's Bargain": CardDef("Reckoner's Bargain", CardType.INSTANT, {"generic": 1, "B": 1}, EffectId.RECKONERS_BARGAIN),

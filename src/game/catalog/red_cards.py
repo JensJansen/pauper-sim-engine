@@ -30,7 +30,7 @@ RED_CARD_CATALOG = {
     "Great Furnace": CardDef("Great Furnace", CardType.LAND, None, EffectId.GREAT_FURNACE, artifact=True),
     "Voldaren Epicure": CardDef(
         "Voldaren Epicure", CardType.CREATURE, {"R": 1}, EffectId.VOLDAREN_EPICURE, power=1, toughness=1,
-        subtypes=("Human", "Vampire"),  # Human -- for Rally at the Hornburg's "Humans you control gain haste"
+        subtypes=("Vampire",),
     ),
     "Lightning Bolt": CardDef("Lightning Bolt", CardType.INSTANT, {"R": 1}, EffectId.LIGHTNING_BOLT),
     "Fiery Temper": CardDef("Fiery Temper", CardType.INSTANT, {"generic": 1, "R": 2}, EffectId.FIERY_TEMPER),

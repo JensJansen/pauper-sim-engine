@@ -39,7 +39,6 @@ def test_priest_of_titania_counts_every_elf_on_the_battlefield():
     assert not Game(me=seat(bf=[("Priest of Titania", {"sick": True})])).can("Tap Priest of Titania")
 
 
-@XF("D-09")
 def test_priest_of_titania_counts_silhana_ledgewalker():
     g = Game(me=seat(bf=["Priest of Titania", "Silhana Ledgewalker"]))
     g.do("Tap Priest of Titania")

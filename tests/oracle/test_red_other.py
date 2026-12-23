@@ -272,7 +272,6 @@ def test_rally_two_hasty_human_soldiers_and_haste_for_my_humans():
     assert not has_haste(g.state, g.opp_perm("Burning-Tree Emissary"))  # only Humans *you* control
 
 
-@XF("D-02")
 def test_rally_voldaren_epicure_is_not_a_human():
     g = Game(me=seat(bf=["Mountain", "Island", ("Voldaren Epicure", {"sick": True})], hand=["Rally at the Hornburg"]))
     g.cast("Cast Rally at the Hornburg")
@@ -280,7 +279,6 @@ def test_rally_voldaren_epicure_is_not_a_human():
     assert not has_haste(g.state, g.perm("Voldaren Epicure"))
 
 
-@XF("D-09")
 def test_rally_murmuring_mystic_is_a_human():
     g = Game(me=seat(bf=["Mountain", "Island", ("Murmuring Mystic", {"sick": True})], hand=["Rally at the Hornburg"]))
     g.cast("Cast Rally at the Hornburg")

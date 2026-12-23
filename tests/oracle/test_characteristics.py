@@ -30,7 +30,6 @@ AUTHORIZED = {
 
 # (card, characteristic) -> REPORT.md deviation id; those tests fail until the engine is fixed.
 KNOWN = {
-    ("Voldaren Epicure", "subtypes"): "D-02",
     ("Sagu Wildling", "mana_cost"): "D-04",
     ("Sagu Wildling", "mana_value"): "D-04",
     ("Sagu Wildling", "types"): "D-04",
@@ -41,10 +40,6 @@ KNOWN = {
     ("Nyxborn Hydra", "keywords"): "D-07",
     ("Boulderbranch Golem", "types"): "D-08",
     ("Maelstrom Colossus", "types"): "D-08",
-    ("Delver of Secrets", "subtypes"): "D-09",
-    ("Gixian Infiltrator", "subtypes"): "D-09",
-    ("Murmuring Mystic", "subtypes"): "D-09",
-    ("Silhana Ledgewalker", "subtypes"): "D-09",
     ("Wooded Ridgeline", "subtypes"): "D-10",
 }
 

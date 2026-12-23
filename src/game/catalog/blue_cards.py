@@ -53,7 +53,7 @@ BLUE_CARD_CATALOG = {
     "Abandon Attachments": CardDef("Abandon Attachments", CardType.INSTANT, {"generic": 1, "U": 1}, EffectId.ABANDON_ATTACHMENTS),
     "Sleep of the Dead": CardDef("Sleep of the Dead", CardType.SORCERY, {"U": 1}, EffectId.SLEEP_OF_THE_DEAD),
     # --- G6: dmir_terror ---
-    "Murmuring Mystic": CardDef("Murmuring Mystic", CardType.CREATURE, {"generic": 3, "U": 1}, EffectId.MURMURING_MYSTIC, power=1, toughness=5),
+    "Murmuring Mystic": CardDef("Murmuring Mystic", CardType.CREATURE, {"generic": 3, "U": 1}, EffectId.MURMURING_MYSTIC, power=1, toughness=5, subtypes=("Human", "Wizard")),
     # --- G8: grixis_affinity ---
     "Sewer-veillance Cam": CardDef("Sewer-veillance Cam", CardType.ARTIFACT, {"U": 1}, EffectId.SEWER_VEILLANCE_CAM, sac_ability_cost={"generic": 3, "U": 1}),
 
@@ -65,7 +65,7 @@ BLUE_CARD_CATALOG = {
     "Deem Inferior": CardDef("Deem Inferior", CardType.SORCERY, {"generic": 3, "U": 1}, EffectId.DEEM_INFERIOR),
 
     # --- G10: transform / DFC (mono_blue_terror) ---
-    "Delver of Secrets": CardDef("Delver of Secrets", CardType.CREATURE, {"U": 1}, EffectId.DELVER_OF_SECRETS, power=1, toughness=1),
+    "Delver of Secrets": CardDef("Delver of Secrets", CardType.CREATURE, {"U": 1}, EffectId.DELVER_OF_SECRETS, power=1, toughness=1, subtypes=("Human", "Wizard")),
 }
 
 # Back face of Delver of Secrets. Not in BLUE_CARD_CATALOG / CARD_DEFS -- only
@@ -75,6 +75,7 @@ BLUE_CARD_CATALOG = {
 # the battlefield (state_based._departing_card_def).
 INSECTILE_ABERRATION_CARD_DEF = CardDef(
     "Insectile Aberration", CardType.CREATURE, {"U": 1}, EffectId.DELVER_OF_SECRETS, power=3, toughness=2,
+    subtypes=("Human", "Insect"),
 )
 
 

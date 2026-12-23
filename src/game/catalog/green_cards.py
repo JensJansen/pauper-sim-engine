@@ -78,6 +78,7 @@ GREEN_CARD_CATALOG = {
     "Silhana Ledgewalker": CardDef(
         "Silhana Ledgewalker", CardType.CREATURE, {"generic": 1, "G": 1}, EffectId.SILHANA_LEDGEWALKER,
         power=1, toughness=1,
+        subtypes=("Elf", "Rogue"),
     ),
     "Rancor": CardDef("Rancor", CardType.ENCHANTMENT, {"G": 1}, EffectId.RANCOR),
     "Ancestral Mask": CardDef("Ancestral Mask", CardType.ENCHANTMENT, {"generic": 2, "G": 1}, EffectId.ANCESTRAL_MASK),

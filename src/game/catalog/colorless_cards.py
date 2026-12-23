@@ -746,6 +746,9 @@ COLORLESS_EFFECT_REGISTRY = {
             "explore": {
                 "cost_key": "ability_cost",
                 "speed": Speed.SORCERY,  # "Activate only as a sorcery"
+                # 602.2b: needs a legal target, a creature you control
+                "extra_legal": lambda state: any(
+                    p.card_type == CardType.CREATURE and can_be_targeted(state, p, state.active_idx) for p in state.battlefield),
                 "taps": True, "resolve": lambda state, permanent: activate_map_sac(state, permanent),
             },
         },

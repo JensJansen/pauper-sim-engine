@@ -494,7 +494,6 @@ def test_map_token_sorcery_speed():
     assert not _with_map(phase=Phase.END).can("Activate Map (explore)")
 
 
-@XF("D-20")
 def test_map_token_needs_a_creature_of_mine_to_target():
     """602.2b / 601.2c: an ability with a target can't be activated without a legal target."""
     assert not _with_map(creature=False).can("Activate Map (explore)")

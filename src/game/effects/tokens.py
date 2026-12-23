@@ -101,8 +101,9 @@ SKELETON_TOKEN_CARD_DEF = CardDef("Skeleton", CardType.CREATURE, None, EffectId.
 
 def activate_map_sac(state, permanent):
     """{1}, {T}, Sacrifice this token: a target creature you control
-    explores. Sacrifice the Map as a cost, choose the target at activation,
-    and the explore waits on the stack, fizzling if the target has left."""
+    explores. Sacrifice the Map as a cost, choose the target at activation
+    (hexproof-aware; the registry's extra_legal needs one to exist), and the
+    explore waits on the stack, fizzling if the target has left."""
     sacrifice_to_graveyard(state, permanent)  # dies-trigger queued (Gixian Infiltrator)
 
     def _on_chosen(state, choice):
@@ -117,4 +118,7 @@ def activate_map_sac(state, permanent):
 
         push_ability_to_stack(state, permanent.card_def, _effect)
 
-    resolution.begin_choose_permanent(state, lambda p: p.card_type == CardType.CREATURE, _on_chosen)
+    from .stats import can_be_targeted
+    idx = state.active_idx
+    resolution.begin_choose_permanent(
+        state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, idx), _on_chosen)

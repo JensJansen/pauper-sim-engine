@@ -357,7 +357,6 @@ def test_ancient_stirrings_takes_a_colorless_land_or_artifact():
     assert g.hand_names() == ["Urza's Tower"] and g.lib_names()[0] == "Plains" and len(g.lib_names()) == 5
 
 
-@XF("D-23")
 def test_ancient_stirrings_can_take_a_colorless_creature():
     g = Game(me=seat(bf=["Forest"], hand=["Ancient Stirrings"], library=["Myr Enforcer", "Plains"]))
     g.cast("Cast Ancient Stirrings")

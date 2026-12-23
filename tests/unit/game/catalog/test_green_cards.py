@@ -1058,7 +1058,7 @@ def test_crop_rotation_sacrifice_and_unrestricted_land_search():
 
 
 def test_ancient_stirrings_resolve_picks_a_card():
-    """Ancient Stirrings: look at top 5, may take one noncreature colorless card to hand, rest to the bottom."""
+    """Ancient Stirrings: look at top 5, may take one colorless card (creatures included) to hand, rest to the bottom."""
     state = GameState(on_the_play=True)
     stirrings = CardDef("Ancient Stirrings", CardType.SORCERY, {"G": 1}, EffectId.ANCIENT_STIRRINGS)
     state.hand = [stirrings]
@@ -1067,12 +1067,12 @@ def test_ancient_stirrings_resolve_picks_a_card():
         CardDef("Colorless Artifact", CardType.ARTIFACT, {"generic": 3}, EffectId.FILLER),  # eligible: noncreature, colorless
         CardDef("Green Creature", CardType.CREATURE, {"G": 1}, EffectId.FILLER, power=1, toughness=1),  # ineligible: creature
         CardDef("Green Sorcery", CardType.SORCERY, {"G": 1}, EffectId.FILLER),  # ineligible: colored
-        CardDef("Colorless Creature", CardType.CREATURE, {"generic": 2}, EffectId.FILLER, power=1, toughness=1),  # ineligible: creature, even though colorless
+        CardDef("Colorless Creature", CardType.CREATURE, {"generic": 2}, EffectId.FILLER, power=1, toughness=1),  # eligible: colorless
         CardDef("Untouched", CardType.LAND, None, EffectId.FOREST, basic=True),  # 6th card, never revealed
     ]
     cast_ancient_stirrings(state, stirrings)
     assert state.pending_resolution["kind"] == "ancient_stirrings"
-    assert ancient_stirrings_options(state) == ["Colorless Artifact", "Land Card", "decline"]
+    assert ancient_stirrings_options(state) == ["Colorless Artifact", "Colorless Creature", "Land Card", "decline"]
     execute_ancient_stirrings_option(state, "Colorless Artifact")
     assert state.pending_resolution is None
     assert [c.name for c in state.hand] == ["Colorless Artifact"]

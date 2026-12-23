@@ -44,7 +44,7 @@ from .catalog.green_cards import (
     execute_malevolent_rumble_option,
     execute_select_to_hand_option,
     gatecreeper_vine_etb,
-    is_noncreature_colorless,
+    is_colorless,
     land_grant_alt_cost_legal,
     malevolent_rumble_options,
     quirion_ranger_untap_legal,

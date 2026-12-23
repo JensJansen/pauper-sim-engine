@@ -452,9 +452,8 @@ def cast_lead_the_stampede(state, card_def):
     begin_select_to_hand(state, 5, lambda c: c.card_type == CardType.CREATURE, on_complete=lambda s: None)
 
 
-def is_noncreature_colorless(card_def):
-    if card_def.card_type in (CardType.CREATURE, CardType.FILLER):
-        return False
+def is_colorless(card_def):
+    """No colored mana symbol in the mana cost (202.2; no card here has a color indicator)."""
     if card_def.cast_cost is None:
         return True  # a land -- no mana cost, therefore colorless
     return not any(k in COLORS for k in card_def.cast_cost)
@@ -492,7 +491,7 @@ def cast_crop_rotation(state, card_def):
 
 
 def begin_ancient_stirrings(state, revealed, on_complete):
-    """Model picks at most one noncreature-colorless card from `revealed`,
+    """Model picks at most one colorless card from `revealed`,
     or declines -- a single decision, not a sequential walk like scry/
     surveil. on_complete(state, chosen_card_or_None) runs once decided."""
     resolution.begin_resolution(state, "ancient_stirrings", on_complete, revealed=revealed)
@@ -500,7 +499,7 @@ def begin_ancient_stirrings(state, revealed, on_complete):
 
 def ancient_stirrings_options(state):
     revealed = state.pending_resolution["revealed"]
-    eligible_names = sorted({c.name for c in revealed if is_noncreature_colorless(c)})
+    eligible_names = sorted({c.name for c in revealed if is_colorless(c)})
     return eligible_names + ["decline"]
 
 
@@ -517,7 +516,7 @@ def execute_ancient_stirrings_option(state, option):
 
 
 def cast_ancient_stirrings(state, card_def):
-    """{G}: look at top 5, may take one noncreature colorless card to hand,
+    """{G}: look at top 5, may reveal a colorless card and put it in hand,
     rest to bottom in random order."""
     discard_from_hand_to_graveyard(state, card_def)
     top = state.library[:5]

@@ -29,6 +29,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 | D-05 | Nyxborn Hydra is an Enchantment Creature (extra enchantment=True, game.cards.is_enchantment): Ethereal Armor / Ancestral Mask count it unbestowed, and Masked Vandal can target it |
 | D-19 | The Blood token can be activated only with a card in hand to discard (resolution.has_card_to_discard as its extra_legal) |
 | D-20 | The Map token needs a targetable creature you control to be activated; the target pick is targeting-aware |
+| D-22 | Crop Rotation can sacrifice any land, the Urza lands included |
 
 ## 1. Deviations from oracle text (not owner-authorized)
 
@@ -55,7 +56,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 | ~~D-19~~ **fixed** | Blood token | "{1}, {T}, Discard a card, Sacrifice this token: Draw a card." Discarding is a cost, so the ability can't be activated with an empty hand | activatable with an empty hand | `test_black::test_blood_token_needs_a_card_to_discard` |
 | ~~D-20~~ **fixed** | Map token | "{1}, {T}, Sacrifice this token: Target creature you control explores." It can't be activated without a legal target (602.2b) | activatable with no creature to target | `test_black::test_map_token_needs_a_creature_of_mine_to_target` |
 | ~~D-21~~ **fixed** | "Forest" by name: Land Grant, Generous Ent (forestcycling), Utopia Sprawl, Quirion Ranger | "a Forest card" / "Enchant Forest" / "Return a Forest you control" mean the Forest *subtype* | each checks for a card *named* "Forest" (`find_to_hand(state, "Forest")`, `p.card_def.name == "Forest"`), so Gingerbread Cabin (Land — Forest) and Wooded Ridgeline (Mountain Forest) can't be found, enchanted or returned | `test_green::test_land_grant_finds_a_nonbasic_forest_card`, `test_generous_ent_forestcycling_finds_a_nonbasic_forest`, `test_utopia_sprawl_can_enchant_a_nonbasic_forest`, `test_quirion_ranger_can_return_a_nonbasic_forest` |
-| D-22 | Crop Rotation | "sacrifice a land" | the three Urza's Tron lands are excluded from the sacrifice (`effect_id != TRON_LAND`) | `test_green::test_crop_rotation_can_sacrifice_a_tron_land` |
+| ~~D-22~~ **fixed** | Crop Rotation | "sacrifice a land" | the three Urza's Tron lands are excluded from the sacrifice (`effect_id != TRON_LAND`) | `test_green::test_crop_rotation_can_sacrifice_a_tron_land` |
 | D-23 | Ancient Stirrings | "You may reveal a colorless card" | only *noncreature* colorless cards are offered (`is_noncreature_colorless`): Myr Enforcer, Maelstrom Colossus, Boulderbranch Golem, Rooftop Percher can't be taken | `test_green::test_ancient_stirrings_can_take_a_colorless_creature` |
 | D-24 | "Activate only once each turn" (Wall of Roots, Quirion Ranger; Barrels of Blasting Jelly uses the same flag) | once in *each* turn, so once on my turn and again on the opponent's | the `used_this_turn` flag is cleared only in its controller's untap step, so using it on my turn blocks it through the opponent's next turn | `test_green::test_wall_of_roots_again_on_the_opponents_turn`, `test_quirion_ranger_once_each_turn_including_the_opponents` |
 | D-25 | Ancient Stirrings | "put the rest on the bottom of your library in any order" (player's choice) | the rest are shuffled randomly onto the bottom; no ordering decision | `test_green::test_ancient_stirrings_rest_on_the_bottom_in_any_order` |

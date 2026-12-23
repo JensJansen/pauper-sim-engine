@@ -485,7 +485,7 @@ def cast_crop_rotation(state, card_def):
 
     resolution.begin_sacrifice(
         state,
-        lambda p: p.card_def.card_type == CardType.LAND and p.card_def.effect_id != EffectId.TRON_LAND,
+        lambda p: p.card_def.card_type == CardType.LAND,
         1,
         _on_sacrificed,
     )
@@ -987,10 +987,7 @@ GREEN_EFFECT_REGISTRY = {
     EffectId.CROP_ROTATION: {
         "cast": {
             "resolve": lambda state, card_def: cast_crop_rotation(state, card_def),
-            "extra_legal": lambda state: any(
-                p.card_def.card_type == CardType.LAND and p.card_def.effect_id != EffectId.TRON_LAND
-                for p in state.battlefield
-            ),
+            "extra_legal": lambda state: any(p.card_def.card_type == CardType.LAND for p in state.battlefield),
             # NOT targeted -- "sacrifice a land" is an additional cost, paid
             # alongside the {G} mana cost before the spell is fully cast.
             # Reuses precast_choice routing because it needs "resolve

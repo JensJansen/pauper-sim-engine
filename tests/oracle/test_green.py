@@ -482,7 +482,6 @@ def test_crop_rotation_can_sacrifice_the_forest_that_paid_for_it():
     assert g.can("Cast Crop Rotation")
 
 
-@XF("D-22")
 def test_crop_rotation_can_sacrifice_a_tron_land():
     assert Game(me=seat(bf=["Forest", "Urza's Mine"], hand=["Crop Rotation"]), extra_names=["Island"]).can("Cast Crop Rotation") and \
         _crop_sac_choices(["Forest", "Urza's Mine"]) == {"Forest", "Urza's Mine"}

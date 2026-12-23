@@ -327,8 +327,8 @@ def test_gang_blocking_damage_split():
 
 
 def test_can_block_evasion_and_reach():
-    # a real flier and Silhana's evasion both demand a flying/reach blocker;
-    # Silhana itself (evasion, not real flying) cannot block a flier
+    # a real flier needs a flying/reach blocker, Silhana's evasion a flying
+    # one; Silhana itself (evasion, not real flying) cannot block a flier
     kb_state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     imp = Permanent(CardDef("Imp", CardType.CREATURE, None, EffectId.KITCHEN_IMP, power=2, toughness=2))
     silhana = Permanent(CardDef("Silhana", CardType.CREATURE, None, EffectId.SILHANA_LEDGEWALKER, power=1, toughness=1))
@@ -337,8 +337,9 @@ def test_can_block_evasion_and_reach():
     assert not can_block(kb_state, vanilla_c, imp)      # vanilla can't block a flier
     assert can_block(kb_state, wurm, imp)               # reach blocks a flier
     assert can_block(kb_state, imp, imp)                # flying blocks flying
-    assert not can_block(kb_state, vanilla_c, silhana)  # Silhana's evasion needs a flying/reach blocker
-    assert can_block(kb_state, wurm, silhana)           # reach satisfies Silhana's evasion too
+    assert not can_block(kb_state, vanilla_c, silhana)  # Silhana's evasion needs a flying blocker
+    assert not can_block(kb_state, wurm, silhana)       # reach does not satisfy it
+    assert can_block(kb_state, imp, silhana)            # flying does
     assert not can_block(kb_state, silhana, imp)        # Silhana is NOT flying -> can't block a flier
     assert can_block(kb_state, vanilla_c, vanilla_c)    # no restriction -> anyone blocks
 

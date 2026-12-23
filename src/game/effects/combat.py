@@ -58,23 +58,22 @@ def remove_from_combat(state, permanent):
 
 def can_block(state, blocker, attacker):
     """Whether `blocker` is allowed to block `attacker`. Two evasion rules
-    modeled: an attacker that can only be blocked by flying (real flying,
-    or Silhana Ledgewalker's "can't be blocked except by creatures with
-    flying") may be blocked only by a creature with flying or reach; reach
-    lets a non-flying creature block a flier. Menace isn't a per-blocker
+    modeled: a flying attacker may be blocked only by a creature with
+    flying or reach (702.9b, 702.17b); Silhana Ledgewalker's "can't be
+    blocked except by creatures with flying" only by one with flying --
+    reach doesn't help there. Menace isn't a per-blocker
     restriction, so it plays no part here -- see menace_block_incomplete
     and enforce_menace below.
 
     Shared by creature_block_eligible and drl_env._assign_blocker_execute's
     extra_predicate, so the rule lives in one place -- any future evasion
     rule belongs here, never re-derived by a caller."""
-    attacker_needs_flying_blocker = (
-        stats.has_keyword(state, attacker, "flying")
-        or stats.has_keyword(state, attacker, "cant_be_blocked_except_by_flying")
-    )
-    if not attacker_needs_flying_blocker:
-        return True
-    return stats.has_keyword(state, blocker, "flying") or stats.has_keyword(state, blocker, "reach")
+    blocker_flies = stats.has_keyword(state, blocker, "flying")
+    if stats.has_keyword(state, attacker, "cant_be_blocked_except_by_flying") and not blocker_flies:
+        return False
+    if stats.has_keyword(state, attacker, "flying"):
+        return blocker_flies or stats.has_keyword(state, blocker, "reach")
+    return True
 
 
 def creature_block_eligible(state, permanent):

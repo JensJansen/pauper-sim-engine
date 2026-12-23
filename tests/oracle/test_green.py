@@ -176,7 +176,6 @@ def test_silhana_ledgewalker_only_blocked_by_flyers():
     assert can_block(g.state, g.opp_perm("Kitchen Imp"), s)
 
 
-@XF("D-26")
 def test_silhana_ledgewalker_not_blockable_by_reach():
     """'can't be blocked except by creatures with flying' -- reach doesn't qualify (unlike blocking a flyer)."""
     from game.effects.combat import can_block

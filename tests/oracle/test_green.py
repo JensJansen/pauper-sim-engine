@@ -645,7 +645,6 @@ CHANGELING = [pytest.param("Masked Vandal", marks=XF("D-42")), pytest.param("Roo
 
 @pytest.mark.parametrize("name", CHANGELING)
 def test_changeling_is_a_human_for_rally(name):
-    from game.effects.stats import has_haste
     g = Game(me=seat(bf=["Mountain", "Island", (name, {"sick": True})], hand=["Rally at the Hornburg"]))
     g.cast("Cast Rally at the Hornburg")
     g.resolve()

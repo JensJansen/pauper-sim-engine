@@ -260,7 +260,8 @@ def test_mesmeric_fiend_leaving_before_its_etb_resolves_exiles_forever():
     g = Game(me=seat(bf=["Swamp", "Island", "Mountain"], hand=["Mesmeric Fiend", "Lightning Bolt"]),
              opp=seat(hand=["Counterspell"]))
     g.cast("Cast Mesmeric Fiend", taps=["Tap Swamp", "Tap Island"])
-    g.pass_(); g.pass_()  # Fiend resolves, ETB trigger goes on the stack
+    g.pass_()
+    g.pass_()  # Fiend resolves, ETB trigger goes on the stack
     assert g.perm("Mesmeric Fiend") is not None
     g.cast("Cast Lightning Bolt", g.perm("Mesmeric Fiend"))
     g.resolve(next(c for c in g.opp.hand if c.name == "Counterspell"))

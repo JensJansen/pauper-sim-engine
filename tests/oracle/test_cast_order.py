@@ -15,14 +15,14 @@ def _choosing_targets_unpaid(g):
 
 
 TARGETED = [
-    ("Lightning Bolt", dict(me=seat(bf=["Mountain"], hand=["Lightning Bolt"]), opp=seat(bf=["Llanowar Elves"]))),
-    ("Cast Down", dict(me=seat(bf=["Swamp", "Swamp"], hand=["Cast Down"]), opp=seat(bf=["Llanowar Elves"]))),
-    ("Terminate", dict(me=seat(bf=["Mountain", "Swamp"], hand=["Terminate"]), opp=seat(bf=["Llanowar Elves"]))),
-    ("Rancor", dict(me=seat(bf=["Forest", "Llanowar Elves"], hand=["Rancor"]))),
-    ("Deep Analysis", dict(me=seat(bf=["Island"] * 4, hand=["Deep Analysis"], library=["Island"] * 4))),
-    ("Pulse of Murasa", dict(me=seat(bf=["Forest"] * 3, hand=["Pulse of Murasa"], gy=["Llanowar Elves"]))),
-    ("Ram Through", dict(me=seat(bf=["Forest", "Forest", "Llanowar Elves"], hand=["Ram Through"]), opp=seat(bf=["Fyndhorn Elves"]))),
-    ("Ancestral Mask", dict(me=seat(bf=["Forest"] * 3, hand=["Ancestral Mask"]), opp=seat(bf=["Llanowar Elves"]))),
+    ("Lightning Bolt", {"me": seat(bf=["Mountain"], hand=["Lightning Bolt"]), "opp": seat(bf=["Llanowar Elves"])}),
+    ("Cast Down", {"me": seat(bf=["Swamp", "Swamp"], hand=["Cast Down"]), "opp": seat(bf=["Llanowar Elves"])}),
+    ("Terminate", {"me": seat(bf=["Mountain", "Swamp"], hand=["Terminate"]), "opp": seat(bf=["Llanowar Elves"])}),
+    ("Rancor", {"me": seat(bf=["Forest", "Llanowar Elves"], hand=["Rancor"])}),
+    ("Deep Analysis", {"me": seat(bf=["Island"] * 4, hand=["Deep Analysis"], library=["Island"] * 4)}),
+    ("Pulse of Murasa", {"me": seat(bf=["Forest"] * 3, hand=["Pulse of Murasa"], gy=["Llanowar Elves"])}),
+    ("Ram Through", {"me": seat(bf=["Forest", "Forest", "Llanowar Elves"], hand=["Ram Through"]), "opp": seat(bf=["Fyndhorn Elves"])}),
+    ("Ancestral Mask", {"me": seat(bf=["Forest"] * 3, hand=["Ancestral Mask"]), "opp": seat(bf=["Llanowar Elves"])}),
 ]
 
 

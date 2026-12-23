@@ -3,7 +3,7 @@ of resolving") -- both pay a cost (stack.begin_cast / mana.begin_pay_cost),
 which resolution can't import (mana imports resolution), so this
 orchestration lives here."""
 
-from .. import mana, registry, resolution
+from .. import registry, resolution
 from .stack import begin_cast, push_to_stack
 
 

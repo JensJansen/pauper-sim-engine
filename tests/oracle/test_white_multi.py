@@ -276,7 +276,7 @@ def test_tapped_dual_enters_tapped_and_taps_for_either_color(land):
     assert g.perm(land).tapped
     for color in DUALS[land]:
         g2 = Game(me=seat(bf=[land]))
-        assert set(l for l in g2.labels() if l.startswith(f"Tap {land}")) == {f"Tap {land} for {c}" for c in DUALS[land]}
+        assert {lab for lab in g2.labels() if lab.startswith(f"Tap {land}")} == {f"Tap {land} for {c}" for c in DUALS[land]}
         g2.do(f"Tap {land} for {color}")
         assert g2.me.mana_pool == {color: 1}
 
@@ -309,9 +309,9 @@ def test_rakdos_carnarium():
     g.do("Play land: Rakdos Carnarium")
     assert g.perm("Rakdos Carnarium").tapped and g.stack_names() == ["Rakdos Carnarium"]
     g.resolve()
-    picks = [l for l in g.labels() if l.startswith("Choose target:")]
-    assert {l.split(": ")[1].split(" (")[0] for l in picks} == {"Forest", "Rakdos Carnarium"}  # mine only, itself included
-    g.resolve(next(l for l in picks if "Forest" in l))
+    picks = [lab for lab in g.labels() if lab.startswith("Choose target:")]
+    assert {lab.split(": ")[1].split(" (")[0] for lab in picks} == {"Forest", "Rakdos Carnarium"}  # mine only, itself included
+    g.resolve(next(lab for lab in picks if "Forest" in lab))
     assert g.hand_names() == ["Forest"] and g.perm("Rakdos Carnarium") is not None
     g2 = Game(me=seat(bf=["Rakdos Carnarium"]))
     g2.do("Tap Rakdos Carnarium")
@@ -322,7 +322,7 @@ def test_rakdos_carnarium_alone_returns_itself():
     g = Game(me=seat(hand=["Rakdos Carnarium"]))
     g.do("Play land: Rakdos Carnarium")
     g.resolve()
-    g.resolve(next(l for l in g.labels() if l.startswith("Choose target:")))
+    g.resolve(next(lab for lab in g.labels() if lab.startswith("Choose target:")))
     assert g.hand_names() == ["Rakdos Carnarium"] and g.perm("Rakdos Carnarium") is None
 
 
@@ -337,7 +337,7 @@ def test_no_mana_abilities_during_a_resolution_decision():
     g.do("Play land: Rakdos Carnarium")
     g.resolve()
     assert g.pending == "choose_permanent"
-    assert not [l for l in g.labels() if l.startswith("Tap ")], g.labels()
+    assert not [lab for lab in g.labels() if lab.startswith("Tap ")], g.labels()
 
 
 def test_mana_abilities_with_the_trigger_on_the_stack():
@@ -347,5 +347,5 @@ def test_mana_abilities_with_the_trigger_on_the_stack():
     assert g.stack_names() == ["Rakdos Carnarium"] and g.can("Tap Forest")
     g.do("Tap Forest")
     g.resolve()
-    g.resolve(next(l for l in g.labels() if l.startswith("Choose target: Forest")))
+    g.resolve(next(lab for lab in g.labels() if lab.startswith("Choose target: Forest")))
     assert g.hand_names() == ["Forest"] and g.me.mana_pool == {"G": 1}

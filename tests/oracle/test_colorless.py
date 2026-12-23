@@ -113,7 +113,7 @@ def test_twisted_landscape_fetch():
     g.activate("Activate Twisted Landscape (fetch)")
     assert g.perm("Twisted Landscape") is None and g.gy_names() == ["Twisted Landscape"]
     g.resolve()
-    assert set(l for l in g.labels() if l.startswith("Choose:")) == {"Choose: Mountain"}
+    assert {lab for lab in g.labels() if lab.startswith("Choose:")} == {"Choose: Mountain"}
     g.resolve("Choose: Mountain")
     assert g.perm("Mountain").tapped
     assert not Game(me=seat(bf=[("Twisted Landscape", T)])).can("Activate Twisted Landscape (fetch)")
@@ -480,12 +480,12 @@ def test_pinnacle_kill_ship_station_animates_at_seven():
     g = Game(me=seat(bf=["Pinnacle Kill-Ship", ("Guttersnipe", {"sick": True}), "Bramble Wurm"]))
     assert g.can("Activate Pinnacle Kill-Ship (station)")
     g.do("Activate Pinnacle Kill-Ship (station)")
-    g.resolve(next(l for l in g.labels() if "Guttersnipe" in l))
+    g.resolve(next(lab for lab in g.labels() if "Guttersnipe" in lab))
     k = g.perm("Pinnacle Kill-Ship")
     from game.cards import CardType
     assert k.counters.get("charge") == 2 and k.card_type == CardType.ARTIFACT and g.perm("Guttersnipe").tapped
     g.do("Activate Pinnacle Kill-Ship (station)")
-    g.resolve(next(l for l in g.labels() if "Bramble Wurm" in l))
+    g.resolve(next(lab for lab in g.labels() if "Bramble Wurm" in lab))
     assert k.counters.get("charge") == 9 and k.card_type == CardType.CREATURE
     assert g.power(k) == 7 and g.toughness(k) == 7 and g.has_kw(k, "flying")
 
@@ -501,7 +501,7 @@ def test_pinnacle_kill_ship_station_uses_power_when_the_creature_is_tapped():
     response doesn't change the counters."""
     g = Game(me=seat(bf=["Pinnacle Kill-Ship", "Guttersnipe", "Timberwatch Elf"]))
     g.do("Activate Pinnacle Kill-Ship (station)")
-    g.choose(next(l for l in g.labels() if "Guttersnipe" in l))
+    g.choose(next(lab for lab in g.labels() if "Guttersnipe" in lab))
     assert g.stack_names() == ["Pinnacle Kill-Ship"]
     gs = g.perm("Guttersnipe")
     g.activate("Activate Timberwatch Elf (pump)", gs)

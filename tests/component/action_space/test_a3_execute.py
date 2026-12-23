@@ -139,7 +139,7 @@ def branch_run():
             for kind, lab, finding in AC.diff_against_oracle(f, labels2, mask2):
                 n["post_oracle_" + ("explained" if finding else "unexplained")] += 1
                 if finding is None:
-                    note("post_oracle", kind=kind, label=lab, after=label or f"pointer:{ptr_kind}", **AC.context(f, seat2, deck2))
+                    note("post_oracle", oracle_kind=kind, label=lab, after=label or f"pointer:{ptr_kind}", **AC.context(f, seat2, deck2))
 
     try:
         played, errors = AC.play_games(on_decision, games_per_pair=1, seed=23)

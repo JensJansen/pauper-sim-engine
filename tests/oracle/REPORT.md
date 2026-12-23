@@ -70,7 +70,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 
 | ID | What | Decision | Test |
 |---|---|---|---|
-| D-41 | Mana abilities ("Tap ..." / "Filter ..." / Saruli-style rows) are legal while a non-payment resolution decision is pending (e.g. Rakdos Carnarium's return-a-land choice, a scry, a search) in the active player's main phase. 605.3a allows them only with priority or when a payment is asked for. | **AUTHORIZED SIMPLIFICATION (owner, 2026-12-23):** no work on tapping timing. The engine has no `# AUTHORIZED SIMPLIFICATION` marker for it yet: one belongs on `drl_env/_actions_mana.py::_mana_timing_legal` (and the README's float-window note) once engine edits are allowed again. A comment-only change. | `test_white_multi::test_no_mana_abilities_during_a_resolution_decision` (skipped, with the authorization as the reason) |
+| D-41 | Mana abilities ("Tap ..." / "Filter ..." / Saruli-style rows) are legal while a non-payment resolution decision is pending (e.g. Rakdos Carnarium's return-a-land choice, a scry, a search) in the active player's main phase. 605.3a allows them only with priority or when a payment is asked for. | **AUTHORIZED SIMPLIFICATION (owner, 2026-12-23):** no work on tapping timing. Marked in the engine: `# AUTHORIZED SIMPLIFICATION` on `drl_env/_actions_mana.py::_mana_timing_legal` and the README's mana section. | `test_white_multi::test_no_mana_abilities_during_a_resolution_decision` (skipped, with the authorization as the reason) |
 
 ## 2. Questions for the owner (with the assumption each test makes meanwhile)
 

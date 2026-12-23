@@ -64,11 +64,19 @@ def _mana_timing_legal(state):
     # 2026-08-10 so floated mana could not dodge the burn signal in cleanup):
     # cleanup is not a main phase, and no payment is open there, so both
     # windows already exclude it and the special case is gone.
+    #
+    # AUTHORIZED SIMPLIFICATION (owner-approved 2026-12-23, tests/oracle/
+    # REPORT.md D-41): window 2 is also open while a NON-payment decision of a
+    # resolving spell or ability is pending in that main phase (Rakdos
+    # Carnarium's return-a-land choice, a scry, a search). Real Magic has no
+    # window during a resolution (605.3a: only with priority, or when a payment
+    # asks for mana); the owner chose no work on tapping timing.
 
-    Neither window is open mid-cast, before 601.2f (game.mid_cast). That case
-    has to be refused ahead of the main-phase test rather than folded into it,
-    because a cast announced in a main phase is still in a main phase while its
-    modes/X/delve/copy are being chosen."""
+    Neither window is open mid-cast (game.mid_cast): while a spell's modes, X,
+    delve, copy, targets or non-mana costs are being chosen, before its own
+    payment. That case has to be refused ahead of the main-phase test rather
+    than folded into it, because a cast announced in a main phase is still in
+    a main phase while those are chosen."""
     if game.mid_cast(state):
         return False
     return (

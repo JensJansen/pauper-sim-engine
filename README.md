@@ -120,6 +120,12 @@ mana payment (no player receives priority during 601.2).
 > lands untapped, and paying for an instant on the opponent's turn goes
 > through the payment window anyway.
 
+> **AUTHORIZED SIMPLIFICATION** (owner-approved 2026-12-23). In that main
+> phase a mana ability is also legal while a resolving spell or ability waits
+> on a non-payment decision (a scry, a search, Rakdos Carnarium's
+> return-a-land choice); real Magic gives no window during a resolution
+> (605.3a).
+
 The engine tolerates a no-opponent (1-player) configuration for card-level
 unit tests, but the active surface, and everything the DRL system drives,
 is 2-player (the policy repo's DRL pipeline is 2-player only).

@@ -19,8 +19,9 @@ STARTING_LIFE = 20
 
 class DeckedOut(Exception):
     """Raised by PlayerState.draw() the instant it's asked for a card with
-    an empty library -- real Magic: an immediate loss, mid-effect, not
-    deferred to the end of the current effect or phase.
+    an empty library: an immediate loss, mid-effect, not deferred to the
+    next state-based check (704.5b) -- see the AUTHORIZED SIMPLIFICATION in
+    PlayerState.draw.
     game.turn._run_turn_gen wraps its whole body in try/except DeckedOut,
     unwinding cleanly from wherever the draw happened; decked_out is
     already set by draw() before the raise. In a 2-player game the drawing
@@ -300,15 +301,18 @@ class PlayerState:
 
     def draw(self, n=1):
         """Draws `n` cards. An empty library raises DeckedOut immediately
-        (real Magic: drawing from an empty library is an instant loss,
-        mid-effect) -- sets decked_out first, so game.turn._run_turn_gen's
-        try/except can unwind cleanly.
+        (an instant loss, mid-effect) -- sets decked_out first, so
+        game.turn._run_turn_gen's try/except can unwind cleanly.
 
         Increments cards_drawn_this_turn per card drawn and queues an
         "automatic" trigger-queue entry for every graveyard card whose
         registry entry has an "on_draw_count" spec matching the new count."""
         for _ in range(n):
             if not self.library:
+                # AUTHORIZED SIMPLIFICATION: drawing from an empty library loses at once, not at the next
+                # state-based check (704.5b), so two players decking in one effect (Bonder's Ornament) is no
+                # draw (104.4a): the first to draw loses. Only the draw loses, never an empty library by
+                # itself -- owner, 2026-12-23: "instant loss whenever you draw from an empty library".
                 self.decked_out = True
                 raise DeckedOut()
             self.hand.append(self.library.pop(0))

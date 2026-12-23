@@ -579,7 +579,6 @@ def test_gingerbread_cabin():
     assert not g2.perm("Gingerbread Cabin").tapped and g2.perm("Food") is not None
 
 
-@XF("D-10")
 def test_gingerbread_cabin_counts_wooded_ridgeline_as_a_forest():
     g = Game(me=seat(bf=["Forest", "Forest", "Wooded Ridgeline"], hand=["Gingerbread Cabin"]))
     g.do("Play land: Gingerbread Cabin")

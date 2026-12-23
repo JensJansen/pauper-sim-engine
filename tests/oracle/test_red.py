@@ -204,7 +204,6 @@ def test_fireblast_alt_cost_at_instant_speed():
     assert g.can("Cast Fireblast (free)")
 
 
-@XF("D-10")
 def test_fireblast_wooded_ridgeline_is_a_mountain():
     g = Game(me=seat(bf=["Mountain", "Wooded Ridgeline"], hand=["Fireblast"]))
     assert g.can("Cast Fireblast (free)")
@@ -292,6 +291,5 @@ def test_lava_dart_flashback_at_instant_speed():
     assert g.can("Flashback Lava Dart")
 
 
-@XF("D-10")
 def test_lava_dart_flashback_by_sacrificing_wooded_ridgeline():
     assert Game(me=seat(bf=["Wooded Ridgeline"], gy=["Lava Dart"])).can("Flashback Lava Dart")

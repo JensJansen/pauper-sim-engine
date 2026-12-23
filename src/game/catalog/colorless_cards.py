@@ -38,7 +38,7 @@ floating pip, then choose a color -- as opposed to a plain fixed mana
 source."""
 
 from .. import registry
-from ..cards import CardDef, CardType, EffectId
+from ..cards import CardDef, CardType, EffectId, card_subtypes
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_permanent_from_hand, enters_battlefield, has_creature_target,
     target_still_legal,
@@ -190,7 +190,8 @@ def lembas_dies(state, permanent):
 
 
 def _twisted_landscape_fetch_eligible(card_def):
-    return card_def.extra.get("basic", False) and card_def.name in ("Swamp", "Mountain", "Forest")
+    """"a basic Swamp, Mountain, or Forest card": a basic land with one of those subtypes."""
+    return card_def.extra.get("basic", False) and bool({"Swamp", "Mountain", "Forest"} & set(card_subtypes(card_def)))
 
 
 def activate_twisted_landscape_fetch(state, permanent):

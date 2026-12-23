@@ -32,7 +32,7 @@ from ..effects.tokens import ELDRAZI_SPAWN_TOKEN_CARD_DEF, create_token
 from ..effects.win_check import deal_damage_to_player
 
 MULTICOLOR_CARD_CATALOG = {
-    "Wooded Ridgeline": CardDef("Wooded Ridgeline", CardType.LAND, None, EffectId.WOODED_RIDGELINE),
+    "Wooded Ridgeline": CardDef("Wooded Ridgeline", CardType.LAND, None, EffectId.WOODED_RIDGELINE, subtypes=("Mountain", "Forest")),
     "Rakdos Carnarium": CardDef("Rakdos Carnarium", CardType.LAND, None, EffectId.RAKDOS_CARNARIUM),
     "Jagged Barrens": CardDef("Jagged Barrens", CardType.LAND, None, EffectId.JAGGED_BARRENS),
     # The four indestructible "Bridge" artifact lands: each enters tapped,

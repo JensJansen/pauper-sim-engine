@@ -3,7 +3,7 @@ a cost-less land, whose only mana output is red). cast_breath_weapon excludes
 Dragons, matching green's Avenging Hunter (a Dragon) in this card pool."""
 
 from .. import resolution
-from ..cards import CardDef, CardType, EffectId, has_creature_type, is_artifact
+from ..cards import CardDef, CardType, EffectId, card_subtypes, has_creature_type, is_artifact
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_permanent_from_hand, enters_battlefield,
     target_still_legal,
@@ -494,8 +494,13 @@ def cast_fireblast(state, card_def):
     _cast_burn_any_target(state, card_def, 4)
 
 
+def _is_mountain(permanent):
+    """Has the Mountain land subtype (a basic Mountain, Wooded Ridgeline, ...), not just the name."""
+    return "Mountain" in card_subtypes(permanent.card_def)
+
+
 def _fireblast_alt_extra_legal(state):
-    return sum(1 for p in state.battlefield if p.card_def.name == "Mountain") >= 2
+    return sum(1 for p in state.battlefield if _is_mountain(p)) >= 2
 
 
 def cast_fireblast_alt(state, card_def):
@@ -504,7 +509,7 @@ def cast_fireblast_alt(state, card_def):
     chosen first (601.2c), then the two Mountains are sacrificed (601.2h)."""
     discard_from_hand_to_graveyard(state, card_def)
     add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
-        s, lambda p: p.card_def.name == "Mountain", 2, on_complete=lambda st, _ok: done(st)))
+        s, _is_mountain, 2, on_complete=lambda st, _ok: done(st)))
     _burn_choose_target_and_push(state, card_def, 4, lambda st, cd: None, reserves_hand_card=False)
 
 
@@ -522,7 +527,7 @@ def flashback_lava_dart(state, inst):
     state.graveyard.remove(inst)  # leaves the graveyard the moment Flashback is chosen; exiled on resolution
     # Target first (601.2c), then the Mountain is sacrificed (601.2h).
     add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
-        s, lambda p: p.card_def.name == "Mountain", 1, on_complete=lambda st, _ok: done(st)))
+        s, _is_mountain, 1, on_complete=lambda st, _ok: done(st)))
     _burn_choose_target_and_push(state, inst, 1, lambda st, cd: None, reserves_hand_card=False, exiles_on_resolve=True)
 
 
@@ -729,7 +734,7 @@ RED_EFFECT_REGISTRY = {
     EffectId.LAVA_DART: {
         "cast": {"resolve": lambda state, card_def: cast_lava_dart(state, card_def), "precast_choice": True},
         "flashback": {
-            "legal": lambda state: any(p.card_def.name == "Mountain" for p in state.battlefield),
+            "legal": lambda state: any(_is_mountain(p) for p in state.battlefield),
             "resolve": lambda state, card_def: flashback_lava_dart(state, card_def),
         },
         "pending_kinds": {"choose_permanent", "choose_any_target"},

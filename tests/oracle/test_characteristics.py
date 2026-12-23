@@ -40,7 +40,6 @@ KNOWN = {
     ("Nyxborn Hydra", "keywords"): "D-07",
     ("Boulderbranch Golem", "types"): "D-08",
     ("Maelstrom Colossus", "types"): "D-08",
-    ("Wooded Ridgeline", "subtypes"): "D-10",
 }
 
 # Creature/land subtypes some card in the pool reads (Rally's Humans, Breath Weapon's Dragons, the Elf counters,

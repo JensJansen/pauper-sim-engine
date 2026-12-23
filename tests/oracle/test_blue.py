@@ -439,7 +439,6 @@ def test_sleep_of_the_dead_escape_taps_target():
     assert g.opp_perm("Guttersnipe").tapped and g.gy_names() in (["Sleep of the Dead"], [])
 
 
-@XF("D-15")
 def test_sleep_of_the_dead_escaped_returns_to_graveyard_and_cost_cards_are_in_exile():
     """An escaped instant/sorcery goes to the graveyard as usual (only 'escapes with' permanents and flashback-like
     riders change that); the three cards are exiled (702.138)."""

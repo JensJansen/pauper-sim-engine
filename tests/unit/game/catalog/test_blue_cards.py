@@ -404,7 +404,8 @@ def test_sleep_of_the_dead_escape():
         execute_choose_graveyard_card_option(state, next(c for c in state.graveyard if c.name == nm))
     resolve_top_of_stack(state)
     assert victim.tapped and victim.flags.get("skip_next_untap")
-    assert sd not in state.players[0].graveyard and state.players[0].graveyard == []  # 3 exiled + escaped
+    # the 3 others exiled; the escaped Sleep back in the graveyard as a new object (it can escape again)
+    assert sd not in state.players[0].graveyard and [c.name for c in state.players[0].graveyard] == ["Sleep of the Dead"]
 
 
 def test_murmuring_mystic_bird_illusion_on_cast_not_land():

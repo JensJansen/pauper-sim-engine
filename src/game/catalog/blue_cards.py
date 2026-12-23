@@ -171,12 +171,13 @@ def escape_sleep_of_the_dead(state, inst):
     """Escape: {2}{U} + exile three other graveyard cards. Sleep leaves the
     graveyard as it's cast, the target creature is chosen (601.2c), then the
     mana and the three-card exile are paid (601.2g-h); it taps the target on
-    resolution.
+    resolution and then goes back to the graveyard like any resolved
+    sorcery (escape doesn't exile it), from where it can escape again.
 
     inst: the exact graveyard CardInstance being escaped, removed by object
     identity; also the exclusion passed to _exile_n_other_from_graveyard."""
     sleep_inst = inst
-    state.graveyard.remove(sleep_inst)  # exiled after resolution
+    state.graveyard.remove(sleep_inst)  # on the stack until it resolves
     idx = state.active_idx
     add_cast_cost(state, lambda s, done: _exile_n_other_from_graveyard(s, 3, sleep_inst, done))
 
@@ -184,6 +185,7 @@ def escape_sleep_of_the_dead(state, inst):
         captured = capture_any_target(state, descriptor)
 
         def _resolve(state, cd):
+            state.move_card(cd, state.graveyard)
             if captured is None or not target_still_legal(state, captured):
                 _log_target_fizzle(state, cd, None)
                 return

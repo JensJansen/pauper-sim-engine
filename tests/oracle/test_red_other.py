@@ -29,7 +29,6 @@ def test_breath_weapon_both_sides_spares_dragons():
     assert g.me.life_total == 20 and g.opp.life_total == 20
 
 
-@XF("D-03")
 def test_breath_weapon_spares_changeling_rooftop_percher():
     g = Game(me=seat(bf=["Mountain", "Mountain", "Mountain"], hand=["Breath Weapon"]), opp=seat(bf=["Rooftop Percher"]))
     g.cast("Cast Breath Weapon")

@@ -46,7 +46,6 @@ def test_priest_of_titania_counts_silhana_ledgewalker():
     assert g.me.mana_pool == {"G": 2}
 
 
-@XF("D-03")
 def test_priest_of_titania_counts_changeling_rooftop_percher():
     g = Game(me=seat(bf=["Priest of Titania", "Rooftop Percher"]))
     g.do("Tap Priest of Titania")
@@ -640,7 +639,7 @@ def test_masked_vandal_can_exile_an_artifact_creature_golem():
 # every zone. The creature types any pool card reads: Elf (Priest of Titania / Wellwisher / Timberwatch Elf), Human
 # (Rally at the Hornburg), Dragon (Breath Weapon), Eldrazi (Writhing Chrysalis). Masked Vandal: D-42 (the Elf-only
 # narrowing is no longer authorized, owner 2026-12-23); Rooftop Percher: D-03 (no creature types at all).
-CHANGELING = [pytest.param("Masked Vandal", marks=XF("D-42")), pytest.param("Rooftop Percher", marks=XF("D-03"))]
+CHANGELING = ["Masked Vandal", "Rooftop Percher"]
 
 
 @pytest.mark.parametrize("name", CHANGELING)

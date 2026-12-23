@@ -7,8 +7,8 @@ Rooftop Percher / Boulderbranch Golem / Maelstrom Colossus / Pinnacle
 Kill-Ship are cast at their real cost/stats, with each card's ETB
 life-gain wired for real; each one's other complicating clause is
 handled as follows:
-- Rooftop Percher: Changeling is a no-op (no tribal-synergy card exists
-  here). Its "exile up to two target cards from graveyards" IS
+- Rooftop Percher: Changeling is every creature type (cards.
+  has_creature_type). Its "exile up to two target cards from graveyards" IS
   implemented (rooftop_percher_etb) -- targets chosen from either
   player's graveyard as the ability goes on the stack, exiling every
   still-present target at resolution; the +3 life is unconditional even
@@ -90,6 +90,7 @@ COLORLESS_CARD_CATALOG = {
     "Lotus Petal": CardDef("Lotus Petal", CardType.ARTIFACT, {}, EffectId.LOTUS_PETAL),
     "Rooftop Percher": CardDef(
         "Rooftop Percher", CardType.CREATURE, {"generic": 5}, EffectId.ROOFTOP_PERCHER, power=3, toughness=3,
+        subtypes=("Shapeshifter",), changeling=True,  # every creature type (cards.has_creature_type)
     ),
     "Boulderbranch Golem": CardDef(
         "Boulderbranch Golem", CardType.CREATURE, {"generic": 7}, EffectId.BOULDERBRANCH_GOLEM, power=6, toughness=5,

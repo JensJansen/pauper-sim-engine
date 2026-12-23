@@ -3,7 +3,7 @@ a cost-less land, whose only mana output is red). cast_breath_weapon excludes
 Dragons, matching green's Avenging Hunter (a Dragon) in this card pool."""
 
 from .. import resolution
-from ..cards import CardDef, CardType, EffectId, card_subtypes, is_artifact
+from ..cards import CardDef, CardType, EffectId, has_creature_type, is_artifact
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_permanent_from_hand, enters_battlefield,
     target_still_legal,
@@ -155,7 +155,7 @@ def cast_rally_at_the_hornburg(state, card_def):
     create_token(state, HUMAN_SOLDIER_TOKEN_CARD_DEF)
     create_token(state, HUMAN_SOLDIER_TOKEN_CARD_DEF)
     for p in state.battlefield:
-        if p.card_type == CardType.CREATURE and "Human" in card_subtypes(p.card_def):
+        if p.card_type == CardType.CREATURE and has_creature_type(p.card_def, "Human"):
             p.temp_keywords = p.temp_keywords | {"haste"}
 
 
@@ -544,7 +544,7 @@ def cast_breath_weapon(state, card_def):
     discard_from_hand_to_graveyard(state, card_def)
     for player in state.players:
         for permanent in player.battlefield:
-            if permanent.card_type == CardType.CREATURE and "Dragon" not in card_subtypes(permanent.card_def):
+            if permanent.card_type == CardType.CREATURE and not has_creature_type(permanent.card_def, "Dragon"):
                 permanent.damage_marked += 2
     check_state_based_actions(state)
 

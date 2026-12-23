@@ -5,7 +5,7 @@ GREEN_CARD_CATALOG / GREEN_EFFECT_REGISTRY shape as every color file, unioned
 by game/registry.py."""
 
 from .. import resolution
-from ..cards import CardDef, CardType, EffectId, card_subtypes
+from ..cards import CardDef, CardType, EffectId, card_subtypes, has_creature_type
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_aura, cast_permanent_from_hand, enters_battlefield,
     target_still_legal,
@@ -38,11 +38,7 @@ GREEN_CARD_CATALOG = {
     ),
     "Masked Vandal": CardDef(
         "Masked Vandal", CardType.CREATURE, {"generic": 1, "G": 1}, EffectId.MASKED_VANDAL, power=1, toughness=3,
-        # AUTHORIZED SIMPLIFICATION: real Masked Vandal is a Changeling (every
-        # creature type simultaneously); narrowed here to just "Elf", the only
-        # creature type any card in this pool ever counts (Priest of Titania /
-        # Wellwisher / Timberwatch Elf) -- approved 2026-08-03 (repo owner).
-        subtypes=("Elf",),
+        subtypes=("Shapeshifter",), changeling=True,  # every creature type (cards.has_creature_type)
     ),
     "Saruli Caretaker": CardDef(
         "Saruli Caretaker", CardType.CREATURE, {"G": 1}, EffectId.SARULI_CARETAKER, defender=True, power=1, toughness=1,
@@ -110,7 +106,7 @@ GREEN_CARD_CATALOG = {
 
 
 def _is_elf(permanent):
-    return "Elf" in card_subtypes(permanent.card_def)
+    return has_creature_type(permanent.card_def, "Elf")
 
 
 def _count_elves(state):
@@ -680,8 +676,7 @@ def cast_ram_through(state, card_def):
 def masked_vandal_etb(state, permanent):
     """When Masked Vandal enters, you may exile a creature card from your
     graveyard. If you do, exile target artifact or enchantment an opponent
-    controls. (Changeling is a no-op -- no tribal-synergy card exists in
-    this pool.)
+    controls. (Changeling is cards.has_creature_type.)
 
     The target (opponent artifact/enchantment) is chosen and captured at
     trigger time; with no legal target the ability isn't put on the stack

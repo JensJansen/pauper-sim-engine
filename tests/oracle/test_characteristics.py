@@ -30,14 +30,12 @@ AUTHORIZED = {
 
 # (card, characteristic) -> REPORT.md deviation id; those tests fail until the engine is fixed.
 KNOWN = {
-    ("Masked Vandal", "subtypes"): "D-42",  # Changeling narrowed to Elf; owner withdrew the authorization 2026-12-23 (Q-02)
     ("Balustrade Spy", "pt"): "D-01",
     ("Gatecreeper Vine", "pt"): "D-01",
     ("Generous Ent", "pt"): "D-01",
     ("Lotleth Giant", "pt"): "D-01",
     ("Saruli Caretaker", "pt"): "D-01",
     ("Voldaren Epicure", "subtypes"): "D-02",
-    ("Rooftop Percher", "subtypes"): "D-03",
     ("Sagu Wildling", "mana_cost"): "D-04",
     ("Sagu Wildling", "mana_value"): "D-04",
     ("Sagu Wildling", "types"): "D-04",
@@ -154,11 +152,11 @@ def test_read_subtypes(name):
 
 
 def _has_type(cd, subtype):
-    """The engine's own type predicate if it has one (a Changeling is every creature type without listing them all),
-    else membership in card_subtypes."""
-    pred = getattr(game.cards, "has_creature_type", None)
-    return (pred(cd, subtype) if pred is not None and subtype not in ("Mountain", "Swamp", "Forest", "Island", "Gate")
-            else subtype in card_subtypes(cd))
+    """game.cards.has_creature_type for a creature type (a Changeling is every creature type without listing them
+    all), else membership in card_subtypes."""
+    if subtype in ("Mountain", "Swamp", "Forest", "Island", "Gate"):
+        return subtype in card_subtypes(cd)
+    return game.cards.has_creature_type(cd, subtype)
 
 
 @pytest.mark.parametrize("name", _params("pt"))

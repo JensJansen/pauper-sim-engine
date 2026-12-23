@@ -19,7 +19,7 @@ same authorized deviation covers Abandon Attachments' {1}{U/R}->{1}{U}
 that plays it (real costs verified via Scryfall)."""
 
 from .. import resolution
-from ..cards import CardDef, CardType, EffectId, card_subtypes
+from ..cards import CardDef, CardType, EffectId, has_creature_type
 from ..effects.casting import (
     bounce_land_etb, capture_any_target, cast_aura, cast_permanent_from_hand,
     cast_targeting_creature, has_creature_target, target_still_legal,
@@ -102,7 +102,7 @@ def cast_writhing_chrysalis(state, card_def):
 
 
 def _writhing_chrysalis_on_sacrifice(state, permanent, sacrificed_card_def):
-    if "Eldrazi" in card_subtypes(sacrificed_card_def):  # "another Eldrazi"
+    if has_creature_type(sacrificed_card_def, "Eldrazi"):  # "another Eldrazi"
         permanent.counters["+1/+1"] = permanent.counters.get("+1/+1", 0) + 1
 
 

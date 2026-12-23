@@ -1,5 +1,5 @@
 """Card data model: EffectId, CardType, CardDef, plus the pure CardDef
-predicates every catalog reads (is_artifact, card_colors, card_subtypes).
+predicates every catalog reads (is_artifact, card_colors, card_subtypes, has_creature_type).
 
 A CardDef is the definition shared by every physical copy of a named
 card; quantity is handled separately by game.decklist against the
@@ -249,5 +249,14 @@ def card_colors(card_def):
 
 def card_subtypes(card_def):
     """Card's subtypes (extra["subtypes"]), () if none declared. Not a full
-    Scryfall subtype line -- only what the engine actually reads."""
+    Scryfall subtype line -- only what the engine actually reads. For a
+    creature type use has_creature_type, which also knows Changeling."""
     return card_def.extra.get("subtypes", ())
+
+
+def has_creature_type(card_def, creature_type):
+    """Is the card `creature_type`? 702.73a Changeling (extra["changeling"]):
+    the object is every creature type, in every zone (604.3), so it is any
+    creature type asked about; otherwise its printed subtypes. For creature
+    types only -- Changeling grants no land or other subtype."""
+    return bool(card_def.extra.get("changeling")) or creature_type in card_subtypes(card_def)

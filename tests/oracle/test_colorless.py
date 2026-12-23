@@ -161,7 +161,6 @@ def test_bonders_ornament_mana_and_draw():
     assert g.hand_names() == ["Plains"] and g.hand_names(1) == []
 
 
-@XF("D-36")
 def test_bonders_ornament_each_controller_draws():
     g = Game(me=seat(bf=["Bonder's Ornament"] + ["Island"] * 4, library=["Plains"]), opp=seat(bf=["Bonder's Ornament"], library=["Forest"]))
     g.activate("Activate Bonder's Ornament (draw)", taps=["Tap Island"] * 4)

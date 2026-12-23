@@ -235,9 +235,21 @@ def activate_expedition_map(state, permanent):
 
 
 def activate_bonders_ornament_draw(state, permanent):
-    """{4}, T: draw a card."""
+    """{4}, T: each player who controls a Bonder's Ornament draws a card,
+    in APNAP order (101.4). On a deck-out active_idx stays on the player
+    who decked, so the loss is attributed to them."""
     tap_for_cost(state, permanent)
-    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1))
+
+    def _effect(st):
+        saved = st.active_idx
+        n = len(st.players)
+        for idx in ((st.turn_player_idx + k) % n for k in range(n)):
+            if any(p.card_def.name == "Bonder's Ornament" for p in st.players[idx].battlefield):
+                st.active_idx = idx
+                st.draw(1)
+        st.active_idx = saved
+
+    push_ability_to_stack(state, permanent.card_def, _effect)
 
 
 def activate_candy_trail_sac(state, permanent):

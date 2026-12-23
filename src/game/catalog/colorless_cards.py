@@ -219,9 +219,10 @@ def activate_twisted_landscape_fetch(state, permanent):
 
 
 def cycle_twisted_landscape(state, card_def):
-    """Cycling {B}{R}{G}: discard this card, draw a card."""
+    """Cycling {B}{R}{G}: discard this card (the cost, with the mana), draw a
+    card -- the effect, an ability on the stack (702.29a)."""
     discard_from_hand_to_graveyard(state, card_def)
-    state.draw(1)
+    push_ability_to_stack(state, card_def, lambda st: st.draw(1))
 
 
 def activate_tocasia_dig_site_surveil(state, permanent):
@@ -341,10 +342,11 @@ def _basic_land(card_def):
 
 
 def cycle_ash_barrens(state, card_def):
-    """Basic landcycling {1}: discard this card, search library for a basic
-    land, put it into hand, shuffle. No draw-a-card rider."""
+    """Basic landcycling {1}: discard this card (the cost), then the effect
+    on the stack (702.29a): search library for a basic land, put it into
+    hand, shuffle. No draw-a-card rider."""
     discard_from_hand_to_graveyard(state, card_def)
-    begin_search_fetch(state, _basic_land, find_to_hand)
+    push_ability_to_stack(state, card_def, lambda st: begin_search_fetch(st, _basic_land, find_to_hand))
 
 
 def _mana_value(cast_cost):

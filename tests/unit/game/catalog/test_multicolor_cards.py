@@ -201,6 +201,7 @@ def test_contaminated_aquifer_is_legal_islandcycling_target():
         CardDef("Mountain", CardType.LAND, None, EffectId.MOUNTAIN, basic=True, subtypes=("Mountain",)),
     ]
     islandcycle_lorien_revealed(state, lorien)
+    resolve_top_of_stack(state)  # the cycling ability
     assert state.pending_resolution["kind"] == "search_fetch"
     assert resolution.search_fetch_options(state) == ["Contaminated Aquifer"]  # Mountain excluded
     resolution.execute_search_fetch_option(state, "Contaminated Aquifer")

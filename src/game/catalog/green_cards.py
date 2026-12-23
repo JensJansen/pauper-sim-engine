@@ -181,9 +181,10 @@ def _is_defender(permanent):
 
 
 def forestcycle_generous_ent(state, card_def):
-    """{1}, discard from hand: search library for a Forest card to hand, shuffle."""
+    """{1}, discard from hand (the cost): search library for a Forest card
+    to hand, shuffle -- the effect, an ability on the stack (702.29a)."""
     discard_from_hand_to_graveyard(state, card_def)
-    _search_for_a_forest_card(state)
+    push_ability_to_stack(state, card_def, _search_for_a_forest_card)
 
 
 def _wall_of_roots_mana_available(state, permanent):

@@ -90,7 +90,6 @@ def test_ash_barrens():
     assert g.hand_names() == ["Plains"] and g.gy_names() == ["Ash Barrens"]
 
 
-@XF("D-34")
 @pytest.mark.parametrize("card,label,lands", [
     ("Ash Barrens", "Forestcycle Ash Barrens", ["Island"]),
     ("Generous Ent", "Forestcycle Generous Ent", ["Island"]),

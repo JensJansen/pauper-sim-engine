@@ -891,6 +891,8 @@ def test_generous_ent_forestcycle():
     state.hand = [ent]
     state.library = [registry.CARD_DEFS["Forest"]]
     forestcycle_generous_ent(state, ent)
+    assert len(state.stack) == 1 and state.pending_resolution is None  # the search is the ability's effect
+    resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "search_fetch"
     resolution.execute_search_fetch_option(state, "Forest")
     assert [c.name for c in state.hand] == ["Forest"]

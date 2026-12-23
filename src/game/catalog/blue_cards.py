@@ -323,10 +323,11 @@ def cast_lorien_revealed(state, card_def):
 
 
 def islandcycle_lorien_revealed(state, card_def):
-    """Islandcycling {1}: discard this card, search library for an Island
-    card, put it into hand, shuffle."""
+    """Islandcycling {1}: discard this card (the cost), then the effect on
+    the stack (702.29a): search library for an Island card, put it into
+    hand, shuffle."""
     discard_from_hand_to_graveyard(state, card_def)
-    begin_search_fetch(state, _is_island_card, find_to_hand)
+    push_ability_to_stack(state, card_def, lambda st: begin_search_fetch(st, _is_island_card, find_to_hand))
 
 
 def cast_brainstorm(state, card_def):

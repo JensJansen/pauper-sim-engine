@@ -63,6 +63,8 @@ def test_ash_barrens_basic_landcycling():
         CardDef("Ash Barrens", CardType.LAND, None, EffectId.ASH_BARRENS, cycling_cost={"generic": 1}),  # not basic -- ineligible
     ]
     cycle_ash_barrens(state, ash_barrens)
+    assert len(state.stack) == 1 and state.pending_resolution is None  # the search is the ability's effect
+    resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "search_fetch"
     assert resolution.search_fetch_options(state) == ["Forest", "Plains"]  # the 2nd Ash Barrens is correctly excluded
     resolution.execute_search_fetch_option(state, "Plains")
@@ -824,7 +826,8 @@ def test_candy_trail_etb_scry_two():
 
 
 def test_twisted_landscape_cycling_draws_a_card():
-    """Cycling discards Twisted Landscape and draws a card."""
+    """Cycling discards Twisted Landscape (the cost) and draws a card (the
+    effect, on the stack)."""
     state = GameState(on_the_play=True)
     twisted = CardDef(
         "Twisted Landscape", CardType.LAND, None, EffectId.TWISTED_LANDSCAPE,
@@ -834,6 +837,8 @@ def test_twisted_landscape_cycling_draws_a_card():
     state.library = [CardDef("Drawn", CardType.LAND, None, EffectId.FOREST, basic=True)]
     cycle_twisted_landscape(state, twisted)
     assert [c.name for c in state.graveyard] == ["Twisted Landscape"]  # discarded itself
+    assert state.hand == [] and len(state.stack) == 1
+    resolve_top_of_stack(state)
     assert [c.name for c in state.hand] == ["Drawn"]  # the draw rider
 
 

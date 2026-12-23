@@ -174,6 +174,8 @@ def test_lorien_revealed_islandcycling_searches_island_subtype():
         CardDef("Island", CardType.LAND, None, EffectId.ISLAND, basic=True, subtypes=("Island",)),
     ]
     islandcycle_lorien_revealed(state, lorien)
+    assert len(state.stack) == 1 and state.pending_resolution is None  # the search is the ability's effect
+    resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "search_fetch"
     assert sorted(search_fetch_options(state)) == ["Ice Tunnel", "Island"]  # Mountain excluded (no Island subtype)
     execute_search_fetch_option(state, "Ice Tunnel")

@@ -536,7 +536,7 @@ def _cast_spec_labels(state, name, spec_owner_name=None):
         out.add(f"Plot {name}")
     omen = spec.get("omen")
     if omen is not None and timing_ok(state, default_speed(omen["card_def"], omen)) and can_afford(state, omen["cost"]):
-        out.add(f"Cast {omen['card_def'].name} (omen)")
+        out.add(f"Cast {name} (omen)")
     proto = spec.get("prototype")
     if proto is not None and timing_ok(state, default_speed(proto["card_def"], proto)) and can_afford(state, proto["cost"]):
         out.add(f"Cast {proto['card_def'].name} (prototype)")

@@ -55,7 +55,10 @@ GREEN_CARD_CATALOG = {
         power=0, toughness=5,
         subtypes=("Plant", "Wall"),
     ),
-    "Sagu Wildling": CardDef("Sagu Wildling", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK),
+    "Sagu Wildling": CardDef(
+        "Sagu Wildling", CardType.CREATURE, {"generic": 4, "G": 1}, EffectId.SAGU_WILDLING, power=3, toughness=3,
+        subtypes=("Dragon",),
+    ),
     "Gatecreeper Vine": CardDef(
         "Gatecreeper Vine", CardType.CREATURE, {"generic": 1, "G": 1}, EffectId.GATECREEPER_VINE, defender=True,
         power=0, toughness=2,
@@ -155,13 +158,11 @@ def timberwatch_elf_activate(state, permanent):
         _on_target, allow_players=False,
     )
 
-# Sagu Wildling's creature half (the Omen's payoff) -- a distinct CardDef
-# from the "Sagu Wildling" sorcery entry above. Not registered in
-# GREEN_CARD_CATALOG itself; only reached via ROOST_SEEK's "omen" registry
-# spec (see game.effects.tokens for the same pattern).
-SAGU_WILDLING_CREATURE_CARD_DEF = CardDef(
-    "Sagu Wildling", CardType.CREATURE, {"generic": 4, "G": 1}, EffectId.SAGU_WILDLING, power=3, toughness=3,
-)
+# Roost Seek, Sagu Wildling's Omen spell: the characteristics the card has
+# on the stack when cast as an Omen. Not registered in GREEN_CARD_CATALOG --
+# the card everywhere else is the Sagu Wildling creature above; only reached
+# via SAGU_WILDLING's "omen" registry spec.
+ROOST_SEEK_CARD_DEF = CardDef("Roost Seek", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK)
 
 
 def _is_forest_card(card_def):
@@ -201,38 +202,22 @@ def _wall_of_roots_on_tap(state, permanent):
 
 
 def cast_roost_seek(state, card_def):
-    """Sagu Wildling's Omen sorcery half: {G}, search library for any basic
-    land (no color restriction) to hand, shuffle.
-
-    Omen doesn't exile itself like an ordinary sorcery -- it shuffles back
-    into the library as part of this same search. The creature half becomes
-    castable again once this card is redrawn (see EffectId.ROOST_SEEK's
-    "omen" registry spec)."""
-    if card_def in state.hand:
-        state.hand.remove(card_def)  # already removed at cast normally; tolerant of direct calls
-    state.library.append(card_def)  # Omen: goes to the library, not the graveyard
+    """Roost Seek, Sagu Wildling's Omen: "Search your library for a basic
+    land card, reveal it, put it into your hand, then shuffle. (Also
+    shuffle this card.)" -- `card_def` is the spell (ROOST_SEEK_CARD_DEF);
+    the card itself, Sagu Wildling, shuffles back into the library as part
+    of this same search instead of going to the graveyard (the Omen rule).
+    The creature can be cast once it is drawn again."""
+    sagu = GREEN_CARD_CATALOG["Sagu Wildling"]
+    state.library.append(sagu)  # Omen: the card goes to the library, not the graveyard
     # The generic stack-resolution log (game.effects.stack.resolve_top_of_stack)
     # only logs "left the stack," not where it landed -- webapp's replay_engine
     # parks that card in a pending_resolution bucket until a follow-up zone_move
     # claims it (else it's eventually shown in the graveyard). from_zone=None is
     # what that claim matches on; to_zone="library" isn't a rendered pool, so the
     # card correctly just vanishes from view, same as any other hidden-zone card.
-    state.log_event("zone_move", card=card_def.name, from_zone=None, to_zone="library", reason="omen")
+    state.log_event("zone_move", card=sagu.name, from_zone=None, to_zone="library", reason="omen")
     resolution.begin_search_fetch(state, lambda c: c.card_type == CardType.LAND and c.extra.get("basic", False), find_to_hand)
-
-
-def cast_sagu_wildling_creature(state, card_def):
-    """Sagu Wildling's creature half: cast once the card is redrawn (see
-    cast_roost_seek), via the "omen" registry spec. {4}{G} 3/3 Flying, ETB
-    gain 3 life.
-
-    `card_def` is SAGU_WILDLING_CREATURE_CARD_DEF, a different object from
-    the sorcery-side CardDef sitting in state.hand (same display name) --
-    so the hand card must be found by name, not identity."""
-    hand_card = next((c for c in state.hand if c.name == "Sagu Wildling"), None)
-    if hand_card is not None:
-        state.hand.remove(hand_card)  # already removed at cast normally; tolerant of a direct call
-    enters_battlefield(state, card_def)
 
 
 def gatecreeper_vine_etb(state):
@@ -924,18 +909,17 @@ GREEN_EFFECT_REGISTRY = {
             permanent.damage_marked >= permanent_toughness(state, permanent) - 1
         ),
     },
-    EffectId.ROOST_SEEK: {
-        "cast": {"resolve": lambda state, card_def: cast_roost_seek(state, card_def)},
-        "omen": {
-            "card_def": SAGU_WILDLING_CREATURE_CARD_DEF,
-            "cost": {"generic": 4, "G": 1},
-            "resolve": lambda state, card_def: cast_sagu_wildling_creature(state, card_def),
-        },
-        "pending_kinds": {"search_fetch"},
-    },
     EffectId.SAGU_WILDLING: {
+        # {4}{G} 3/3 Dragon, Flying, ETB gain 3 -- or cast as its Omen, Roost Seek ({G} sorcery).
+        "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
+        "omen": {
+            "card_def": ROOST_SEEK_CARD_DEF,
+            "cost": {"G": 1},
+            "resolve": lambda state, card_def: cast_roost_seek(state, card_def),
+        },
         "etb_trigger": lambda state, permanent: gain_life(state, 3),
         "keywords": {"flying"},
+        "pending_kinds": {"search_fetch"},  # Roost Seek's search
     },
     EffectId.GATECREEPER_VINE: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},

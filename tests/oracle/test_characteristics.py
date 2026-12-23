@@ -30,12 +30,6 @@ AUTHORIZED = {
 
 # (card, characteristic) -> REPORT.md deviation id; those tests fail until the engine is fixed.
 KNOWN = {
-    ("Sagu Wildling", "mana_cost"): "D-04",
-    ("Sagu Wildling", "mana_value"): "D-04",
-    ("Sagu Wildling", "types"): "D-04",
-    ("Sagu Wildling", "pt"): "D-04",
-    ("Sagu Wildling", "keywords"): "D-04",
-    ("Sagu Wildling", "subtypes"): "D-04",
 }
 
 # Creature/land subtypes some card in the pool reads (Rally's Humans, Breath Weapon's Dragons, the Elf counters,

@@ -756,19 +756,31 @@ def test_bramble_wurm_graveyard_ability_exiles_it():
 #  shuffle. (Also shuffle this card.)"
 def test_sagu_wildling_omen_half_for_G():
     g = Game(me=seat(bf=["Forest"], hand=["Sagu Wildling"], library=["Plains", "Ice Tunnel"]))
-    assert g.can("Cast Sagu Wildling") and not g.can("Cast Sagu Wildling (omen)")
-    g.cast("Cast Sagu Wildling")
+    assert g.can("Cast Sagu Wildling (omen)") and not g.can("Cast Sagu Wildling")
+    g.cast("Cast Sagu Wildling (omen)")
+    assert g.stack_names() == ["Roost Seek"] and g.hand_names() == []  # on the stack it is only the Omen spell
     g.resolve("Choose: Plains")
     assert g.hand_names() == ["Plains"] and "Sagu Wildling" in g.lib_names() and g.gy_names() == []
 
 
 def test_sagu_wildling_creature_half_for_4G():
     g = Game(me=seat(bf=["Forest"] + ["Island"] * 4, hand=["Sagu Wildling"]))
-    assert g.can("Cast Sagu Wildling (omen)")
-    g.cast("Cast Sagu Wildling (omen)")
+    assert g.can("Cast Sagu Wildling")
+    g.cast("Cast Sagu Wildling")
     g.resolve()
     s = g.perm("Sagu Wildling")
     assert s is not None and g.power(s) == 3 and g.toughness(s) == 3 and g.has_kw(s, "flying") and g.me.life_total == 23
+
+
+def test_a_countered_roost_seek_puts_sagu_wildling_in_the_graveyard():
+    """The Omen shuffle happens only on resolution; countered, the card goes to its owner's graveyard as Sagu Wildling."""
+    g = Game(me=seat(bf=["Island", "Island"], hand=["Counterspell"]), opp=seat(bf=["Forest"], hand=["Sagu Wildling"]), active=1)
+    g.cast("Cast Sagu Wildling (omen)")
+    g.pass_()
+    g.cast("Cast Counterspell", g.state.stack[0])
+    g.resolve()
+    assert g.gy_names(1) == ["Sagu Wildling"] and "Sagu Wildling" not in g.lib_names(1)
+    assert g.gy_card("Sagu Wildling", 1).card_def.card_type.name == "CREATURE"
 
 
 # ---------------------------------------------------------------- Avenging Hunter

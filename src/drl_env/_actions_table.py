@@ -461,18 +461,17 @@ def _card_cast_rows(name, card_spec):
             _cast_from_exile_legal(name, cast_spec.get("extra_legal"), plot_speed),
             _cast_from_exile_execute(name, plot.get("cast_from_exile_resolve", cast_spec["resolve"])),
         ))
-    # Omen: the sorcery side's resolve shuffles the card into the library
-    # instead of graveyarding or exiling it (see _omen_cast_legal). This
-    # is a second cast option for the same hand card, its own cost,
-    # offered whenever a same-named card is back in hand -- the creature
-    # side is a wholly different spell, never sharing a resolve.
+    # Omen: a second cast option for the same hand card, as its Omen spell
+    # (Sagu Wildling as Roost Seek: a sorcery with its own cost), whose
+    # resolve shuffles the card into the library instead of graveyarding it
+    # (see _omen_cast_legal).
     omen = card_spec.get("omen")
     if omen is not None:
         omen_speed = _cast_speed(omen["card_def"], omen)
         rows.append((
-            f"Cast {omen['card_def'].name} (omen)",
+            f"Cast {name} (omen)",
             _omen_cast_legal(name, omen["cost"], omen_speed),
-            _omen_cast_execute(omen["card_def"], omen["cost"], omen["resolve"]),
+            _omen_cast_execute(name, omen["card_def"], omen["cost"], omen["resolve"]),
         ))
     # Prototype: a second cast option for the same hand card, its own
     # cheaper cost, producing a different CardDef. Structurally identical
@@ -484,7 +483,7 @@ def _card_cast_rows(name, card_spec):
         rows.append((
             f"Cast {name} (prototype)",
             _omen_cast_legal(name, prototype["cost"], proto_speed),
-            _omen_cast_execute(prototype["card_def"], prototype["cost"], prototype["resolve"]),
+            _omen_cast_execute(name, prototype["card_def"], prototype["cost"], prototype["resolve"]),
         ))
     return rows
 

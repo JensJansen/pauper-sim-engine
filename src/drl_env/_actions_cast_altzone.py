@@ -184,13 +184,11 @@ def _cast_from_exile_execute(name, resolve):
 
 
 def _omen_cast_legal(hand_name, cost, speed):
-    """Omen (e.g. Sagu Wildling): unlike Adventure, the resolved sorcery
-    shuffles back into the library rather than exiling for a later cast, so
-    the creature side only becomes castable again once redrawn to hand.
-    This is really just "the same hand card, a second cast option with its
-    own cost" -- checked against state.hand. hand_name is the sorcery
-    side's registered name; the creature side is a distinct CardDef never
-    separately registered in game.CARD_DEFS."""
+    """Omen (Sagu Wildling's Roost Seek) or Prototype (Boulderbranch Golem):
+    a second way to cast the same hand card, as a spell with other
+    characteristics and its own cost -- checked against state.hand.
+    hand_name is the card's registered name; the spell is a distinct CardDef
+    never registered in game.CARD_DEFS."""
     def legal(state):
         if state.pending_resolution is not None:
             return False
@@ -203,22 +201,16 @@ def _omen_cast_legal(hand_name, cost, speed):
     return legal
 
 
-def _omen_cast_execute(creature_card_def, cost, resolve):
-    """Same begin_pay_cost -> push_to_stack shape as a normal hand cast, for
-    `creature_card_def` instead of game.CARD_DEFS[name]. The hand card is a
-    different object from creature_card_def despite sharing a display name
-    (it's the sorcery side's CardDef), so push_to_stack's identity-based
-    removal misses it; it's removed here by name instead, which is what
-    blocks casting the other mode of the same physical copy meanwhile."""
+def _omen_cast_execute(hand_name, spell_card_def, cost, resolve):
+    """Cast the hand card named `hand_name` as `spell_card_def` (the Omen /
+    Prototype characteristics), in 601.2's order like a normal hand cast
+    (game.effects.stack.begin_cast; it becomes cast, and its cast triggers
+    queue, as it goes on the stack). push_to_stack's `card` is the physical
+    hand card: it leaves hand at the push and, if countered, is what goes
+    to the graveyard."""
     def execute(state):
-        game.on_cast_trigger(state, creature_card_def)  # no-op for a creature card_def
-
-        def _after_pay(s):
-            hand_card = next((c for c in s.hand if c.name == creature_card_def.name), None)
-            if hand_card is not None:
-                s.hand.remove(hand_card)
-            game.push_to_stack(s, creature_card_def, resolve)
-        game.begin_pay_cost(state, cost, on_complete=_after_pay)
+        hand_card = next(c for c in state.hand if c.name == hand_name)
+        game.begin_cast(state, spell_card_def, cost, lambda s: game.push_to_stack(s, spell_card_def, resolve, card=hand_card))
     return execute
 
 

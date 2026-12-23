@@ -511,12 +511,9 @@ BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF = CardDef(
 
 
 def cast_boulderbranch_prototype(state, card_def):
-    """Cast Boulderbranch Golem for its Prototype cost as the 3/3. `card_def`
-    is a different object from the CardDef in hand (same display name), so
-    the hand card is found by name, not identity."""
-    hand_card = next((c for c in state.hand if c.name == "Boulderbranch Golem"), None)
-    if hand_card is not None:
-        state.hand.remove(hand_card)  # tolerant for a direct call outside normal cast
+    """Boulderbranch Golem cast for its Prototype cost resolves as the 3/3
+    (`card_def`, the prototype characteristics). The hand card already left
+    hand as the spell was cast (push_to_stack's `card`)."""
     enters_battlefield(state, card_def)
 
 

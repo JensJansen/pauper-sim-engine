@@ -307,7 +307,6 @@ def test_tolarian_terror_cost_reduction():
     assert not Game(me=seat(bf=["Mountain"], gy=gy + ["Ponder"], hand=["Tolarian Terror"])).can("Cast Tolarian Terror")  # {U} is never reduced
 
 
-@XF("D-04")
 def test_tolarian_terror_sagu_wildling_is_not_a_sorcery_card():
     gy = ["Lightning Bolt", "Ponder", "Counterspell", "Brainstorm", "Mental Note", "Sagu Wildling"]
     assert not Game(me=seat(bf=["Island"], gy=gy, hand=["Tolarian Terror"])).can("Cast Tolarian Terror")

@@ -74,7 +74,7 @@ def pay_cast_cost_then(state, then):
 
 
 def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False, targets=(),
-                  is_copy=False):
+                  is_copy=False, card=None):
     """Defer `resolve(state, card_def)` onto state.stack, giving both
     players a priority window before it resolves. Pushed only once the
     spell's cost is fully paid: for a cast begun with begin_cast (targets
@@ -100,6 +100,11 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     caster's hand: Flashback/reanimate, Escape, Plot/Adventure/Madness
     cast-from-exile, a copy, or a promoted trigger.
 
+    card: the physical card when the spell has other characteristics than
+    the card (an Omen spell, Roost Seek for Sagu Wildling; a Prototype):
+    `card_def` is the spell, `card` what leaves hand and, if countered, goes
+    to the graveyard. Defaults to `card_def`.
+
     Records active_idx as the entry's controller since a priority round can
     flip active_idx before this resolves; resolve_top_of_stack restores it.
 
@@ -114,7 +119,7 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     cast = state.cast_in_flight
     if is_spell and cast is not None:
         def _again(s):
-            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy)
+            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy, card)
         if not cast["paid"]:
             pay_cast_cost_then(state, _again)
             return
@@ -134,13 +139,15 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
         "targets": tuple(targets),
         # A copy of a spell (Chain Lightning's) is no card: countered, it ceases to exist (707.10a).
         "is_copy": is_copy,
+        "card": card if card is not None else card_def,
     })
     # A cast spell leaves hand the instant it goes on the stack and never
     # re-enters it -- prevents casting a second copy while this one still
     # sits on the stack. reserves_hand_card=False has already left its
     # origin zone, so there's nothing to remove here.
-    if reserves_hand_card and card_def in state.hand:
-        state.hand.remove(card_def)
+    held = card if card is not None else card_def
+    if reserves_hand_card and held in state.hand:
+        state.hand.remove(held)
     # Only a spell is a card leaving hand for the stack; an ability
     # (is_spell=False) leaves its source card where it is -- no zone_move.
     if is_spell:
@@ -171,7 +178,7 @@ def counter_spell(state, entry):
     if entry not in state.stack:
         return False
     state.stack.remove(entry)
-    cd = entry["card_def"]
+    cd = entry.get("card", entry["card_def"])  # the physical card (an Omen / Prototype spell's own card)
     controller = state.players[entry["controller"]]
     if entry.get("exiles_on_resolve"):
         controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)

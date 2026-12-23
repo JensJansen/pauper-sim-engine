@@ -71,7 +71,7 @@ def expected_rows(name):
     if "plot" in spec:
         out |= {f"Plot {name}", f"Cast {name} (plotted)"}
     if "omen" in spec:
-        out.add(f"Cast {spec['omen']['card_def'].name} (omen)")
+        out.add(f"Cast {name} (omen)")  # the hand card's name; the spell is the Omen (Roost Seek)
     if "prototype" in spec:
         out.add(f"Cast {spec['prototype']['card_def'].name} (prototype)")
     if "cycle" in spec:

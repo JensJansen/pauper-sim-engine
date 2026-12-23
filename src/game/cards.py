@@ -42,8 +42,8 @@ class EffectId(Enum):
     OVERGROWN_BATTLEMENT = auto()
     WALL_OF_ROOTS = auto()
     LOTLETH_GIANT = auto()
-    ROOST_SEEK = auto()  # Sagu Wildling's Omen (sorcery) half
-    SAGU_WILDLING = auto()  # Sagu Wildling's creature half, cast via ROOST_SEEK's adventure spec
+    ROOST_SEEK = auto()  # Roost Seek, Sagu Wildling's Omen spell (only on the stack)
+    SAGU_WILDLING = auto()  # Sagu Wildling, the card (a creature); cast as Roost Seek via its "omen" spec
     GATECREEPER_VINE = auto()
     NYXBORN_HYDRA = auto()
     QUIRION_RANGER = auto()

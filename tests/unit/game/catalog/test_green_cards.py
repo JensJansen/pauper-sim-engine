@@ -6,7 +6,7 @@ import drl_env
 from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.catalog.green_cards import (
-    SAGU_WILDLING_CREATURE_CARD_DEF,
+    ROOST_SEEK_CARD_DEF,
     _ram_through_extra_legal,
     activate_bramble_wurm_gy,
     ancient_stirrings_options,
@@ -24,7 +24,6 @@ from game.catalog.green_cards import (
     cast_ram_through,
     cast_rancor,
     cast_roost_seek,
-    cast_sagu_wildling_creature,
     cast_winding_way,
     execute_ancient_stirrings_option,
     execute_malevolent_rumble_option,
@@ -41,7 +40,7 @@ from game.catalog.green_cards import (
 )
 from game.effects.casting import cast_permanent_from_hand, enters_battlefield, play_land_from_hand
 from game.effects.shared import any_creature_on_battlefield
-from game.effects.stack import push_to_stack, resolve_top_of_stack
+from game.effects.stack import counter_spell, push_to_stack, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions
 from game.effects.stats import can_be_targeted, has_keyword, permanent_power, permanent_toughness
 from game.effects.tokens import (
@@ -136,30 +135,33 @@ def test_bramble_wurm_graveyard_ability():
 
 
 def test_sagu_wildling_omen_search_and_redraw():
-    """Sagu Wildling's Omen search shuffles itself into the library; redrawing it lets the creature side be
-    cast, entering with its ETB gain-3 life."""
+    """Cast as its Omen (Roost Seek), Sagu Wildling searches and shuffles itself into the library; redrawn, the
+    creature can be cast, entering with its ETB gain-3 life."""
     state = GameState(on_the_play=True)
-    roost_seek = CardDef("Sagu Wildling", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK)
-    state.hand = [roost_seek]
+    sagu = registry.CARD_DEFS["Sagu Wildling"]
+    assert sagu.card_type == CardType.CREATURE  # the card is the creature in every zone
+    state.hand = [sagu]
     state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    cast_roost_seek(state, roost_seek)
-    assert state.hand == []
+    push_to_stack(state, ROOST_SEEK_CARD_DEF, cast_roost_seek, card=sagu)
+    assert state.hand == [] and state.stack[0]["card_def"].name == "Roost Seek"
+    resolve_top_of_stack(state)
     assert state.exile == []  # no exile step
     assert state.pending_resolution["kind"] == "search_fetch"
     execute_search_fetch_option(state, "Forest")
     assert [c.name for c in state.hand] == ["Forest"]
-    assert [c.name for c in state.library] == ["Sagu Wildling"]  # shuffled back into the library
+    assert state.library == [sagu]  # shuffled back into the library, as the card
+    assert state.graveyard == []
 
-    # redraw it, then cast the creature side
+    # redraw it, then cast the creature
     state.hand.append(state.library.pop(0))
-    cast_sagu_wildling_creature(state, SAGU_WILDLING_CREATURE_CARD_DEF)
+    push_to_stack(state, sagu, cast_permanent_from_hand)
+    resolve_top_of_stack(state)
     assert [c.name for c in state.hand] == ["Forest"]  # Sagu Wildling left hand
     assert state.life_total == 20
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)
     assert state.life_total == 23  # STARTING_LIFE (20) + 3, once the ETB resolves
-    sagu_permanent = next(p for p in state.battlefield if p.card_def.name == "Sagu Wildling")
-    assert sagu_permanent.card_def is SAGU_WILDLING_CREATURE_CARD_DEF
+    assert any(p.card_def is sagu for p in state.battlefield)
 
 
 def test_roost_seek_logs_its_own_library_return():
@@ -169,28 +171,25 @@ def test_roost_seek_logs_its_own_library_return():
     from_zone=None/to_zone="library" zone_move for replay_engine's
     pending-resolution claim to find (see cast_roost_seek's own comment)."""
     state = GameState(on_the_play=True, event_log=[])
-    roost_seek = CardDef("Sagu Wildling", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK)
-    state.hand = [roost_seek]
     state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    cast_roost_seek(state, roost_seek)
+    cast_roost_seek(state, ROOST_SEEK_CARD_DEF)
     zone_moves = [e for e in state.event_log if e["kind"] == "zone_move" and e.get("card") == "Sagu Wildling"]
     assert len(zone_moves) == 1
     assert zone_moves[0]["from_zone"] is None and zone_moves[0]["to_zone"] == "library"
 
 
-def test_sagu_wildling_omen_full_cast_path():
-    """Casting Sagu Wildling removes the physical hand card immediately; the creature side resolves onto the
-    battlefield without re-entering hand."""
+def test_a_countered_omen_spell_puts_its_card_in_the_graveyard():
+    """push_to_stack's `card`: the physical card leaves hand at the push and, countered, goes to the graveyard as
+    itself (Sagu Wildling), not as the Omen spell."""
     state = GameState(on_the_play=True)
-    state.hand = [CardDef("Sagu Wildling", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK),
-                  CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    hc = next(c for c in state.hand if c.name == SAGU_WILDLING_CREATURE_CARD_DEF.name)
-    state.hand.remove(hc)  # removed from hand at cast
-    push_to_stack(state, SAGU_WILDLING_CREATURE_CARD_DEF, cast_sagu_wildling_creature)
-    assert [c.name for c in state.hand] == ["Forest"] and len(state.stack) == 1  # Sagu left hand at cast; Forest untouched
-    resolve_top_of_stack(state)
-    assert [c.name for c in state.hand] == ["Forest"]  # never re-entered hand during/after resolution
-    assert any(p.card_def is SAGU_WILDLING_CREATURE_CARD_DEF for p in state.battlefield)  # creature resolved onto the battlefield
+    sagu = registry.CARD_DEFS["Sagu Wildling"]
+    forest = CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)
+    state.hand = [sagu, forest]
+    push_to_stack(state, ROOST_SEEK_CARD_DEF, cast_roost_seek, card=sagu)
+    assert state.hand == [forest] and len(state.stack) == 1  # Sagu left hand at cast; Forest untouched
+    assert counter_spell(state, state.stack[0])
+    assert [c.name for c in state.graveyard] == ["Sagu Wildling"] and state.graveyard[0].card_type == CardType.CREATURE
+    assert state.hand == [forest]
 
 
 def _ram_through_card():
@@ -848,12 +847,10 @@ def test_summoning_sickness_no_tap_exempt():
 def test_roost_seek_omen_search_only_offers_basic_lands():
     """Sagu Wildling's Omen search only offers basic lands, not nonbasic ones."""
     state = GameState(on_the_play=True)
-    roost_seek = CardDef("Sagu Wildling", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK)
-    state.hand = [roost_seek]
     nonbasic = CardDef("Nonbasic Land", CardType.LAND, None, EffectId.FILLER)  # a land, but no basic=True
     basic_forest = CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)
     state.library = [nonbasic, basic_forest]
-    cast_roost_seek(state, roost_seek)
+    cast_roost_seek(state, ROOST_SEEK_CARD_DEF)
     assert state.pending_resolution["kind"] == "search_fetch"
     assert search_fetch_options(state) == ["Forest"]  # excluded
     execute_search_fetch_option(state, "Forest")

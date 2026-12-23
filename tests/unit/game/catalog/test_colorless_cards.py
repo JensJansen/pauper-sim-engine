@@ -315,9 +315,11 @@ def test_boulderbranch_golem_prototype_cast_and_etb():
     its ETB gains life equal to its power (3), not the normal mode's 6."""
     state = GameState(on_the_play=True)
     golem_hand = CardDef("Boulderbranch Golem", CardType.CREATURE, {"generic": 7}, EffectId.BOULDERBRANCH_GOLEM, power=6, toughness=5)
-    state.hand = [golem_hand]
-    cast_boulderbranch_prototype(state, BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF)
-    assert state.hand == []  # the {7} hand card was consumed by the prototype cast
+    state.hand = [golem_hand, golem_hand]
+    push_to_stack(state, BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF, cast_boulderbranch_prototype, card=golem_hand)
+    assert state.hand == [golem_hand]  # one {7} hand card left hand as the prototype was cast
+    resolve_top_of_stack(state)
+    assert state.hand == [golem_hand]  # resolving takes no second copy
     _resolve_etb(state)
     assert state.life_total == 23  # 20 + 3 (the 3/3's power), not +6
     proto = next(p for p in state.battlefield if p.card_def.name == "Boulderbranch Golem")

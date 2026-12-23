@@ -491,33 +491,47 @@ def cast_crop_rotation(state, card_def):
 
 
 def begin_ancient_stirrings(state, revealed, on_complete):
-    """Model picks at most one colorless card from `revealed`,
-    or declines -- a single decision, not a sequential walk like scry/
-    surveil. on_complete(state, chosen_card_or_None) runs once decided."""
-    resolution.begin_resolution(state, "ancient_stirrings", on_complete, revealed=revealed)
+    """Model picks at most one colorless card from `revealed`, or declines
+    -- a single decision, not a sequential walk like scry/surveil -- then,
+    with 2+ cards left, orders them onto the bottom one name at a time
+    ("in any order"; `ordered` is None until then). on_complete(state,
+    chosen_card_or_None) runs once the last card is bottomed."""
+    resolution.begin_resolution(state, "ancient_stirrings", on_complete, revealed=revealed, ordered=None, chosen=None)
 
 
 def ancient_stirrings_options(state):
-    revealed = state.pending_resolution["revealed"]
-    eligible_names = sorted({c.name for c in revealed if is_colorless(c)})
+    pending = state.pending_resolution
+    if pending["ordered"] is not None:
+        return sorted({c.name for c in pending["revealed"]})  # ordering: the next card to bottom
+    eligible_names = sorted({c.name for c in pending["revealed"] if is_colorless(c)})
     return eligible_names + ["decline"]
 
 
+def _finish_ancient_stirrings(state):
+    pending = state.pending_resolution
+    state.library.extend((pending["ordered"] or []) + pending["revealed"])
+    resolution.complete_resolution(state, pending["chosen"])
+
+
 def execute_ancient_stirrings_option(state, option):
-    revealed = state.pending_resolution["revealed"]
-    if option == "decline":
-        chosen = None
+    pending = state.pending_resolution
+    revealed = pending["revealed"]
+    if pending["ordered"] is not None:
+        pending["ordered"].append(revealed.pop(next(i for i, c in enumerate(revealed) if c.name == option)))
+        if len(revealed) <= 1:
+            _finish_ancient_stirrings(state)
+        return
+    if option != "decline":
+        pending["chosen"] = revealed.pop(next(i for i, c in enumerate(revealed) if c.name == option))
+    if len(revealed) <= 1:
+        _finish_ancient_stirrings(state)  # 0 or 1 left -- no order to choose
     else:
-        idx = next(i for i, c in enumerate(revealed) if c.name == option)
-        chosen = revealed.pop(idx)
-    state.rng.shuffle(revealed)  # the rest (all of it, if declined) goes to the bottom
-    state.library.extend(revealed)
-    resolution.complete_resolution(state, chosen)
+        pending["ordered"] = []  # the rest (all of it, if declined) goes to the bottom in the order chosen
 
 
 def cast_ancient_stirrings(state, card_def):
     """{G}: look at top 5, may reveal a colorless card and put it in hand,
-    rest to bottom in random order."""
+    rest to the bottom in any order."""
     discard_from_hand_to_graveyard(state, card_def)
     top = state.library[:5]
     del state.library[:5]

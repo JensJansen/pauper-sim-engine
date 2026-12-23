@@ -1058,7 +1058,7 @@ def test_crop_rotation_sacrifice_and_unrestricted_land_search():
 
 
 def test_ancient_stirrings_resolve_picks_a_card():
-    """Ancient Stirrings: look at top 5, may take one colorless card (creatures included) to hand, rest to the bottom."""
+    """Ancient Stirrings: look at top 5, may take one colorless card (creatures included) to hand, rest to the bottom in any order."""
     state = GameState(on_the_play=True)
     stirrings = CardDef("Ancient Stirrings", CardType.SORCERY, {"G": 1}, EffectId.ANCIENT_STIRRINGS)
     state.hand = [stirrings]
@@ -1074,11 +1074,15 @@ def test_ancient_stirrings_resolve_picks_a_card():
     assert state.pending_resolution["kind"] == "ancient_stirrings"
     assert ancient_stirrings_options(state) == ["Colorless Artifact", "Colorless Creature", "Land Card", "decline"]
     execute_ancient_stirrings_option(state, "Colorless Artifact")
+    # the rest go to the bottom in an order of my choosing
+    assert ancient_stirrings_options(state) == ["Colorless Creature", "Green Creature", "Green Sorcery", "Land Card"]
+    for name in ("Green Sorcery", "Land Card", "Colorless Creature"):
+        execute_ancient_stirrings_option(state, name)
     assert state.pending_resolution is None
     assert [c.name for c in state.hand] == ["Colorless Artifact"]
     assert [c.name for c in state.graveyard] == ["Ancient Stirrings"]  # rest go to the bottom, not the graveyard
-    assert sorted(c.name for c in state.library) == [
-        "Colorless Creature", "Green Creature", "Green Sorcery", "Land Card", "Untouched",
+    assert [c.name for c in state.library] == [
+        "Untouched", "Green Sorcery", "Land Card", "Colorless Creature", "Green Creature",
     ]
 
 

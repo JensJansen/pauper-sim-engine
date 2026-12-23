@@ -163,7 +163,7 @@ MUTATIONS = [
      "    for held_back in [[]]:\n        if not held_back:",
      "a cast that needs its only fodder for mana is offered (announcement-time half of the sac-cost fizzle)"),
     # --- decision buttons and "Choose: X" (judged by the oracle's _pending_labels) ---
-    (R, "    return pending is not None and pending[\"kind\"] == \"ancient_stirrings\"\n\n\n_decline_legal._pending_gate",
+    (R, "    return pending is not None and pending[\"kind\"] == \"ancient_stirrings\" and pending[\"ordered\"] is None\n\n\n_decline_legal._pending_gate",
      "    return False\n\n\n_decline_legal._pending_gate", "Ancient Stirrings' Decline button never legal"),
     (R, "    return game.plan_payment(state, pending[\"cost\"]) is not None", "    return True", "Pay (unless) offered when the payer cannot afford it"),
     (R, "    return pending is not None and pending[\"kind\"] == \"ponder\" and not pending[\"ordered\"]", "    return pending is not None and pending[\"kind\"] == \"ponder\"", "Shuffle (Ponder) still offered after a card was placed on top"),

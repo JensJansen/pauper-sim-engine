@@ -217,7 +217,7 @@ def _dispose_execute(state):
 
 def _decline_legal(state):
     pending = state.pending_resolution
-    return pending is not None and pending["kind"] == "ancient_stirrings"
+    return pending is not None and pending["kind"] == "ancient_stirrings" and pending["ordered"] is None
 
 
 _decline_legal._pending_gate = frozenset({"ancient_stirrings"})

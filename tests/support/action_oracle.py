@@ -353,7 +353,7 @@ def _pending_labels(state, me, pend):
             out.add("Bottom (select to hand)")
             if pend["eligible"](pend["remaining"][0]):
                 out.add("Keep (select to hand)")
-    if kind == "ancient_stirrings":
+    if kind == "ancient_stirrings" and not ordering:
         out.add("Decline (Ancient Stirrings)")
     if kind == "malevolent_rumble":
         out.add("Decline (Malevolent Rumble)")

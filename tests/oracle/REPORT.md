@@ -32,6 +32,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 | D-22 | Crop Rotation can sacrifice any land, the Urza lands included |
 | D-23 | Ancient Stirrings offers every colorless card, creatures included (is_noncreature_colorless renamed is_colorless) |
 | D-24 | Once-each-turn flags are cleared for both players at every turn start (turn.start_turn, extracted from the turn loop, calls reset_once_each_turn). The Wall of Roots test now pays for an instant on the opponent turn, since floating mana there is outside the authorized mana windows |
+| D-25 | Ancient Stirrings orders the rest onto the bottom one Choose: X at a time (no new action rows; Decline only before ordering) |
 
 ## 1. Deviations from oracle text (not owner-authorized)
 
@@ -61,7 +62,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 | ~~D-22~~ **fixed** | Crop Rotation | "sacrifice a land" | the three Urza's Tron lands are excluded from the sacrifice (`effect_id != TRON_LAND`) | `test_green::test_crop_rotation_can_sacrifice_a_tron_land` |
 | ~~D-23~~ **fixed** | Ancient Stirrings | "You may reveal a colorless card" | only *noncreature* colorless cards are offered (`is_noncreature_colorless`): Myr Enforcer, Maelstrom Colossus, Boulderbranch Golem, Rooftop Percher can't be taken | `test_green::test_ancient_stirrings_can_take_a_colorless_creature` |
 | ~~D-24~~ **fixed** | "Activate only once each turn" (Wall of Roots, Quirion Ranger; Barrels of Blasting Jelly uses the same flag) | once in *each* turn, so once on my turn and again on the opponent's | the `used_this_turn` flag is cleared only in its controller's untap step, so using it on my turn blocks it through the opponent's next turn | `test_green::test_wall_of_roots_again_on_the_opponents_turn`, `test_quirion_ranger_once_each_turn_including_the_opponents` |
-| D-25 | Ancient Stirrings | "put the rest on the bottom of your library in any order" (player's choice) | the rest are shuffled randomly onto the bottom; no ordering decision | `test_green::test_ancient_stirrings_rest_on_the_bottom_in_any_order` |
+| ~~D-25~~ **fixed** | Ancient Stirrings | "put the rest on the bottom of your library in any order" (player's choice) | the rest are shuffled randomly onto the bottom; no ordering decision | `test_green::test_ancient_stirrings_rest_on_the_bottom_in_any_order` |
 | D-26 | Silhana Ledgewalker | "can't be blocked except by creatures with flying" | creatures with reach can block it (Bramble Wurm, Generous Ent) | `test_green::test_silhana_ledgewalker_not_blockable_by_reach` |
 | D-27 | Aura spells (Rancor, Ancestral Mask, Armadillo Cloak, Ethereal Armor) | 601.2c / 303.4a: an Aura spell needs a legal object to enchant | castable whenever *any* creature exists, even if the only one is an opponent's hexproof creature (`any_creature_on_either_battlefield` ignores targetability) | `test_green::test_aura_not_castable_when_the_only_creature_is_hexproof` |
 | D-28 | Ancestral Mask | "+2/+2 for each other enchantment **on the battlefield**" | counts only its controller's enchantments (`enchantment_count` is the Ethereal Armor "you control" count) | `test_green::test_ancestral_mask_counts_other_enchantments_on_both_sides` |

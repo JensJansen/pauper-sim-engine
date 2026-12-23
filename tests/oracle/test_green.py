@@ -353,7 +353,10 @@ def test_ancient_stirrings_takes_a_colorless_land_or_artifact():
     assert {"Choose: Urza's Tower", "Choose: Chromatic Star", "Choose: Island"} <= labels
     assert "Choose: Lightning Bolt" not in labels and "Choose: Guttersnipe" not in labels
     g.resolve("Choose: Urza's Tower")
-    assert g.hand_names() == ["Urza's Tower"] and g.lib_names()[0] == "Plains" and len(g.lib_names()) == 5
+    assert "Decline (Ancient Stirrings)" not in g.labels()  # now ordering the rest
+    g.resolve("Choose: Island", "Choose: Lightning Bolt", "Choose: Guttersnipe")
+    assert g.hand_names() == ["Urza's Tower"] and g.pending is None
+    assert g.lib_names() == ["Plains", "Island", "Lightning Bolt", "Guttersnipe", "Chromatic Star"]
 
 
 def test_ancient_stirrings_can_take_a_colorless_creature():
@@ -363,13 +366,15 @@ def test_ancient_stirrings_can_take_a_colorless_creature():
     assert "Choose: Myr Enforcer" in g.labels()
 
 
-@XF("D-25")
 def test_ancient_stirrings_rest_on_the_bottom_in_any_order():
-    """'in any order': the player chooses the order of the bottomed cards (engine: random)."""
+    """'in any order': the player chooses the order of the bottomed cards."""
     g = Game(me=seat(bf=["Forest"], hand=["Ancient Stirrings"], library=["Island", "Plains", "Swamp", "Mountain", "Forest"]))
     g.cast("Cast Ancient Stirrings")
     g.resolve("Decline (Ancient Stirrings)")
     assert g.pending is not None, "expected an ordering decision for the bottomed cards"
+    assert {"Choose: Island", "Choose: Plains", "Choose: Swamp", "Choose: Mountain", "Choose: Forest"} <= set(g.labels())
+    g.resolve("Choose: Mountain", "Choose: Island", "Choose: Forest", "Choose: Plains")
+    assert g.pending is None and g.lib_names() == ["Mountain", "Island", "Forest", "Plains", "Swamp"]
 
 
 # ---------------------------------------------------------------- Lead the Stampede

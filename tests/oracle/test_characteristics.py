@@ -30,11 +30,6 @@ AUTHORIZED = {
 
 # (card, characteristic) -> REPORT.md deviation id; those tests fail until the engine is fixed.
 KNOWN = {
-    ("Balustrade Spy", "pt"): "D-01",
-    ("Gatecreeper Vine", "pt"): "D-01",
-    ("Generous Ent", "pt"): "D-01",
-    ("Lotleth Giant", "pt"): "D-01",
-    ("Saruli Caretaker", "pt"): "D-01",
     ("Voldaren Epicure", "subtypes"): "D-02",
     ("Sagu Wildling", "mana_cost"): "D-04",
     ("Sagu Wildling", "mana_value"): "D-04",

@@ -1,7 +1,7 @@
 """Black-identity card catalog: BLACK_CARD_CATALOG (name -> CardDef) and
 BLACK_EFFECT_REGISTRY (EffectId -> spec), unioned into game.CARD_DEFS /
-EFFECT_REGISTRY by game/registry.py. Cost/type/oracle text is from
-Scryfall; power/toughness is a design choice.
+EFFECT_REGISTRY by game/registry.py. Cost/type/oracle text and power/
+toughness are from Scryfall.
 
 "Each opponent" effects (End the Festivities, Voldaren Epicure) are
 non-targeted, via win_check.deal_damage_to_opponent. Cards with "target
@@ -27,10 +27,10 @@ BLACK_CARD_CATALOG = {
     "Vault of Whispers": CardDef("Vault of Whispers", CardType.LAND, None, EffectId.VAULT_OF_WHISPERS, artifact=True),  # land + artifact
     "Bojuka Bog": CardDef("Bojuka Bog", CardType.LAND, None, EffectId.BOJUKA_BOG),
     "Balustrade Spy": CardDef(
-        "Balustrade Spy", CardType.CREATURE, {"generic": 3, "B": 1}, EffectId.BALUSTRADE_SPY, power=2, toughness=2,
+        "Balustrade Spy", CardType.CREATURE, {"generic": 3, "B": 1}, EffectId.BALUSTRADE_SPY, power=2, toughness=3,
     ),
     "Lotleth Giant": CardDef(
-        "Lotleth Giant", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.LOTLETH_GIANT, power=5, toughness=5,
+        "Lotleth Giant", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.LOTLETH_GIANT, power=6, toughness=5,
     ),
     # ETB exiles a nonland from target opponent's hand; LTB returns it (mesmeric_fiend_etb/_ltb).
     "Mesmeric Fiend": CardDef(

@@ -1,7 +1,7 @@
 """Colorless-identity card catalog: lands/artifacts with no colored mana
 symbol in cost or output. COLORLESS_CARD_CATALOG (name -> CardDef) and
-COLORLESS_EFFECT_REGISTRY (EffectId -> spec). Cost/type/oracle text is
-from Scryfall; power/toughness is a design choice.
+COLORLESS_EFFECT_REGISTRY (EffectId -> spec). Cost/type/oracle text and
+power/toughness are from Scryfall.
 
 Rooftop Percher / Boulderbranch Golem / Maelstrom Colossus / Pinnacle
 Kill-Ship are cast at their real cost/stats, with each card's ETB

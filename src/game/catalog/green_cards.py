@@ -1,6 +1,6 @@
 """Green-identity card catalog: cards whose real mana cost is mono-green (or,
-for a land, whose only mana output is green). Costs/types/oracle text are
-Scryfall data; creature power/toughness is a design choice. Same
+for a land, whose only mana output is green). Costs/types/oracle text and
+creature power/toughness are Scryfall data. Same
 GREEN_CARD_CATALOG / GREEN_EFFECT_REGISTRY shape as every color file, unioned
 by game/registry.py."""
 
@@ -34,14 +34,14 @@ GREEN_CARD_CATALOG = {
     ),
     "Generous Ent": CardDef(
         "Generous Ent", CardType.CREATURE, {"generic": 5, "G": 1}, EffectId.GENEROUS_ENT,
-        forestcycling_cost={"generic": 1}, power=5, toughness=5,
+        forestcycling_cost={"generic": 1}, power=5, toughness=7,
     ),
     "Masked Vandal": CardDef(
         "Masked Vandal", CardType.CREATURE, {"generic": 1, "G": 1}, EffectId.MASKED_VANDAL, power=1, toughness=3,
         subtypes=("Shapeshifter",), changeling=True,  # every creature type (cards.has_creature_type)
     ),
     "Saruli Caretaker": CardDef(
-        "Saruli Caretaker", CardType.CREATURE, {"G": 1}, EffectId.SARULI_CARETAKER, defender=True, power=1, toughness=1,
+        "Saruli Caretaker", CardType.CREATURE, {"G": 1}, EffectId.SARULI_CARETAKER, defender=True, power=0, toughness=3,
     ),
     "Overgrown Battlement": CardDef(
         "Overgrown Battlement", CardType.CREATURE, {"generic": 1, "G": 1}, EffectId.OVERGROWN_BATTLEMENT, defender=True,
@@ -54,7 +54,7 @@ GREEN_CARD_CATALOG = {
     "Sagu Wildling": CardDef("Sagu Wildling", CardType.SORCERY, {"G": 1}, EffectId.ROOST_SEEK),
     "Gatecreeper Vine": CardDef(
         "Gatecreeper Vine", CardType.CREATURE, {"generic": 1, "G": 1}, EffectId.GATECREEPER_VINE, defender=True,
-        power=0, toughness=3,
+        power=0, toughness=2,
     ),
     "Nyxborn Hydra": CardDef("Nyxborn Hydra", CardType.CREATURE, {"G": 1}, EffectId.NYXBORN_HYDRA, power=0, toughness=1),
     "Quirion Ranger": CardDef("Quirion Ranger", CardType.CREATURE, {"G": 1}, EffectId.QUIRION_RANGER, power=1, toughness=1, subtypes=("Elf",)),

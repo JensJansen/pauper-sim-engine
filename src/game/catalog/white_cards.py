@@ -1,7 +1,7 @@
 """White-identity card catalog: WHITE_CARD_CATALOG (name -> CardDef) and
 WHITE_EFFECT_REGISTRY (EffectId -> spec), unioned into game.CARD_DEFS /
-EFFECT_REGISTRY by game/registry.py. Cost/type/oracle text is from
-Scryfall; power/toughness is a design choice."""
+EFFECT_REGISTRY by game/registry.py. Cost/type/oracle text and power/
+toughness are from Scryfall."""
 
 from ..cards import CardDef, CardType, EffectId
 from ..effects.casting import cast_aura

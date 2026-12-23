@@ -115,8 +115,8 @@ def _enter_fiend_and_exile():
     """The Fiend enters and its ETB exiles a nonland card from the
     opponent's hand, tracked and linked to this Fiend."""
     st = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
-    a_spell = CardDef("Their Spell", CardType.SORCERY, {"B": 1}, EffectId.FILLER)
-    a_land = CardDef("Their Land", CardType.LAND, None, EffectId.SWAMP)
+    a_spell = registry.CARD_DEFS["Lightning Bolt"]  # real cards: a non-registry name reads as a token
+    a_land = registry.CARD_DEFS["Swamp"]
     st.players[1].hand = [a_spell, a_land]
     fiend = enters_battlefield(st, _MESMERIC_FIEND_DEF, from_zone="hand")
     assert [e["type"] for e in st.trigger_queue] == ["etb"]
@@ -124,9 +124,10 @@ def _enter_fiend_and_exile():
     resolve_top_of_stack(st)  # ETB resolves -> choose a nonland from the opponent's hand
     assert st.pending_resolution["kind"] == "choose_graveyard_card"
     fiend_opts = resolution.choose_graveyard_card_options(st)
-    assert [c.name for c in fiend_opts] == ["Their Spell"]  # the LAND is excluded (nonland only)
+    assert [c.name for c in fiend_opts] == ["Lightning Bolt"]  # the LAND is excluded (nonland only)
     resolution.execute_choose_graveyard_card_option(st, fiend_opts[0])
-    assert [c.name for c in st.players[1].hand] == ["Their Land"]  # nonland exiled from their hand
+    assert [c.name for c in st.players[1].hand] == ["Swamp"]  # nonland exiled from their hand
+    assert [c.name for c, _ in st.players[1].exile] == ["Lightning Bolt"]  # into its owner's exile zone
     assert fiend.flags["mesmeric_exiled"][0] is a_spell  # tracked, linked to this Fiend
     return st, fiend, a_spell
 
@@ -141,6 +142,7 @@ def test_mesmeric_fiend_dies_returns_exiled_card_to_owner():
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)
     assert a_spell in state.players[1].hand  # returned to its OWNER's hand
+    assert state.players[1].exile == []  # out of exile
     assert "mesmeric_exiled" not in fiend.flags  # linkage consumed
 
 

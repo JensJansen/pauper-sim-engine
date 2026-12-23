@@ -34,7 +34,6 @@ def test_bojuka_bog_can_target_myself():
     assert g.gy_names() == []
 
 
-@XF("D-17")
 def test_bojuka_bog_cards_are_in_exile():
     g = Game(me=seat(hand=["Bojuka Bog"]), opp=seat(gy=["Lightning Bolt", "Guttersnipe"]))
     g.do("Play land: Bojuka Bog")
@@ -245,7 +244,6 @@ def test_mesmeric_fiend_exiles_nonland_and_returns_it():
     assert sorted(g.hand_names(1)) == ["Counterspell", "Forest"]
 
 
-@XF("D-17")
 def test_mesmeric_fiend_card_is_in_exile_meanwhile():
     g = Game(me=seat(bf=["Swamp", "Island"], hand=["Mesmeric Fiend"]), opp=seat(hand=["Counterspell"]))
     g.cast("Cast Mesmeric Fiend")
@@ -417,7 +415,6 @@ def test_gurmag_angler_delve():
     assert g.perm("Gurmag Angler") is not None and g.gy_names() == []
 
 
-@XF("D-17")
 def test_gurmag_angler_delved_cards_are_in_exile():
     g = Game(me=seat(bf=["Swamp"], gy=["Plains", "Forest", "Island", "Lightning Bolt", "Guttersnipe", "Swamp"], hand=["Gurmag Angler"]))
     g.cast("Cast Gurmag Angler", "Delve 6", *list(g.me.graveyard))

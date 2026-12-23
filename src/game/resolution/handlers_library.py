@@ -149,8 +149,9 @@ def begin_exile_n_from_graveyard(state, n, on_complete, predicate=None, mid_cast
             return
 
         def _chosen(state, chosen):
-            state.graveyard.remove(chosen)  # the exact chosen instance; exiled, untracked
-            state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile_untracked", reason="exile_cost")
+            state.graveyard.remove(chosen)  # the exact chosen instance
+            state.players[state.active_idx].put_in_exile(chosen)
+            state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="exile_cost")
             _step(remaining - 1)
 
         begin_choose_graveyard_card(state, pred, _chosen)

@@ -613,7 +613,6 @@ def test_masked_vandal_decline_keeps_both():
     assert g.opp_perm("Chromatic Star") is not None and g.gy_names() == ["Guttersnipe"]
 
 
-@XF("D-17")
 def test_masked_vandal_exiled_cards_are_in_exile():
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]), opp=seat(bf=["Chromatic Star"]))
     g.cast("Cast Masked Vandal")
@@ -724,7 +723,6 @@ def test_bramble_wurm():
     assert not Game(me=seat(bf=["Forest", "Island"], gy=["Bramble Wurm"])).can("Activate Bramble Wurm (graveyard)")
 
 
-@XF("D-17")
 def test_bramble_wurm_graveyard_ability_exiles_it():
     g = Game(me=seat(bf=["Forest", "Island", "Island"], gy=["Bramble Wurm"]))
     g.activate("Activate Bramble Wurm (graveyard)")

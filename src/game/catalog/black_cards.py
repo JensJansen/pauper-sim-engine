@@ -148,13 +148,14 @@ def lotleth_giant_etb(state, permanent):
 
 
 def bojuka_bog_etb(state, permanent):
-    """When Bojuka Bog enters, exile target player's graveyard (untracked
-    exile). Target is chosen at promotion; "yourself" is always a legal
+    """When Bojuka Bog enters, exile target player's graveyard. Target is chosen at promotion; "yourself" is always a legal
     choice, the opponent is a second option once one exists."""
     def _on_player_chosen(state, idx):
         def _resolve(state, card_def):
             target = state.players[idx]
             exiled = [c.name for c in target.graveyard]
+            for c in target.graveyard:
+                target.put_in_exile(c)
             target.graveyard.clear()
             state.log_event("graveyard_exiled", target_player_idx=idx, exiled=exiled)
 
@@ -165,8 +166,8 @@ def bojuka_bog_etb(state, permanent):
 
 def mesmeric_fiend_etb(state, permanent):
     """When Mesmeric Fiend enters, target opponent reveals their hand and you
-    choose a nonland card from it to exile (tracked, linked to this Fiend;
-    returned by mesmeric_fiend_ltb). The opponent is the only legal target
+    choose a nonland card from it to exile (in its owner's exile zone,
+    linked to this Fiend; returned by mesmeric_fiend_ltb). The opponent is the only legal target
     (captured directly, not via begin_choose_target_player, since "target
     opponent" never includes yourself). No-op with no opponent."""
     if len(state.players) < 2:
@@ -180,9 +181,10 @@ def mesmeric_fiend_etb(state, permanent):
                 return  # no nonland card in hand
             card = chosen
             opponent.hand.remove(card)
+            opponent.put_in_exile(card)
             permanent.flags["mesmeric_exiled"] = (card, opponent_idx)  # returned by mesmeric_fiend_ltb
             state.log_event(
-                "zone_move", card=card.name, from_zone="hand", to_zone="exile_mesmeric",
+                "zone_move", card=card.name, from_zone="hand", to_zone="exile",
                 owner_idx=opponent_idx, source=(permanent.card_def.name, permanent.slot),
             )
 
@@ -200,9 +202,14 @@ def mesmeric_fiend_ltb(state, permanent):
     if exiled is None:
         return
     card, owner_idx = exiled
-    state.players[owner_idx].hand.append(card)
+    owner = state.players[owner_idx]
+    entry = next((e for e in owner.exile if e[0] is card and e[1] is None), None)
+    if entry is None:
+        return  # no longer in exile
+    owner.exile.remove(entry)
+    owner.hand.append(card)
     state.log_event(
-        "zone_move", card=card.name, from_zone="exile_mesmeric", to_zone="hand", owner_idx=owner_idx,
+        "zone_move", card=card.name, from_zone="exile", to_zone="hand", owner_idx=owner_idx,
         reason="mesmeric_leaves",
     )
 

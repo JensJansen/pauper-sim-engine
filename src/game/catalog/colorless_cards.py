@@ -150,6 +150,8 @@ def nihil_spellbomb_sac(state, permanent):
 
     def _on_player(state, idx):
         def _effect(st):
+            for card in st.players[idx].graveyard:
+                st.players[idx].put_in_exile(card)
             st.players[idx].graveyard.clear()
             st.log_event("graveyard_exiled", player_idx=idx)
         push_ability_to_stack(state, permanent.card_def, _effect)
@@ -273,14 +275,18 @@ def activate_candy_trail_sac(state, permanent):
 
 def activate_relic_of_progenitus_draw(state, permanent):
     """{1}, Exile this artifact: exile all graveyards, draw a card."""
-    leave_battlefield(state, state.players[state.active_idx], permanent)  # exiled, not graveyard; exile is untracked
+    owner = state.players[state.active_idx]
+    leave_battlefield(state, owner, permanent)  # exiled, not to the graveyard
+    owner.put_in_exile(permanent)
     state.log_event(
         "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
-        to_zone="exile_untracked", reason="activate_exile_self",
+        to_zone="exile", reason="activate_exile_self",
     )
 
     def _effect(state):
         for player in state.players:
+            for card in player.graveyard:
+                player.put_in_exile(card)
             player.graveyard.clear()
         state.log_event("graveyards_exiled")
         state.draw(1)
@@ -304,9 +310,10 @@ def activate_relic_of_progenitus_exile(state, permanent):
                 state.active_idx = activator  # the targeted player's forced choice is done
                 if chosen is None:
                     return
-                target_player.graveyard.remove(chosen)  # the exact chosen instance; exiled (untracked)
+                target_player.graveyard.remove(chosen)  # the exact chosen instance
+                target_player.put_in_exile(chosen)
                 state.log_event(
-                    "zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile_untracked",
+                    "zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile",
                     target_player_idx=idx,
                 )
 
@@ -442,9 +449,10 @@ def rooftop_percher_etb(state, permanent):
                 return
             for inst in survivors:
                 owner = next(pl for pl in state.players if inst in pl.graveyard)
-                owner.graveyard.remove(inst)  # exiled, untracked
+                owner.graveyard.remove(inst)
+                owner.put_in_exile(inst)
                 state.log_event(
-                    "zone_move", card=inst.name, from_zone="graveyard", to_zone="exile_untracked", reason="rooftop_percher",
+                    "zone_move", card=inst.name, from_zone="graveyard", to_zone="exile", reason="rooftop_percher",
                 )
 
         push_to_stack(state, percher_def, _resolve, reserves_hand_card=False, is_spell=False,  # ETB effect -- not a spell

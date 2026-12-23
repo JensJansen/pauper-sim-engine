@@ -241,7 +241,6 @@ def test_relic_exile_all_graveyards_and_draw():
     assert g.gy_names() == [] and g.gy_names(1) == [] and g.hand_names() == ["Plains"]
 
 
-@XF("D-17")
 def test_relic_exiled_cards_are_in_exile():
     g = Game(me=seat(bf=["Relic of Progenitus", "Island"], gy=["Guttersnipe"], library=["Plains"]), opp=seat(gy=["Lightning Bolt"]))
     g.activate("Activate Relic of Progenitus (draw)")

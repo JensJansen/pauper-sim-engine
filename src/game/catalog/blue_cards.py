@@ -150,7 +150,8 @@ def _exile_n_other_from_graveyard(state, n, exclude, on_complete):
 
         def _chosen(state, chosen):
             state.graveyard.remove(chosen)
-            state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile_untracked", reason="escape")
+            state.players[state.active_idx].put_in_exile(chosen)
+            state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="escape")
             _step(remaining - 1)
 
         begin_choose_graveyard_card(state, lambda c: c is not exclude, _chosen)

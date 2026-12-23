@@ -135,9 +135,10 @@ class PlayerState:
         self.battlefield = []   # list[Permanent]
         self.graveyard = []     # list[CardDef]; Dread Return reads/removes from it directly
 
-        # list[tuple[CardDef, int | None]] -- (card_def, plotted_turn).
-        # None for Madness entries (transient); turn_number for Plot
-        # entries (persist across turns until cast).
+        # list[tuple[CardDef, int | None]] -- (card_def, plotted_turn): the
+        # exile zone (406). turn_number for Plot entries (castable on a
+        # later turn); None for everything else -- a Madness card awaiting
+        # its cast, a card exiled by an effect or a cost (put_in_exile).
         self.exile = []
 
         # Impulse zone: cards exiled "you may play until end of [this/your
@@ -283,6 +284,19 @@ class PlayerState:
         # unbounded-with-episode-length reward term caused real training
         # problems here before.
         self.mana_burn_penalty_charged_total = 0.0
+
+    def put_in_exile(self, card):
+        """Exile `card` -- a CardDef, a graveyard CardInstance, or a Permanent
+        leaving the battlefield (its front face, for a transformed DFC) --
+        into this player's exile zone, face up (406.3). A token ceases to
+        exist instead (111.7). The caller has already taken it out of its
+        old zone."""
+        if isinstance(card, Permanent):
+            card_def = card.flags.get("front_card_def", card.card_def)
+        else:
+            card_def = card.card_def if isinstance(card, CardInstance) else card
+        if card_def.name in registry.CARD_DEFS:  # not a token
+            self.exile.append((card_def, None))
 
     def draw(self, n=1):
         """Draws `n` cards. An empty library raises DeckedOut immediately

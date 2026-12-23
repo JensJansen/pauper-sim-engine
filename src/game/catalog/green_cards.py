@@ -626,6 +626,7 @@ def activate_bramble_wurm_gy(state, inst):
     inst: the exact graveyard CardInstance this ability belongs to -- see
     black_cards.flashback_dread_return."""
     state.graveyard.remove(inst)
+    state.players[state.active_idx].put_in_exile(inst)
     push_ability_to_stack(state, inst, lambda st: gain_life(st, 5))
 
 
@@ -737,17 +738,19 @@ def masked_vandal_etb(state, permanent):
             def _after_gy(state, chosen):
                 if chosen is None:
                     return  # declined -- "if you do" doesn't happen
-                state.graveyard.remove(chosen)  # exile the chosen creature (untracked)
-                state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile_untracked", reason="masked_vandal")
+                state.graveyard.remove(chosen)  # exile the chosen creature
+                state.players[state.active_idx].put_in_exile(chosen)
+                state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="masked_vandal")
                 # exile the captured target if still legal (608.2b)
                 owner = next((pl for pl in state.players if target in pl.battlefield), None)
                 if owner is None:
                     _log_target_fizzle(state, card_def, (target.card_def.name, target.slot))
                     return
-                leave_battlefield(state, owner, target)  # exiled, untracked
+                leave_battlefield(state, owner, target)
+                owner.put_in_exile(target)  # a token ceases to exist instead
                 state.log_event(
                     "zone_move", permanent=(target.card_def.name, target.slot), from_zone="battlefield",
-                    to_zone="exile_untracked", reason="masked_vandal",
+                    to_zone="exile", reason="masked_vandal",
                 )
 
             resolution.begin_choose_graveyard_card(state, lambda c: c.card_type == CardType.CREATURE, _after_gy, optional=True)

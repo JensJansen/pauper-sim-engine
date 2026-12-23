@@ -23,6 +23,8 @@ addopts = "--import-mode=importlib"
 markers = [
     "unit: one card / function / rule with fabricated inputs -- tests/unit (applied automatically from the folder)",
     "component: a subsystem against its contract over real games -- tests/component (applied automatically)",
+    "oracle: every card against its Scryfall oracle text -- tests/oracle (applied automatically; opt-in, needs --run-oracle)",
+    "deviation(id): an oracle test that fails while the engine deviates from the card's oracle text (tests/oracle/REPORT.md id)",
 ]
 
 [tool.ruff]

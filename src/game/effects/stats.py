@@ -154,26 +154,14 @@ def permanent_toughness(state, permanent, enchanting_auras=None):
     return base + bonus
 
 
-def lifelink_count(state, permanent, enchanting_auras=None):
-    """How many independent "whenever this deals damage, you gain that
-    much life" triggers this creature's damage carries -- summed across
-    every enchanting Aura whose registry entry sets "lifelink": True
-    (Armadillo Cloak). Not in the boolean creature_keywords set: real
-    lifelink is a static, non-stacking ability, but Armadillo Cloak's is a
-    distinct triggered ability -- two Cloaks really do trigger twice (2x
-    life gained), which a boolean keyword would wrongly dedup to one.
-
-    enchanting_auras: see permanent_power's docstring."""
-    auras = enchanting_auras if enchanting_auras is not None else _enchanting_auras(state, permanent)
-    count = sum(
-        1 for aura in auras
-        if registry.EFFECT_REGISTRY.get(aura.card_def.effect_id, {}).get("lifelink", False)
-    )
-    # Real keyword lifelink (a counter or until-EOT grant) adds one trigger
-    # and does NOT stack with itself, unlike Armadillo Cloak above.
-    if "lifelink" in creature_keywords(state, permanent, enchanting_auras=auras):
-        count += 1
-    return count
+def damage_life_auras(state, permanent):
+    """The Auras on `permanent` with "Whenever enchanted creature deals
+    damage, you gain that much life" (Armadillo Cloak; registry
+    "damage_life_trigger"). Each is its own triggered ability for its own
+    controller -- two Cloaks trigger twice -- unlike real lifelink, a
+    static keyword in creature_keywords that doesn't stack."""
+    return [a for a in _enchanting_auras(state, permanent)
+            if registry.EFFECT_REGISTRY.get(a.card_def.effect_id, {}).get("damage_life_trigger", False)]
 
 
 # Keyword strings modeled as a boolean set: vigilance, flying (also covers
@@ -182,7 +170,7 @@ def lifelink_count(state, permanent, enchanting_auras=None):
 # per state_based.check_state_based_actions), menace (2+-blocker rule
 # enforced by game.effects.combat). Reach is modeled per-card. Double strike
 # isn't modeled (no card grants it). Armadillo Cloak's lifegain is NOT a
-# keyword here -- see lifelink_count for why it's a stacking trigger instead.
+# keyword here -- see damage_life_auras for why it's a stacking trigger instead.
 def creature_keywords(state, permanent, enchanting_auras=None):
     """Union of this permanent's own intrinsic registry "keywords" plus
     every enchanting Aura's own granted "keywords" -- same shape as

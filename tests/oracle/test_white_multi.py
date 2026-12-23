@@ -17,6 +17,12 @@ def _swing(g, attacker, blockers=None):
     combat_damage_step(g.state)
 
 
+def _then_triggers(g, *choices):
+    """Open the priority round after combat damage, putting its triggers (Armadillo Cloak's) on the stack, and resolve."""
+    g._start_round()
+    g.resolve(*choices)
+
+
 def test_plains_taps_for_W():
     g = Game(me=seat(bf=["Plains"]))
     g.do("Tap Plains")
@@ -85,31 +91,33 @@ def test_armadillo_cloak_cast_buff_trample():
 def test_armadillo_cloak_life_from_combat_damage_attacking_and_blocking():
     g = Game(me=seat(bf=["Llanowar Elves", ("Armadillo Cloak", {"aura_on": (0, 0)})]), opp=seat(bf=["Guttersnipe"]))
     _swing(g, g.perm("Llanowar Elves"))
+    _then_triggers(g)
     assert g.opp.life_total == 17 and g.me.life_total == 23
     g = Game(me=seat(bf=["Bramble Wurm"]), opp=seat(bf=["Llanowar Elves", ("Armadillo Cloak", {"aura_on": (1, 0)})]))
     _swing(g, g.perm("Bramble Wurm"), [g.opp_perm("Llanowar Elves")])
+    _then_triggers(g)
     assert g.opp.life_total == 20 - 4 + 3  # 4 tramples over; the blocker's 3 damage is gained
 
 
 def test_two_armadillo_cloaks_trigger_twice():
     g = Game(me=seat(bf=["Llanowar Elves", ("Armadillo Cloak", {"aura_on": (0, 0)}), ("Armadillo Cloak", {"aura_on": (0, 0)})]))
     _swing(g, g.perm("Llanowar Elves"))
+    _then_triggers(g, "Choose: Armadillo Cloak", "Choose: Armadillo Cloak")  # two triggers of mine: I order them
     assert g.opp.life_total == 15 and g.me.life_total == 30
 
 
-@XF("D-30")
 def test_armadillo_cloak_life_goes_to_the_cloaks_controller():
     """'you gain that much life': "you" is the Aura's controller, even on an opponent's creature."""
     g = Game(me=seat(bf=[("Armadillo Cloak", {"aura_on": (1, 0)})]), opp=seat(bf=["Guttersnipe"]))
     g.give_turn_to(1)
     _swing(g, g.opp_perm("Guttersnipe"))
+    _then_triggers(g)
     assert g.me.life_total == 20 - 4 + 4 and g.opp.life_total == 20
 
 
-@XF("D-33")
 def test_armadillo_cloak_life_is_a_trigger_on_the_stack():
     """603.2: 'Whenever enchanted creature deals damage' is a triggered ability; it goes on the stack, the life is
-    gained when it resolves (engine: gained at once, as if lifelink)."""
+    gained when it resolves."""
     g = Game(me=seat(bf=["Llanowar Elves", ("Armadillo Cloak", {"aura_on": (0, 0)})]))
     _swing(g, g.perm("Llanowar Elves"))
     assert g.me.life_total == 20 and (g.state.trigger_queue or g.state.players[0].trigger_queue or g.state.stack)

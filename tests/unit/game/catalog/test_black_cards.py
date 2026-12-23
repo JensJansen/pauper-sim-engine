@@ -33,7 +33,7 @@ from game.effects.casting import enters_battlefield
 from game.effects.combat import combat_damage_step, creature_attack_eligible, declare_attacker, declare_attackers_step
 from game.effects.stack import begin_cast, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions, cleanup_step, sacrifice_to_graveyard
-from game.effects.stats import has_keyword, lifelink_count, permanent_power, permanent_toughness
+from game.effects.stats import has_keyword, permanent_power, permanent_toughness
 from game.effects.triggers import promote_triggers_to_stack
 from game.mana import activate_mana_source, execute_pool_spend, mana_output, pool_spend_options
 from game.state import GameState, Permanent, PlayerState
@@ -322,7 +322,7 @@ def test_unexpected_fangs_grants_counter_and_lifelink():
     resolution.execute_choose_any_target_creature(state, 0, "Bear", 1)
     resolve_top_of_stack(state)
     assert permanent_power(state, c) == 2 and permanent_toughness(state, c) == 2
-    assert has_keyword(state, c, "lifelink") and lifelink_count(state, c) == 1
+    assert has_keyword(state, c, "lifelink")
 
 
 def test_toxin_analysis_grants_deathtouch_lifelink_and_clue_then_cleanup_clears():

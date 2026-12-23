@@ -5,7 +5,7 @@ opponent-facing damage effect (and, for "lifelink", the life-gaining one).
 Non-combat damage from a permanent is win_check.deal_damage's."""
 
 from . import stats, state_based
-from .win_check import deal_damage_to_opponent, gain_life
+from .win_check import deal_damage_to_opponent, gain_life, queue_damage_life_triggers
 from ..cards import CardType
 
 
@@ -125,14 +125,14 @@ def _attacker_deal_damage(state, attacker, blockers, amounts, opponent_amount, a
     defending player. state.opponent, from the attacker's active
     perspective, is the defender throughout combat_damage_step.
 
-    lifelink (Armadillo Cloak's own triggered ability, unlike real
-    lifelink): stats.lifelink_count returns however many Cloaks are
-    attached, each an independent trigger for the full damage dealt, so
-    two Cloaks means 2x life gained.
+    lifelink gains the attacker's controller the total at once (702.15b);
+    each Armadillo Cloak on it triggers for that total instead
+    (win_check.queue_damage_life_triggers), a stack object for the Cloak's
+    controller.
 
     attacker_facts: combat_damage_step's pre-fetched {power, toughness,
-    first_strike, trample, lifelink_count} dict for this attacker, avoiding
-    a re-scan of state.players' Auras on every blocked pair."""
+    first_strike, trample, deathtouch, lifelink} dict for this attacker,
+    avoiding a re-scan of state.players' Auras on every blocked pair."""
     # amounts[i] is damage assigned to blockers[i] -- the attacking
     # player's own free choice for a multi-blocked attacker, or
     # _default_damage_assignment's lethal-in-order split otherwise.
@@ -154,9 +154,9 @@ def _attacker_deal_damage(state, attacker, blockers, amounts, opponent_amount, a
             "combat_damage", source=(attacker.card_def.name, attacker.slot),
             target="opponent", amount=opponent_amount, trample_excess_to_opponent=opponent_amount,
         )
-    lifelink_count = attacker_facts["lifelink_count"]
-    if lifelink_count:
-        gain_life(state, (assigned + opponent_amount) * lifelink_count)
+    if attacker_facts["lifelink"]:
+        gain_life(state, assigned + opponent_amount)
+    queue_damage_life_triggers(state, attacker, assigned + opponent_amount)
 
 
 def _blocker_deal_damage(state, blocker, attacker, blocker_facts):
@@ -166,8 +166,8 @@ def _blocker_deal_damage(state, blocker, attacker, blocker_facts):
 
     lifelink: the blocker's controller is the defending player
     (players[1 - active_idx]), not the active player, so this passes
-    gain_life that index explicitly. Multiplied by stats.lifelink_count the
-    same way as the attacker-side case above.
+    gain_life that index explicitly. Armadillo Cloak triggers as on the
+    attacker side.
 
     blocker_facts: see _attacker_deal_damage's docstring -- same
     pre-fetched dict, the blocker's own this time."""
@@ -179,9 +179,9 @@ def _blocker_deal_damage(state, blocker, attacker, blocker_facts):
         "combat_damage", source=(blocker.card_def.name, blocker.slot), target=(attacker.card_def.name, attacker.slot),
         amount=power, trample_excess_to_opponent=0,
     )
-    lifelink_count = blocker_facts["lifelink_count"]
-    if lifelink_count:
-        gain_life(state, power * lifelink_count, player_idx=1 - state.active_idx)
+    if blocker_facts["lifelink"]:
+        gain_life(state, power, player_idx=1 - state.active_idx)
+    queue_damage_life_triggers(state, blocker, power)
 
 
 def _lethal_amount(deathtouch, toughness, damage_marked):
@@ -300,11 +300,11 @@ def combat_damage_step(state):
     check. With no first strike this collapses to one simultaneous
     exchange.
 
-    lifelink on an unblocked attacker is gained here, batched, each
-    attacker's power x its lifelink_count.
+    lifelink on an unblocked attacker is gained here, batched; an
+    Armadillo Cloak on one triggers for its power.
 
     Every combatant's {power, toughness, first_strike, trample, deathtouch,
-    lifelink_count} is fetched once up front and reused, avoiding redundant
+    lifelink} is fetched once up front and reused, avoiding redundant
     per-pair Aura scans. Safe since nothing here casts or (de)attaches an
     Aura mid-resolution."""
     # The Initiative: keyed on combat damage actually dealt to the
@@ -335,15 +335,13 @@ def combat_damage_step(state):
             "first_strike": "first_strike" in keywords,
             "trample": "trample" in keywords,
             "deathtouch": "deathtouch" in keywords,
-            "lifelink_count": stats.lifelink_count(state, permanent, enchanting_auras=auras),
+            "lifelink": "lifelink" in keywords,
         }
 
     creature_facts = {id(p): _facts(p) for p in all_combatants}
 
     unblocked_total = sum(creature_facts[id(p)]["power"] for p in unblocked)
-    lifelink_total = sum(
-        creature_facts[id(p)]["power"] * creature_facts[id(p)]["lifelink_count"] for p in unblocked
-    )
+    lifelink_total = sum(creature_facts[id(p)]["power"] for p in unblocked if creature_facts[id(p)]["lifelink"])
     state.attackers = []
     if unblocked_total:
         state.log_event(
@@ -354,6 +352,8 @@ def combat_damage_step(state):
     damage_dealt_to_defender += unblocked_total
     if lifelink_total:
         gain_life(state, lifelink_total)
+    for p in unblocked:
+        queue_damage_life_triggers(state, p, creature_facts[id(p)]["power"])
 
     # First-strike sub-step: first-strikers on each side deal now, then an
     # SBA check clears the dead before the regular sub-step. Gang-blocking:

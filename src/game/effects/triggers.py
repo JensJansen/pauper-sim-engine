@@ -6,6 +6,7 @@ enters_battlefield."""
 
 from . import casting
 from .stack import counter_spell, push_to_stack
+from .win_check import gain_life
 from .. import registry, resolution
 
 
@@ -109,6 +110,15 @@ def _trigger_resolve(entry):
             hook = registry.EFFECT_REGISTRY.get(card_def.effect_id, {}).get("on_sacrifice")
             if hook is not None:
                 hook(state, permanent, sacrificed_card_def)
+        return resolve
+    if entry["type"] == "damage_life":
+        # Armadillo Cloak: "whenever enchanted creature deals damage, you
+        # gain that much life" -- win_check.queue_damage_life_triggers queued
+        # it for the Cloak's controller, who controls this stack entry.
+        amount = entry["amount"]
+
+        def resolve(state, card_def):
+            gain_life(state, amount)
         return resolve
     if entry["type"] == "automatic":
         if entry["kind"] == "on_draw_count":

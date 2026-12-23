@@ -188,8 +188,13 @@ def test_first_strike_kills_before_blocker_deals_damage():
         registry.CARD_DEFS.update(_card_defs_backup)
 
 
+def _cloak_triggers(state, idx):
+    """Amounts of the Armadillo Cloak triggers queued for player `idx` (it gains that life when each resolves)."""
+    return [e["amount"] for e in state.players[idx].trigger_queue if e["type"] == "damage_life"]
+
+
 def test_lifelink_unblocked_attacker():
-    # lifelink credits whichever side actually controls the damage-dealing creature
+    # Armadillo Cloak's trigger goes to the Cloak's controller
     _card_defs_backup = dict(registry.CARD_DEFS)
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -204,9 +209,12 @@ def test_lifelink_unblocked_attacker():
         declare_attacker(state, lifelinker)
         combat_damage_step(state)  # unblocked
 
-        # effective power 5 (3 base + Cloak +2) -- both damage and lifelink gain use this total
-        assert state.players[1].life_total == 15  # 20 - the unblocked lifelinker's power (5)
-        assert state.players[0].life_total == 25  # STARTING_LIFE (20) + 5, unblocked lifelink
+        # effective power 5 (3 base + Cloak +2) -- both the damage and the trigger use this total
+        assert state.players[1].life_total == 15  # 20 - the unblocked attacker's power (5)
+        assert _cloak_triggers(state, 0) == [5] and state.players[0].life_total == 20  # gained when it resolves
+        promote_triggers_to_stack(state)
+        resolve_top_of_stack(state)
+        assert state.players[0].life_total == 25
     finally:
         registry.CARD_DEFS.clear()
         registry.CARD_DEFS.update(_card_defs_backup)
@@ -231,9 +239,9 @@ def test_lifelink_stacking_two_cloaks():
         declare_attacker(state, double_cloaked)
         combat_damage_step(state)  # unblocked
 
-        # effective power 7 (3 base + 2+2); life gained is 7*2=14, one trigger per Cloak
-        assert state.players[1].life_total == 13  # 20 - the double-cloaked lifelinker's power (7)
-        assert state.players[0].life_total == 34  # STARTING_LIFE (20) + 14
+        # effective power 7 (3 base + 2+2); one trigger per Cloak, each for 7
+        assert state.players[1].life_total == 13  # 20 - the double-cloaked attacker's power (7)
+        assert _cloak_triggers(state, 0) == [7, 7]
     finally:
         registry.CARD_DEFS.clear()
         registry.CARD_DEFS.update(_card_defs_backup)
@@ -261,7 +269,7 @@ def test_lifelink_blocked_trample_gains_full_effective_power():
         combat_damage_step(state)
 
         assert state.players[1].life_total == 17  # 20 - the trampled-through excess (5 power - 2 lethal)
-        assert state.players[0].life_total == 25  # +5, the FULL effective power, not just the excess
+        assert _cloak_triggers(state, 0) == [5]  # the FULL effective power, not just the excess
     finally:
         registry.CARD_DEFS.clear()
         registry.CARD_DEFS.update(_card_defs_backup)
@@ -288,8 +296,8 @@ def test_lifelink_on_blocking_creature_credits_defender():
         state.blocked_by[attacker3] = [blocker_lifelinker]
         combat_damage_step(state)
 
-        assert state.players[1].life_total == 24  # +4 (2 base + Cloak's +2) -- the DEFENDING player
-        assert state.players[0].life_total == 20  # unaffected -- attacker3 itself has no lifelink
+        assert _cloak_triggers(state, 1) == [4]  # 2 base + Cloak's +2 -- for the DEFENDING player, the Cloak's controller
+        assert _cloak_triggers(state, 0) == [] and state.players[0].life_total == 20  # attacker3 has no Cloak
     finally:
         registry.CARD_DEFS.clear()
         registry.CARD_DEFS.update(_card_defs_backup)

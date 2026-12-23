@@ -22,7 +22,7 @@ from ..effects.tokens import (
     ELDRAZI_SPAWN_TOKEN_CARD_DEF, FOOD_TOKEN_CARD_DEF, activate_eldrazi_spawn_sac, activate_food_sac, create_token,
 )
 from ..effects import undercity
-from ..effects.win_check import deal_damage, gain_life
+from ..effects.win_check import deal_damage, gain_life, queue_damage_life_triggers
 from ..mana import COLORS, discount_departing_source, tap_summoning_locked
 
 GREEN_CARD_CATALOG = {
@@ -679,14 +679,15 @@ def cast_ram_through(state, card_def):
                     to_controller = power - to_creature
                 else:
                     to_creature, to_controller = power, 0
-                deal_damage(state, source, to_creature, permanent=target)
+                deal_damage(state, source, to_creature, permanent=target, life_triggers=False)
                 state.log_event(
                     "fight_damage", source=(source.card_def.name, source.slot),
                     target=(target.card_def.name, target.slot), amount=to_creature,
                     trample_excess_to_controller=to_controller,
                 )
                 if to_controller > 0:
-                    deal_damage(state, source, to_controller, player_idx=controller_idx(state, target))
+                    deal_damage(state, source, to_controller, player_idx=controller_idx(state, target), life_triggers=False)
+                queue_damage_life_triggers(state, source, power)  # one damage event: one Armadillo Cloak trigger
                 check_state_based_actions(state)  # kills the target if the damage was lethal
 
             push_to_stack(state, card_def, _resolve, targets=tuple(t for t in (cap_source, cap_target) if t is not None))

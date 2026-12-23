@@ -84,26 +84,30 @@ def deal_damage_to_opponent(state, n):
     _check_end_of_game(state)
 
 
-def deal_damage(state, source, n, player_idx=None, permanent=None):
+def deal_damage(state, source, n, player_idx=None, permanent=None, life_triggers=True):
     """`n` non-combat damage from the permanent `source` to a player
     (player_idx) or a permanent, with the source's damage keywords: any
     damage from a deathtouch source is lethal (702.2b; the "deathtouched"
     flag, read by the state-based check), and damage from a lifelink source
-    gains its controller that much life (702.15b; times lifelink_count, for
-    Armadillo Cloak). A source that has already left the battlefield (a
-    Guttersnipe trigger) uses its last-known values (608.2h, recorded by
-    state_based.leave_battlefield). Spells use the plain helpers below:
-    none in this card pool has lifelink or deathtouch."""
+    gains its controller that much life (702.15b). An Armadillo Cloak on it
+    triggers (queue_damage_life_triggers) -- unless life_triggers=False,
+    for a caller splitting one damage event across several calls (Ram
+    Through), which queues them once for the total. A source that has already left
+    the battlefield (a Guttersnipe trigger) uses its last-known values
+    (608.2h, recorded by state_based.leave_battlefield). Spells use the
+    plain helpers below: none in this card pool has lifelink or deathtouch."""
     if n <= 0:
         return
     on_battlefield = stats.controller_idx(state, source) is not None
     if on_battlefield:
         deathtouch = stats.has_keyword(state, source, "deathtouch")
-        lifelink = stats.lifelink_count(state, source)
+        lifelink = stats.has_keyword(state, source, "lifelink")
         controller = stats.controller_idx(state, source)
+        if life_triggers:
+            queue_damage_life_triggers(state, source, n)
     else:
         deathtouch = source.flags.get("last_known_deathtouch", False)
-        lifelink = source.flags.get("last_known_lifelink", 0)
+        lifelink = source.flags.get("last_known_lifelink", False)
         controller = source.flags.get("owner_idx", state.active_idx)
     if permanent is not None:
         permanent.damage_marked += n
@@ -112,8 +116,20 @@ def deal_damage(state, source, n, player_idx=None, permanent=None):
     else:
         _apply_life(state, player_idx, -n, "damage")
     if lifelink:
-        gain_life(state, n * lifelink, player_idx=controller)
+        gain_life(state, n, player_idx=controller)
     _check_end_of_game(state)
+
+
+def queue_damage_life_triggers(state, source, n):
+    """`source` just dealt `n` damage (one event: a combat damage step, or
+    one effect): each Armadillo Cloak on it triggers -- "you gain that much
+    life" -- queued for the Cloak's controller (603.2), to go on the stack
+    the next time a player would receive priority."""
+    if n <= 0:
+        return
+    for aura in stats.damage_life_auras(state, source):
+        owner = state.players[stats.controller_idx(state, aura)]
+        owner.trigger_queue.append({"type": "damage_life", "card_def": aura.card_def, "permanent": aura, "amount": n})
 
 
 def deal_damage_to_player(state, player_idx, n):

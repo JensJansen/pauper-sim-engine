@@ -71,7 +71,7 @@ def leave_battlefield(state, player, permanent):
     power", a Guttersnipe trigger's damage -- win_check.deal_damage)."""
     permanent.flags["last_known_power"] = stats.permanent_power(state, permanent)
     permanent.flags["last_known_deathtouch"] = stats.has_keyword(state, permanent, "deathtouch")
-    permanent.flags["last_known_lifelink"] = stats.lifelink_count(state, permanent)
+    permanent.flags["last_known_lifelink"] = stats.has_keyword(state, permanent, "lifelink")
     permanent.flags.setdefault("owner_idx", stats.controller_idx(state, permanent))
     player.battlefield.remove(permanent)
 

@@ -230,10 +230,10 @@ MULTICOLOR_EFFECT_REGISTRY = {
         "pending_kinds": {"choose_any_target"},
     },
     EffectId.ARMADILLO_CLOAK: {
-        # Enchanted creature gets trample and +2/+2, and triggers a life gain
-        # equal to damage dealt whenever it deals damage -- not real lifelink,
-        # so it's its own "lifelink" key (stats.lifelink_count), summed across
-        # every enchanting Aura rather than deduped, so two Cloaks trigger twice.
+        # Enchanted creature gets trample and +2/+2; "whenever enchanted
+        # creature deals damage, you gain that much life" is a triggered
+        # ability of the Cloak, for the Cloak's controller, on the stack --
+        # not real lifelink (stats.damage_life_auras; two Cloaks trigger twice).
         "cast": {
             "resolve": lambda state, card_def: cast_aura(
                 state, card_def, lambda p: p.card_type == CardType.CREATURE,
@@ -245,6 +245,6 @@ MULTICOLOR_EFFECT_REGISTRY = {
         "pt_bonus": lambda state, aura: 2,
         "toughness_bonus": lambda state, aura: 2,
         "keywords": {"trample"},
-        "lifelink": True,
+        "damage_life_trigger": True,
     },
 }

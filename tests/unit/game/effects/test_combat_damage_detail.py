@@ -286,11 +286,11 @@ def test_lethal_calculation_uses_aura_modified_toughness():
 
         # blocker is effectively 3/4 under the Cloak: 4 lethal, 2 tramples over
         assert blocker.damage_marked == 4, "lethal must use Aura-modified toughness, not the printed 2"
-        # the Cloak also grants lifelink on the defender's creature, so the
-        # defender gains the 3 their boosted blocker dealt -- +2/+2 and
-        # lifelink both come from the one Aura
+        # the Cloak also triggers for the 3 the defender's boosted blocker
+        # dealt, a trigger of the defender's (the Cloak's controller)
         assert trampler.damage_marked == 3, "the Cloak's +2/+0 applies to the damage dealt back"
-        assert state.players[1].life_total == 21, "20 - 2 trample excess + 3 Cloak lifelink"
+        assert state.players[1].life_total == 18, "20 - 2 trample excess; the Cloak's life comes when its trigger resolves"
+        assert [e["amount"] for e in state.players[1].trigger_queue if e["type"] == "damage_life"] == [3]
     finally:
         registry.EFFECT_REGISTRY[EffectId.FILLER] = original
 

@@ -379,7 +379,6 @@ def test_deem_inferior_bottom():
     assert g.lib_names(1) == ["Swamp", "Forest", "Guttersnipe"]
 
 
-@XF("D-16")
 def test_deem_inferior_token_ceases_to_exist():
     """111.7/704.5d: a token put into a library ceases to exist."""
     g = Game(me=seat(bf=["Island", "Mountain", "Mountain", "Mountain"], hand=["Deem Inferior"]),
@@ -391,9 +390,8 @@ def test_deem_inferior_token_ceases_to_exist():
     g.state.active_idx = 0
     g._start_round()
     g.cast("Cast Deem Inferior", g.opp_perm("Human Soldier"))
-    g.resolve("Tuck: 2nd from top")
-    g.resolve()
-    assert g.lib_names(1) == ["Swamp", "Forest"]
+    g.resolve()  # no "2nd from top or bottom" choice: the token is gone either way
+    assert g.lib_names(1) == ["Swamp", "Forest"] and g.opp_perm("Human Soldier") is None
 
 
 # ---------------------------------------------------------------- Sleep of the Dead

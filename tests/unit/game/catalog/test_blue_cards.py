@@ -549,19 +549,19 @@ def test_deem_inferior_tuck_bottom():
     """Deem Inferior: the target's owner tucks it, choosing bottom."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
-    victim = Permanent(CardDef("Threat", CardType.CREATURE, None, EffectId.FILLER, power=3, toughness=3))
+    victim = Permanent(registry.CARD_DEFS["Guttersnipe"])  # a real card: a non-registry name reads as a token
     victim.slot = 1
     state.players[1].battlefield = [victim]
     state.players[1].library = [CardDef(f"lib{i}", CardType.LAND, None, EffectId.ISLAND) for i in range(3)]
     di = registry.CARD_DEFS["Deem Inferior"]
     state.players[0].hand = [di]
     cast_deem_inferior(state, di)
-    execute_choose_any_target_creature(state, 1, "Threat", 1)
+    execute_choose_any_target_creature(state, 1, "Guttersnipe", 1)
     resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "tuck_position" and state.active_idx == 1  # owner picks
     execute_tuck_position(state, "bottom")
     assert victim not in state.players[1].battlefield
-    assert state.players[1].library[-1].name == "Threat" and state.active_idx == 0  # bottom, active restored
+    assert state.players[1].library[-1].name == "Guttersnipe" and state.active_idx == 0  # bottom, active restored
 
 
 def test_deem_inferior_any_nonland_permanent_artifact_vs_land():
@@ -569,7 +569,7 @@ def test_deem_inferior_any_nonland_permanent_artifact_vs_land():
     a land is not a legal target."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
-    art = Permanent(CardDef("Gadget", CardType.ARTIFACT, None, EffectId.FILLER))
+    art = Permanent(registry.CARD_DEFS["Chromatic Star"])  # a real card: a non-registry name reads as a token
     art.slot = 1
     a_land = Permanent(CardDef("A Land", CardType.LAND, None, EffectId.ISLAND, basic=True))
     a_land.slot = 1
@@ -579,13 +579,13 @@ def test_deem_inferior_any_nonland_permanent_artifact_vs_land():
     state.players[0].hand = [di2]
     cast_deem_inferior(state, di2)
     opts = choose_any_target_creature_options(state)  # misnamed: really "any matching permanent"
-    assert (1, "Gadget", 1) in opts and (1, "A Land", 1) not in opts  # artifact targetable, land not
-    execute_choose_any_target_creature(state, 1, "Gadget", 1)
+    assert (1, "Chromatic Star", 1) in opts and (1, "A Land", 1) not in opts  # artifact targetable, land not
+    execute_choose_any_target_creature(state, 1, "Chromatic Star", 1)
     resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "tuck_position"
     execute_tuck_position(state, "top2")
     assert art not in state.players[1].battlefield
-    assert state.players[1].library[1].name == "Gadget"  # second from top
+    assert state.players[1].library[1].name == "Chromatic Star"  # second from top
 
 
 def test_delver_transform_to_flyer_and_dies_as_front_face():
@@ -902,7 +902,7 @@ def test_deem_inferior_tuck_removes_an_attacker_from_combat():
     """Tucking an attacking creature into the library removes it from combat."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
-    victim = Permanent(CardDef("Threat", CardType.CREATURE, None, EffectId.FILLER, power=3, toughness=3))
+    victim = Permanent(registry.CARD_DEFS["Guttersnipe"])  # a real card: a non-registry name reads as a token
     victim.slot = 1
     state.players[1].battlefield = [victim]
     state.players[1].attackers = [victim]  # player 1 is attacking; player 0 answers during blocks
@@ -911,7 +911,7 @@ def test_deem_inferior_tuck_removes_an_attacker_from_combat():
     state.players[0].hand = [di]
 
     cast_deem_inferior(state, di)
-    execute_choose_any_target_creature(state, 1, "Threat", 1)
+    execute_choose_any_target_creature(state, 1, "Guttersnipe", 1)
     resolve_top_of_stack(state)
     execute_tuck_position(state, "bottom")
 

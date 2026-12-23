@@ -553,17 +553,17 @@ def cast_ancestral_mask(state, card_def):
     cast_aura(state, card_def, lambda p: p.card_type == CardType.CREATURE)
 
 
-def _utopia_sprawl_attach(color):
-    def on_attached(state, aura):
-        aura.flags["bonus_mana_color"] = color
-    return on_attached
+def _utopia_sprawl_as_enters(state, enter):
+    """"As this Aura enters, choose a color": chosen on resolution, as it enters (not on cast)."""
+    resolution.begin_choose_a_color(state, lambda state, color: enter(state, {"bonus_mana_color": color}))
 
 
-def cast_utopia_sprawl(state, card_def, color):
-    """Enchants a Forest specifically, not any land. The chosen color is
-    recorded on the Aura's flags; mana.py's _bonus_mana_symbols reads it to
-    add that color alongside the Forest's own G whenever it's tapped."""
-    cast_aura(state, card_def, lambda p: _is_forest_card(p.card_def), on_attached=_utopia_sprawl_attach(color))
+def cast_utopia_sprawl(state, card_def):
+    """Enchant Forest (any Forest card, not any land; target chosen at cast).
+    As it enters, its controller chooses a color, recorded on the Aura's
+    flags; mana.py's _bonus_mana_symbols reads it to add that color
+    alongside the Forest's own G whenever it's tapped."""
+    cast_aura(state, card_def, lambda p: _is_forest_card(p.card_def), as_enters=_utopia_sprawl_as_enters)
 
 
 def abundant_growth_attach(state, aura):
@@ -1077,36 +1077,13 @@ GREEN_EFFECT_REGISTRY = {
         "toughness_bonus": lambda state, aura: 2 * (enchantment_count(state, aura, everyone=True) - 1),
     },
     EffectId.UTOPIA_SPRAWL: {
-        # One cast mode per color (WUBRG); the chosen color becomes the
-        # bonus mana the enchanted Forest adds. Forest target chosen at cast.
-        "cast_modes": {
-            "green": {
-                "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "G"),
-                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
-                "precast_choice": True,  # enchant target Forest -- chosen before the stack
-            },
-            "white": {
-                "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "W"),
-                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
-                "precast_choice": True,
-            },
-            "blue": {
-                "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "U"),
-                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
-                "precast_choice": True,
-            },
-            "black": {
-                "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "B"),
-                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
-                "precast_choice": True,
-            },
-            "red": {
-                "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def, "R"),
-                "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
-                "precast_choice": True,
-            },
+        # Enchant Forest, target chosen at cast; the color is chosen as it enters (choose_a_color).
+        "cast": {
+            "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def),
+            "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
+            "precast_choice": True,  # enchant target Forest -- chosen before the stack
         },
-        "pending_kinds": {"choose_any_target"},  # Aura: any Forest, either side, hexproof/shroud aware
+        "pending_kinds": {"choose_any_target", "choose_a_color"},  # Aura: any Forest, either side, hexproof/shroud aware
     },
     EffectId.ABUNDANT_GROWTH: {
         "cast": {

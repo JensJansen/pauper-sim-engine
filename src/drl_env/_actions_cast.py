@@ -250,7 +250,7 @@ def _modal_execute(name, mode_items):
     """601.2b: mode chosen before cost is calculated. Opens
     choose_cast_mode; once a mode is picked, computes its cost and proceeds
     as a plain cast (begin_pay_cost -> push_to_stack), or via
-    precast_choice if the mode needs one (e.g. Utopia Sprawl)."""
+    precast_choice if the mode needs one (a target chosen at cast)."""
     def execute(state):
         card_def = game.CARD_DEFS[name]
 

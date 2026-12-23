@@ -592,10 +592,6 @@ def test_utopia_sprawl_via_action_table():
     cast_legal, cast_execute = us_byname["Cast Utopia Sprawl"]
     assert cast_legal(us_state)
     cast_execute(us_state)
-    assert us_state.pending_resolution["kind"] == "choose_cast_mode"
-    mode1_legal, mode1_execute = us_byname["Mode 1"]
-    assert mode1_legal(us_state)
-    mode1_execute(us_state)
     assert us_state.pending_resolution["kind"] == "choose_any_target", (
         "precast_choice must open cast_aura's own target choice before the payment (601.2c), not push to the stack first"
     )
@@ -1135,8 +1131,8 @@ def test_ancestral_mask_real_cast():
     assert attached.flags["enchanting"] is target
 
 
-def test_utopia_sprawl_non_green_mode_via_action_table():
-    """Utopia Sprawl's non-green color modes: choosing Mode 2 (white) records that color on the Aura."""
+def test_utopia_sprawl_color_chosen_as_it_enters_via_action_table():
+    """Utopia Sprawl's color is chosen as it enters, on resolution ("Choose color: W"), and recorded on the Aura."""
     us_dl = [("Utopia Sprawl", 4), ("Forest", 8)]
     us_byname = {a[0]: (a[1], a[2]) for a in drl_env.build_action_table(us_dl, registry.EFFECT_REGISTRY)}
     us_state = GameState(on_the_play=True)
@@ -1150,10 +1146,6 @@ def test_utopia_sprawl_non_green_mode_via_action_table():
     cast_legal, cast_execute = us_byname["Cast Utopia Sprawl"]
     assert cast_legal(us_state)
     cast_execute(us_state)
-    assert us_state.pending_resolution["kind"] == "choose_cast_mode"
-    mode2_legal, mode2_execute = us_byname["Mode 2"]
-    assert mode2_legal(us_state)
-    mode2_execute(us_state)
     assert us_state.pending_resolution["kind"] == "choose_any_target"
     execute_choose_any_target_creature(us_state, 0, "Forest", 1)
     guard = 0
@@ -1162,6 +1154,11 @@ def test_utopia_sprawl_non_green_mode_via_action_table():
         assert guard < 30
         execute_pool_spend(us_state, pool_spend_options(us_state)[0])
     resolve_top_of_stack(us_state)
+    assert us_state.pending_resolution["kind"] == "choose_a_color"
+    assert not any(p.card_def.name == "Utopia Sprawl" for p in us_state.battlefield)  # not there until the color is chosen
+    white_legal, white_execute = us_byname["Choose color: W"]
+    assert white_legal(us_state)
+    white_execute(us_state)
     sprawl = next(p for p in us_state.battlefield if p.card_def.name == "Utopia Sprawl")
     assert sprawl.flags["bonus_mana_color"] == "W"
 

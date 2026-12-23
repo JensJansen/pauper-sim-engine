@@ -318,6 +318,18 @@ def _choose_room_execute(room):
     return lambda state: game.execute_choose_room_option(state, room)
 
 
+def _choose_a_color_legal(color):
+    def legal(state):
+        pending = state.pending_resolution
+        return pending is not None and pending["kind"] == "choose_a_color"
+    legal._pending_gate = frozenset({"choose_a_color"})
+    return legal
+
+
+def _choose_a_color_execute(color):
+    return lambda state: game.execute_choose_a_color(state, color)
+
+
 def _select_to_hand_keep_legal(state):
     pending = state.pending_resolution
     return (
@@ -556,6 +568,8 @@ __all__ = [
     '_may_cast_legal',
     '_choose_room_legal',
     '_choose_room_execute',
+    '_choose_a_color_legal',
+    '_choose_a_color_execute',
     '_select_to_hand_keep_legal',
     '_select_to_hand_bottom_legal',
     '_select_to_hand_keep_execute',

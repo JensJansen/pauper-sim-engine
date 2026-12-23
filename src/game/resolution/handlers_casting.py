@@ -96,6 +96,17 @@ def execute_may_cast(state, do_cast):
     complete_resolution(state, do_cast)
 
 
+def begin_choose_a_color(state, on_complete):
+    """"Choose a color" (Utopia Sprawl's "as this Aura enters"): the deciding
+    player picks one of the five colors -- never colorless. "Choose color:
+    <c>" drl_env buttons. on_complete(state, color)."""
+    begin_resolution(state, "choose_a_color", on_complete)
+
+
+def execute_choose_a_color(state, color):
+    complete_resolution(state, color)
+
+
 def begin_choose_cast_mode(state, card_def, modes, on_complete):
     """A modal spell's mode choice (601.2b: chosen as the spell is cast,
     before its total cost is calculated) -- shared "Mode 1".."Mode 5"

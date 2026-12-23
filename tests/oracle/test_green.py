@@ -256,21 +256,26 @@ def test_utopia_sprawl_enchant_forest_and_bonus_mana():
     g = Game(me=seat(bf=["Forest", "Forest"], hand=["Utopia Sprawl"]))
     assert g.can("Cast Utopia Sprawl")
     f1, f2 = g.perms("Forest")
-    g.cast("Cast Utopia Sprawl", "Mode 4", f2, taps=["Tap Forest"])  # Mode 4 = black; enchant the untapped Forest
-    g.resolve()
+    g.cast("Cast Utopia Sprawl", f2, taps=["Tap Forest"])  # enchant the untapped Forest
+    g.resolve("Choose color: B")  # chosen as it enters
     enchanted = next(p for p in g.perms("Forest") if not p.tapped)
     g.do("Tap Forest")
     assert g.me.mana_pool.get("G") == 1 and g.me.mana_pool.get("B") == 1 and enchanted.tapped
 
 
-@XF("D-39")
 def test_utopia_sprawl_color_is_chosen_as_it_enters_not_on_cast():
-    """'As this Aura enters, choose a color' (owner, 2026-12-23: chosen on entering, not on cast). The engine asks for
-    the color as a cast mode before the spell is on the stack. NB test_utopia_sprawl_enchant_forest_and_bonus_mana
-    answers the color at cast, so it needs updating with the fix."""
+    """'As this Aura enters, choose a color' (owner, 2026-12-23: chosen on entering, not on cast)."""
     g = Game(me=seat(bf=["Forest", "Forest"], hand=["Utopia Sprawl"]))
+    f1, _f2 = g.perms("Forest")
     g.do("Cast Utopia Sprawl")
     assert g.pending != "choose_cast_mode", f"color asked at cast: {g.labels()}"
+    g.choose(f1)
+    g.pay()
+    assert g.stack_names() == ["Utopia Sprawl"] and g.pending is None  # on the stack, no color yet
+    g.resolve()
+    assert g.pending == "choose_a_color" and g.perm("Utopia Sprawl") is None  # asked as it enters, before it's there
+    g.resolve("Choose color: U")
+    assert g.perm("Utopia Sprawl").flags["bonus_mana_color"] == "U"
 
 
 def test_utopia_sprawl_can_enchant_a_nonbasic_forest():

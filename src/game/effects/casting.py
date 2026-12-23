@@ -154,7 +154,7 @@ def target_still_legal(state, captured):
     return any(perm in player.battlefield for player in state.players)
 
 
-def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fallback=None):
+def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fallback=None, as_enters=None):
     """Cast an Aura from hand: pick a legal target via
     resolution.begin_choose_any_target, addressed by the exact (side,
     name, slot) permanent, not just a name. target_predicate is the Aura's
@@ -166,6 +166,11 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
 
     on_attached(state, aura_permanent), if given, runs once attached -- for
     an Aura with its own ETB effect (Abundant Growth's draw).
+
+    as_enters(state, enter), if given, is a choice made AS the Aura enters
+    (614.12: Utopia Sprawl's color), on resolution, before it is on the
+    battlefield: it calls enter(state, flags) once made, and the Aura enters
+    with those flags already set.
 
     no_target_fallback(state, card_def), if given, replaces the default
     "no legal target -> graveyard" fizzle. The one user is Bestow (Nyxborn
@@ -195,13 +200,21 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
                 _log_target_fizzle(state, card_def, where)
                 return
             target = captured[1]
-            aura = enters_battlefield(state, card_def, from_zone="hand")
-            aura.flags["enchanting"] = target
-            state.log_event(
-                "aura_attached", aura=(aura.card_def.name, aura.slot), target=(target.card_def.name, target.slot),
-            )
-            if on_attached is not None:
-                on_attached(state, aura)
+
+            def _enter(state, flags=None):
+                aura = enters_battlefield(state, card_def, from_zone="hand")
+                aura.flags["enchanting"] = target
+                aura.flags.update(flags or {})
+                state.log_event(
+                    "aura_attached", aura=(aura.card_def.name, aura.slot), target=(target.card_def.name, target.slot),
+                )
+                if on_attached is not None:
+                    on_attached(state, aura)
+
+            if as_enters is None:
+                _enter(state)
+            else:
+                as_enters(state, _enter)
 
         push_to_stack(state, card_def, _resolve, targets=() if captured is None else (captured,))
 

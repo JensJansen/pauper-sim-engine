@@ -735,6 +735,7 @@ def test_self_only_decision_rows_gated_per_deck():
     self_only_rows = {
         "may_transform": ("Transform", "Don't transform"),
         "may_cast": ("Cast (may)", "Decline (may)"),
+        "choose_a_color": tuple(f"Choose color: {c}" for c in game.COLORS),
         "madness_decision": ("Cast (madness)", "Decline (madness)"),
         "select_to_hand": ("Keep (select to hand)", "Bottom (select to hand)"),
         "discard_or_sacrifice": ("Decline (discard or sacrifice)",),

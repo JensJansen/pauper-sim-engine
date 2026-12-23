@@ -444,6 +444,8 @@ def _pending_labels(state, me, pend):
             out.add("Choose no target")
     if kind == "choose_room":
         out |= {f"Enter room: {r}" for r in pend["options"]}
+    if kind == "choose_card_type":
+        out |= {"Choose type: creature", "Choose type: land"}
     if kind == "choose_a_color":
         out |= {f"Choose color: {c}" for c in COLORS}
     if kind == "choose_cast_x":

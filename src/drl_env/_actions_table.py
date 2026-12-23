@@ -54,8 +54,8 @@ tests/component/action_space/test_action_table_order.py:
  14. The decision buttons: Keep/Dispose (scry/surveil), the Decline rows,
      Shuffle (Ponder), Pay/Don't pay (unless), Tuck, Transform, Copy,
      Cast (may)/(madness), select-to-hand, discard-or-sacrifice, then
-     Target: / Target any: / Choose no target, Enter room: <room> and
-     Choose color: <color>. Most are universal (an opponent's card can pose the
+     Target: / Target any: / Choose no target, Enter room: <room>,
+     Choose color: <color> and Choose type: <type>. Most are universal (an opponent's card can pose the
      question); the self-only ones are gated on the deck's own pending kinds.
  15. Mode n / X=n / Delve n, and Produce <color> -- the shared sub-decision
      button sets, only for a deck with a card of that shape.
@@ -152,6 +152,8 @@ from ._actions_resolution import (
     _choose_room_execute,
     _choose_a_color_execute,
     _choose_a_color_legal,
+    _choose_card_type_execute,
+    _choose_card_type_legal,
     _choose_room_legal,
     _decline_discard_execute,
     _decline_discard_legal,
@@ -212,7 +214,7 @@ def _deck_context(decklist, registry, token_card_defs):
     distinct_names = sorted({name for name, *_rest in decklist})
     # This decklist's own derived kinds. Used below for kinds confirmed self-only
     # (impulse, discard_or_sacrifice, may_transform, may_cast, madness_decision,
-    # ancient_stirrings, malevolent_rumble, select_to_hand, choose_a_color),
+    # ancient_stirrings, malevolent_rumble, select_to_hand, choose_a_color, choose_card_type),
     # so those rows don't inflate a deck's table for a card it doesn't run.
     # Confirmed-cross-player kinds (pay_unless, tuck_position, may_copy,
     # choose_any_target, choose_room, choose_target_player, scry/search_fetch's
@@ -663,7 +665,7 @@ def _pending_decision_rows(own_pending_kinds):
     #
     # Gated below on own_pending_kinds instead (confirmed self-only: each has
     # exactly one call site, always the deciding player's own card):
-    # may_transform, may_cast, choose_a_color, ancient_stirrings/
+    # may_transform, may_cast, choose_a_color, choose_card_type, ancient_stirrings/
     # malevolent_rumble/select_to_hand, madness_decision (always triggers off
     # your own discarded card), and discard_or_sacrifice (the caster's own
     # optional cost, never posed to an opponent, same as `impulse` above).
@@ -803,6 +805,10 @@ def _target_decision_rows(own_pending_kinds):
     if "choose_a_color" in own_pending_kinds:
         for color in game.COLORS:
             actions.append((f"Choose color: {color}", _choose_a_color_legal(color), _choose_a_color_execute(color)))
+    # "Choose creature or land" (Winding Way, on resolution): self-only, single call site, gated the same way.
+    if "choose_card_type" in own_pending_kinds:
+        for type_name in game.CHOOSABLE_CARD_TYPES:
+            actions.append((f"Choose type: {type_name}", _choose_card_type_legal(type_name), _choose_card_type_execute(type_name)))
     return actions
 
 

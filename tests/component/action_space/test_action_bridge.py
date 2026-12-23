@@ -736,6 +736,7 @@ def test_self_only_decision_rows_gated_per_deck():
         "may_transform": ("Transform", "Don't transform"),
         "may_cast": ("Cast (may)", "Decline (may)"),
         "choose_a_color": tuple(f"Choose color: {c}" for c in game.COLORS),
+        "choose_card_type": ("Choose type: creature", "Choose type: land"),
         "madness_decision": ("Cast (madness)", "Decline (madness)"),
         "select_to_hand": ("Keep (select to hand)", "Bottom (select to hand)"),
         "discard_or_sacrifice": ("Decline (discard or sacrifice)",),

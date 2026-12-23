@@ -25,7 +25,7 @@ from game.catalog.green_cards import (
     cast_rancor,
     cast_roost_seek,
     cast_sagu_wildling_creature,
-    cast_winding_way_land,
+    cast_winding_way,
     execute_ancient_stirrings_option,
     execute_malevolent_rumble_option,
     execute_select_to_hand_option,
@@ -543,7 +543,7 @@ def test_nyxborn_hydra_via_action_table_mode_then_x():
 
 
 def test_winding_way_via_action_table():
-    """Winding Way via the real action table, creature mode: reveals top 4, matches creatures to hand."""
+    """Winding Way via the real action table, creature chosen on resolution: reveals top 4, matches creatures to hand."""
     ww_dl = [("Winding Way", 4), ("Forest", 8)]
     ww_byname = {a[0]: (a[1], a[2]) for a in drl_env.build_action_table(ww_dl, registry.EFFECT_REGISTRY)}
     ww_state = GameState(on_the_play=True)
@@ -558,11 +558,7 @@ def test_winding_way_via_action_table():
     cast_legal, cast_execute = ww_byname["Cast Winding Way"]
     assert cast_legal(ww_state)
     cast_execute(ww_state)
-    assert ww_state.pending_resolution["kind"] == "choose_cast_mode"
-    mode1_legal, mode1_execute = ww_byname["Mode 1"]
-    assert mode1_legal(ww_state)
-    mode1_execute(ww_state)
-    assert ww_state.pending_resolution["kind"] == "pay_cost"
+    assert ww_state.pending_resolution["kind"] == "pay_cost"  # no choice at cast
     guard = 0
     while ww_state.pending_resolution is not None:
         guard += 1
@@ -570,9 +566,12 @@ def test_winding_way_via_action_table():
         execute_pool_spend(ww_state, pool_spend_options(ww_state)[0])
     assert len(ww_state.stack) == 1  # sits on the stack like an ordinary sorcery
     resolve_top_of_stack(ww_state)
+    creature_legal, creature_execute = ww_byname["Choose type: creature"]
+    assert ww_state.pending_resolution["kind"] == "choose_card_type" and creature_legal(ww_state)  # chosen on resolution
+    creature_execute(ww_state)
     assert any(c.name == "Winding Way" for c in ww_state.graveyard), "the resolved sorcery must land in its own graveyard"
     assert len(ww_state.hand) == 4 and all(c.card_type == CardType.CREATURE for c in ww_state.hand), (
-        "creature mode must match all 4 revealed (all-creature-seeded) library cards to hand"
+        "choosing creature must match all 4 revealed (all-creature-seeded) library cards to hand"
     )
 
 
@@ -932,8 +931,8 @@ def test_quirion_ranger_untap_illegal_already_used_this_turn():
     assert not quirion_ranger_untap_legal(state, ranger)
 
 
-def test_winding_way_land_mode():
-    """Winding Way, land mode: reveal top 4, lands to hand, rest to the graveyard."""
+def test_winding_way_land_chosen_on_resolution():
+    """Winding Way, land chosen (on resolution): reveal top 4, lands to hand, rest to the graveyard."""
     state = GameState(on_the_play=True)
     ww = CardDef("Winding Way", CardType.SORCERY, {"generic": 1, "G": 1}, EffectId.WINDING_WAY)
     state.hand = [ww]
@@ -944,7 +943,9 @@ def test_winding_way_land_mode():
         CardDef("Instant1", CardType.INSTANT, {"G": 1}, EffectId.FILLER),
         CardDef("Never Revealed", CardType.LAND, None, EffectId.FOREST, basic=True),  # 5th card, stays in library
     ]
-    cast_winding_way_land(state, ww)
+    cast_winding_way(state, ww)
+    assert state.pending_resolution["kind"] == "choose_card_type" and len(state.library) == 5  # nothing revealed yet
+    resolution.execute_choose_card_type(state, "land")
     assert sorted(c.name for c in state.hand) == ["Land1", "Land2"]
     assert sorted(c.name for c in state.graveyard) == ["Bear1", "Instant1", "Winding Way"]
     assert [c.name for c in state.library] == ["Never Revealed"]

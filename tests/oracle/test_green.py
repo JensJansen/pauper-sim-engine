@@ -399,24 +399,28 @@ def test_lead_the_stampede():
 # ---------------------------------------------------------------- Winding Way
 # "Choose creature or land. Reveal the top four cards of your library. Put all cards of the chosen type revealed this way
 #  into your hand and the rest into your graveyard."  Sorcery {1}{G}.
-@pytest.mark.parametrize("mode,kept", [("Mode 1", ["Guttersnipe", "Llanowar Elves"]), ("Mode 2", ["Plains"])])
+@pytest.mark.parametrize("mode,kept", [("Choose type: creature", ["Guttersnipe", "Llanowar Elves"]), ("Choose type: land", ["Plains"])])
 def test_winding_way(mode, kept):
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Winding Way"], library=["Guttersnipe", "Plains", "Llanowar Elves", "Lightning Bolt", "Swamp"]))
     assert g.can("Cast Winding Way")
-    g.cast("Cast Winding Way", mode)
-    g.resolve()
+    g.cast("Cast Winding Way")
+    g.resolve(mode)
     assert sorted(g.hand_names()) == kept and g.lib_names() == ["Swamp"]
     assert len(g.gy_names()) == 1 + 4 - len(kept)
 
 
-@XF("D-40")
 def test_winding_way_choice_is_made_on_resolution_not_on_cast():
     """'Choose creature or land.' is not a modal spell (no bulleted modes, 700.2), so the choice is an instruction
-    followed on resolution (608.2c), after e.g. a Brainstorm in response has changed the top four. The engine asks
-    as a cast mode. NB test_winding_way answers the choice at cast, so it needs updating with the fix."""
-    g = Game(me=seat(bf=["Forest", "Island"], hand=["Winding Way"]))
+    followed on resolution (608.2c), after e.g. a Brainstorm in response has changed the top four."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Winding Way"], library=["Guttersnipe", "Plains", "Swamp", "Island"]))
     g.do("Cast Winding Way")
     assert g.pending != "choose_cast_mode", f"choice asked at cast: {g.labels()}"
+    g.pay()
+    assert g.stack_names() == ["Winding Way"]
+    g.resolve()
+    assert g.pending == "choose_card_type" and g.lib_names() == ["Guttersnipe", "Plains", "Swamp", "Island"]
+    g.resolve("Choose type: land")
+    assert sorted(g.hand_names()) == ["Island", "Plains", "Swamp"]
 
 
 # ---------------------------------------------------------------- Malevolent Rumble

@@ -369,10 +369,16 @@ def quirion_ranger_untap_resolve(state, permanent):
     resolution.begin_choose_permanent(state, lambda p: _is_forest_card(p.card_def), _on_forest_chosen)
 
 
-def _cast_winding_way(state, card_def, chosen_type):
-    """Choose creature or land at cast (two action-table entries). Reveal
-    top 4; matches go to hand, rest to graveyard."""
+def cast_winding_way(state, card_def):
+    """"Choose creature or land. Reveal the top four cards of your library.
+    Put all cards of the chosen type revealed this way into your hand and
+    the rest into your graveyard." The choice is no mode (700.2): it is made
+    on resolution (608.2c), so it sees whatever the top four are by then."""
     discard_from_hand_to_graveyard(state, card_def)
+    resolution.begin_choose_card_type(state, _winding_way_reveal)
+
+
+def _winding_way_reveal(state, chosen_type):
     revealed = state.library[:4]
     del state.library[:4]
     for card in revealed:
@@ -380,14 +386,6 @@ def _cast_winding_way(state, card_def, chosen_type):
             state.hand.append(card)
         else:
             state.move_card(card, state.graveyard)
-
-
-def cast_winding_way_creature(state, card_def):
-    _cast_winding_way(state, card_def, CardType.CREATURE)
-
-
-def cast_winding_way_land(state, card_def):
-    _cast_winding_way(state, card_def, CardType.LAND)
 
 
 def begin_select_to_hand(state, n, eligible_predicate, on_complete):
@@ -988,10 +986,8 @@ GREEN_EFFECT_REGISTRY = {
         "pending_kinds": {"choose_any_target"},
     },
     EffectId.WINDING_WAY: {
-        "cast_modes": {
-            "creature": {"resolve": lambda state, card_def: cast_winding_way_creature(state, card_def)},
-            "land": {"resolve": lambda state, card_def: cast_winding_way_land(state, card_def)},
-        },
+        "cast": {"resolve": lambda state, card_def: cast_winding_way(state, card_def)},
+        "pending_kinds": {"choose_card_type"},  # "Choose creature or land", on resolution
     },
     EffectId.LEAD_THE_STAMPEDE: {
         "cast": {"resolve": lambda state, card_def: cast_lead_the_stampede(state, card_def)},

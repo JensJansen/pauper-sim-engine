@@ -6,6 +6,7 @@ gate-free mana sub-decisions (Saruli-style tap-then-choose-color), "may pay
 decision."""
 
 from .. import registry
+from ..cards import CardType
 from ..effects.shared import tap_for_cost
 from ._core import begin_resolution, complete_resolution
 
@@ -107,11 +108,26 @@ def execute_choose_a_color(state, color):
     complete_resolution(state, color)
 
 
+CHOOSABLE_CARD_TYPES = ("creature", "land")  # every "choose a card type" any card asks (Winding Way)
+
+
+def begin_choose_card_type(state, on_complete):
+    """"Choose creature or land" (Winding Way): an instruction followed on
+    resolution (608.2c), not a mode. "Choose type: <type>" drl_env buttons.
+    on_complete(state, CardType)."""
+    begin_resolution(state, "choose_card_type", on_complete)
+
+
+def execute_choose_card_type(state, type_name):
+    """`type_name`: one of CHOOSABLE_CARD_TYPES."""
+    complete_resolution(state, CardType[type_name.upper()])
+
+
 def begin_choose_cast_mode(state, card_def, modes, on_complete):
     """A modal spell's mode choice (601.2b: chosen as the spell is cast,
     before its total cost is calculated) -- shared "Mode 1".."Mode 5"
     drl_env buttons, capped per-card by len(modes). Covers both cast_modes
-    (Winding Way: no X) and x_cast_modes (Nyxborn Hydra: mode chosen first,
+    (Goblin Bushwhacker: no X) and x_cast_modes (Nyxborn Hydra: mode chosen first,
     X chosen next via begin_choose_cast_x). modes: tuple of
     (extra_legal_or_None, afford_check) pairs, one per mode in registry
     order -- afford_check(state) -> bool reports whether that mode is

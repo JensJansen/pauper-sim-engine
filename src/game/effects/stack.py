@@ -68,7 +68,8 @@ def pay_cast_cost_then(state, then):
         pending["extra_legal"] = cast["extra_legal"]
 
 
-def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False, targets=()):
+def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False, targets=(),
+                  is_copy=False):
     """Defer `resolve(state, card_def)` onto state.stack, giving both
     players a priority window before it resolves. Pushed only once the
     spell's cost is fully paid: for a cast begun with begin_cast (targets
@@ -108,7 +109,7 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     cast = state.cast_in_flight
     if is_spell and cast is not None:
         def _again(s):
-            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets)
+            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy)
         if not cast["paid"]:
             pay_cast_cost_then(state, _again)
             return
@@ -126,6 +127,8 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
         # Flashback (702.34): exiled on resolve, not put into the graveyard.
         "exiles_on_resolve": exiles_on_resolve,
         "targets": tuple(targets),
+        # A copy of a spell (Chain Lightning's) is no card: countered, it ceases to exist (707.10a).
+        "is_copy": is_copy,
     })
     # A cast spell leaves hand the instant it goes on the stack and never
     # re-enters it -- prevents casting a second copy while this one still
@@ -153,12 +156,12 @@ def push_ability_to_stack(state, source_card_def, effect):
 
 def counter_spell(state, entry):
     """Counter a spell: remove its entry from the stack so it never
-    resolves, and send its card to its owner's graveyard. A normally-cast
-    spell already left hand at cast, so this just moves the on-stack card
-    to the graveyard (the `if cd in controller.hand` guard is defensive
-    only); a flashback spell is exiled instead. Any other spell cast from
-    elsewhere has already left its origin zone, so there's nothing to
-    move. No-op if the entry already left the stack.
+    resolves, and send its card to its owner's graveyard (701.6a) --
+    whichever zone it was cast from (hand, or exile/graveyard for madness,
+    Plot, Escape), since it left that zone as it was cast; a hand card
+    still reserved in hand is taken out of it first. A flashback spell is
+    exiled instead, and a copy ceases to exist. No-op if the entry already
+    left the stack.
     Returns True iff it actually countered something."""
     if entry not in state.stack:
         return False
@@ -167,8 +170,8 @@ def counter_spell(state, entry):
     controller = state.players[entry["controller"]]
     if entry.get("exiles_on_resolve"):
         controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)
-    elif entry.get("reserves_hand_card"):
-        if cd in controller.hand:
+    elif not entry.get("is_copy"):
+        if entry.get("reserves_hand_card") and cd in controller.hand:
             controller.hand.remove(cd)
         state.move_card(cd, controller.graveyard)
     state.log_event("countered", card=cd.name, controller=entry["controller"])

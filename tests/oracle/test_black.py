@@ -192,6 +192,20 @@ def test_alms_of_the_vein_madness_cast_is_one_spell_on_the_stack():
     assert g.stack_names() == [] and g.opp.life_total == 17
 
 
+def test_a_countered_madness_spell_goes_to_the_graveyard():
+    """A spell cast from exile with madness and then countered goes to its owner's graveyard (701.6a), like any other."""
+    g = Game(me=seat(bf=["Swamp", "Mountain"], hand=["Faithless Looting", "Alms of the Vein"], library=["Plains", "Plains"]),
+             opp=seat(bf=["Island", "Island"], hand=["Counterspell"]))
+    g.cast("Cast Faithless Looting", taps=["Tap Mountain"])
+    g.resolve("Choose: Alms of the Vein", "Choose: Plains")
+    g.choose("Cast (madness)")
+    g.pay()
+    g.pass_()
+    g.cast("Cast Counterspell", g.state.stack[-1])
+    g.resolve()
+    assert g.opp.life_total == 20 and "Alms of the Vein" in g.gy_names() and g.exile_names() == []
+
+
 # ---------------------------------------------------------------- Kitchen Imp
 # "Flying, haste / Madness {B}"  {3}{B} 2/2.
 def test_kitchen_imp_cast_and_madness():

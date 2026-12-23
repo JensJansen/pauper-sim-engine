@@ -123,6 +123,19 @@ def test_chain_lightning_opponent_pays_RR_and_copies_back():
     assert all(p.tapped for p in g.opp.battlefield)
 
 
+def test_a_countered_chain_lightning_copy_ceases_to_exist():
+    """A copy of a spell is no card: countered, it ceases to exist (707.10a) -- no Chain Lightning in any graveyard but
+    the original's."""
+    g = Game(me=seat(bf=["Mountain", "Island", "Island"], hand=["Chain Lightning", "Counterspell"]), opp=seat(bf=["Mountain", "Mountain"]))
+    g.cast("Cast Chain Lightning", "Target any: opponent", taps=["Tap Mountain"])
+    g.resolve("Pay (unless)", "Copy spell")
+    g.choose("Target any: opponent")
+    assert g.state.active_idx == 0 and g.stack_names() == ["Chain Lightning"]
+    g.cast("Cast Counterspell", g.state.stack[-1])
+    g.resolve()
+    assert g.me.life_total == 20 and g.gy_names().count("Chain Lightning") == 1 and g.gy_names(1) == []
+
+
 def test_chain_lightning_no_offer_without_RR():
     g = Game(me=seat(bf=["Mountain"], hand=["Chain Lightning"]), opp=seat(bf=["Mountain", "Island"]))
     g.cast("Cast Chain Lightning", "Target any: opponent")

@@ -47,6 +47,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 | D-16 | A token tucked by Deem Inferior ceases to exist (no library card, no position choice). Exile (D-17) already drops tokens |
 | D-45 | Alms of the Vein's madness spec is precast_choice: one stack object, target opponent locked as it is cast |
 | D-46 | Crop Rotation and Fireblast's alternative cast stay on the stack (hand card reserved) and go to the graveyard on resolution |
+| D-44 | counter_spell sends every countered spell to its owner's graveyard, wherever it was cast from; a flashback spell is exiled (D-14) and a copy (push_to_stack is_copy, Chain Lightning) ceases to exist |
 
 ## 1. Deviations from oracle text (not owner-authorized)
 
@@ -96,6 +97,7 @@ One commit per issue. A fixed deviation's tests lose their `deviation` mark and 
 | ~~D-43~~ **fixed** | Target order on cast (every `precast_choice` spell, its flashback / madness / alt-cost / impulse forms) | 601.2c: targets are chosen before the total cost is determined and paid (601.2f-h). **Not authorized; to be fixed in this work** (owner, 2026-12-23; from Q-01) | mana is paid first, then the card's own `resolve` opens its target pick. Dread Return's flashback sacrifices before targeting (D-18 is the observable case) | D-18's test, `test_cast_order.py` |
 | ~~D-45~~ **fixed** | Alms of the Vein (madness) | cast with madness, it is one spell on the stack, its target opponent chosen as it is cast (601.2c) | the madness spec had no `precast_choice`, so the madness cast pushed one stack object whose resolution pushed Alms again: two objects, four passes, and the opponent fixed only on the first resolution. Found while fixing D-14 | `test_black::test_alms_of_the_vein_madness_cast_is_one_spell_on_the_stack` |
 | ~~D-46~~ **fixed** | Crop Rotation, Fireblast (alternative cost) | 601.2a: a spell being cast moves to the stack and stays there until it resolves or is countered, then goes to the graveyard | both put themselves into the graveyard as they were cast, so while on the stack they already counted as graveyard cards (delve, Tolarian Terror, Lotleth Giant) and a countered one never left it. Seen earlier (cast-order work), recorded now | `test_green::test_crop_rotation_is_on_the_stack_until_it_resolves`, `test_red::test_fireblast_alt_cost_is_on_the_stack_until_it_resolves` |
+| ~~D-44~~ **fixed** | Countered spells cast from anywhere but the hand (madness, Plot, Escape) | 701.6a: a countered spell goes to its owner's graveyard | `counter_spell` moved only a hand-cast card; one cast from exile or the graveyard was put in no zone. (A countered copy ceases to exist, 707.10a.) Found while fixing D-14 | `test_black::test_a_countered_madness_spell_goes_to_the_graveyard` |
 
 ## 1a. Authorized during this review
 

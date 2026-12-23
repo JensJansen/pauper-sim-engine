@@ -379,7 +379,7 @@ def _chain_lightning_make_copy(state, card_def, copier_idx, restore_idx):
         captured = capture_any_target(state, target)
         push_to_stack(
             state, card_def, lambda s, cd: _chain_lightning_resolve_tail(s, captured, cd),
-            reserves_hand_card=False,
+            reserves_hand_card=False, is_copy=True,
             targets=() if captured is None else (captured,),
         )
         state.active_idx = restore_idx

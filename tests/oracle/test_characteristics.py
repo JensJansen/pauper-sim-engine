@@ -38,8 +38,6 @@ KNOWN = {
     ("Sagu Wildling", "subtypes"): "D-04",
     ("Nyxborn Hydra", "types"): "D-05",
     ("Nyxborn Hydra", "keywords"): "D-07",
-    ("Boulderbranch Golem", "types"): "D-08",
-    ("Maelstrom Colossus", "types"): "D-08",
 }
 
 # Creature/land subtypes some card in the pool reads (Rally's Humans, Breath Weapon's Dragons, the Elf counters,

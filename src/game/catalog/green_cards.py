@@ -5,7 +5,7 @@ GREEN_CARD_CATALOG / GREEN_EFFECT_REGISTRY shape as every color file, unioned
 by game/registry.py."""
 
 from .. import resolution
-from ..cards import CardDef, CardType, EffectId, card_subtypes, has_creature_type
+from ..cards import CardDef, CardType, EffectId, card_subtypes, has_creature_type, is_artifact
 from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_aura, cast_permanent_from_hand, enters_battlefield,
     target_still_legal,
@@ -706,7 +706,7 @@ def masked_vandal_etb(state, permanent):
         return
 
     def _targetable(p):
-        return p.card_type in (CardType.ARTIFACT, CardType.ENCHANTMENT) and can_be_targeted(state, p, state.active_idx)
+        return (is_artifact(p.card_def) or p.card_type == CardType.ENCHANTMENT) and can_be_targeted(state, p, state.active_idx)
 
     if not any(_targetable(p) for p in state.opponent.battlefield):
         return  # no legal target -> not put on the stack (603.3c)

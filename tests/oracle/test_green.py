@@ -624,7 +624,6 @@ def test_masked_vandal_exiled_cards_are_in_exile():
     assert g.exile_names() == ["Guttersnipe"] and g.exile_names(1) == ["Chromatic Star"]
 
 
-@XF("D-08")
 def test_masked_vandal_can_exile_an_artifact_creature_golem():
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]), opp=seat(bf=["Boulderbranch Golem"]))
     g.cast("Cast Masked Vandal")

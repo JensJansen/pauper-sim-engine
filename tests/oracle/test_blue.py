@@ -293,7 +293,6 @@ def test_utrom_monitor_affinity_counts_robot_token():
     assert g.can("Cast Utrom Monitor")
 
 
-@XF("D-08")
 def test_utrom_monitor_affinity_counts_artifact_creature_golem():
     assert Game(me=seat(bf=["Island", ("Seat of the Synod", T), ("Great Furnace", T), ("Vault of Whispers", T), "Boulderbranch Golem"],
                         hand=["Utrom Monitor"])).can("Cast Utrom Monitor")

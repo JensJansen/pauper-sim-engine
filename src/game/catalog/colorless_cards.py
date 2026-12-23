@@ -96,10 +96,12 @@ COLORLESS_CARD_CATALOG = {
     "Boulderbranch Golem": CardDef(
         "Boulderbranch Golem", CardType.CREATURE, {"generic": 7}, EffectId.BOULDERBRANCH_GOLEM, power=6, toughness=5,
         subtypes=("Golem",),
+        artifact=True,
     ),
     "Maelstrom Colossus": CardDef(
         "Maelstrom Colossus", CardType.CREATURE, {"generic": 8}, EffectId.MAELSTROM_COLOSSUS, power=7, toughness=7,
         subtypes=("Golem",),
+        artifact=True,
     ),
     "Pinnacle Kill-Ship": CardDef("Pinnacle Kill-Ship", CardType.ARTIFACT, {"generic": 7}, EffectId.PINNACLE_KILL_SHIP, subtypes=("Spacecraft",)),
 
@@ -499,6 +501,7 @@ BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF = CardDef(
     "Boulderbranch Golem", CardType.CREATURE, {"generic": 3, "G": 1}, EffectId.BOULDERBRANCH_GOLEM_PROTOTYPE,
     power=3, toughness=3,
     subtypes=("Golem",),
+    artifact=True,
 )
 
 

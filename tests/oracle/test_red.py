@@ -249,7 +249,6 @@ def test_galvanic_blast_metalcraft_checked_on_resolution():
     assert g.opp.life_total == 18
 
 
-@XF("D-08")
 def test_galvanic_blast_counts_artifact_creature_golem():
     g = Game(me=seat(bf=["Great Furnace", "Seat of the Synod", "Boulderbranch Golem"], hand=["Galvanic Blast"]))
     g.cast("Cast Galvanic Blast", "Target any: opponent")

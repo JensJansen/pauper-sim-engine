@@ -486,7 +486,6 @@ def test_melded_moxite_sac_makes_tapped_robot():
     assert not Game(me=seat(bf=["Melded Moxite", "Island", "Island"])).can("Activate Melded Moxite (sac)")
 
 
-@XF("D-13")
 def test_melded_moxite_robot_is_an_artifact_creature():
     g = Game(me=seat(bf=["Melded Moxite", "Island", "Island", "Island"]))
     g.activate("Activate Melded Moxite (sac)")

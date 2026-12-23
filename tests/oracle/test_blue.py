@@ -284,7 +284,6 @@ def test_utrom_monitor_affinity():
     assert not Game(me=seat(bf=["Island", ("Great Furnace", T), ("Vault of Whispers", T), "Chromatic Star"], hand=["Utrom Monitor"])).can("Cast Utrom Monitor")
 
 
-@XF("D-13")
 def test_utrom_monitor_affinity_counts_robot_token():
     g = Game(me=seat(bf=["Island", "Island", "Island", "Island", ("Seat of the Synod", T), ("Great Furnace", T), ("Vault of Whispers", T),
                          "Melded Moxite"], hand=["Utrom Monitor"]))

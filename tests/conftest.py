@@ -4,7 +4,7 @@ Tiers are folders (tests/unit, tests/component); the matching marker is applied 
 `pytest -m unit` and `pytest tests/unit` mean the same thing.
 
 tests/oracle (every card against its Scryfall oracle text) is opt-in: it is skipped unless pytest is run with
---run-oracle, so neither the push gate nor a plain `pytest tests` ever runs it."""
+--run-oracle. The pre-push gate passes it; a plain `pytest tests` doesn't."""
 import pytest
 
 

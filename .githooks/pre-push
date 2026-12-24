@@ -1,7 +1,8 @@
 #!/bin/sh
-# Pre-push: the unit tier must pass. Component tests are run on demand.
+# Pre-push: every tier must pass -- unit, component and oracle (about 9 minutes on changed code; the slow component
+# fixtures are cached on disk, so a rerun on unchanged code is quicker).
 # Enable once per clone:  git config core.hooksPath .githooks      (the same setting that enables pre-commit)
-python -m pytest tests/unit -q -p no:cacheprovider -x || {
-    echo "pre-push: unit tests failed -- push blocked (git push --no-verify to override)." >&2
+python -m pytest tests --run-oracle -q -p no:cacheprovider -x || {
+    echo "pre-push: tests failed -- push blocked (git push --no-verify to override)." >&2
     exit 1
 }

@@ -6,8 +6,8 @@ gets the next free id (D-73 onward) and a row under "Open deviations", or under 
 owner puts it in that class (CLAUDE.md). Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
 output names the id. So does the test of an authorized deviation: it tests the real rule, and fails by design (owner,
-2026-12-24). I-05 never gets one: the owner made it the engine's law. When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance tests,
-and is what the pre-push gate runs; `-m deviation` runs only the deviations.
+2026-12-24). I-05 never gets one: the owner made it the engine's law. When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance tests;
+`-m deviation` runs only the deviations.
 
 **Status (2026-12-24):** every card is covered, plus its tokens. 1416 passed, 8 failed by design (the
 authorized D-41, D-63 and D-71 below). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.

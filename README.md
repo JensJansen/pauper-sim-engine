@@ -147,7 +147,7 @@ is 2-player (the policy repo's DRL pipeline is 2-player only).
 ```
 pip install -r requirements.txt     # numpy, pytest, ruff
 pip install -e .                    # makes `import game, drl_env` work from anywhere (a plain `pytest` from the root works without it)
-git config core.hooksPath .githooks # pre-commit: ruff; pre-push: every test tier, oracle included, but the deviation tests
+git config core.hooksPath .githooks # pre-commit: ruff. No push hook: tests are run by hand (owner, 2026-12-24)
 ```
 
 ## Tests and lint

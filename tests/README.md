@@ -19,15 +19,14 @@ pytest tests/component/state_integrity     # whole-game invariants over real sel
 pytest tests/component/determinism         # same seed + actions => same game, state for state
 pytest tests                               # everything but the oracle suite
 pytest tests --run-oracle                  # every tier, the deviation tests' expected failures included
-pytest tests --run-oracle -m "not deviation"  # the pre-push gate (about 9 minutes)
+pytest tests --run-oracle -m "not deviation"  # every test that should pass (about 9 minutes)
 pytest tests/oracle --run-oracle           # per-card oracle conformance (opt-in; -m "not deviation" for the conformance part only)
 python tests/support/mutation_sweep.py action_space   # plant deliberate bugs, report any the suite misses
 ```
 
 ## Policies
-- **Push gate:** `.githooks/pre-push` runs every tier but the deviation tests (`pytest tests --run-oracle -m "not deviation"`);
-  a failure blocks the push. Lint gates commits. Enable once per
-  clone with `git config core.hooksPath .githooks`.
+- **No push gate** (owner, 2026-12-24): tests are run by hand, when a change calls for them. Lint still gates commits
+  (`.githooks/pre-commit`); enable it once per clone with `git config core.hooksPath .githooks`.
 - **Golden pins need the owner's sign-off.** A pin failing means either an accident or a deliberate change that invalidates
   something downstream. Regenerating one is a deliberate, reviewed act, never a way to make a red test green. (The
   action-table row-order pin guards trained checkpoints, so it lives in the *parent* repo, next to the checkpoints:

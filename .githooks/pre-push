@@ -1,9 +1,0 @@
-#!/bin/sh
-# Pre-push: every tier must pass -- unit, component and oracle (about 9 minutes on changed code; the slow component
-# fixtures are cached on disk, so a rerun on unchanged code is quicker). The deviation tests are left out: each one,
-# marked deviation("D-xx"), tests the real rule and fails by design while the engine deviates (tests/oracle/REPORT.md).
-# Enable once per clone:  git config core.hooksPath .githooks      (the same setting that enables pre-commit)
-python -m pytest tests --run-oracle -m "not deviation" -q -p no:cacheprovider -x || {
-    echo "pre-push: tests failed -- push blocked (git push --no-verify to override)." >&2
-    exit 1
-}

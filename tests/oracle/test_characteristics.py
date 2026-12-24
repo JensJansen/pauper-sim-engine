@@ -3,8 +3,9 @@ card in the pool reads, power/toughness, and evergreen keywords as the engine re
 
 Engine reads, not engine data: mana value is the function the engine itself uses (Reckoner's Bargain's
 black_cards._mana_value, Maelstrom Colossus' colorless_cards._mana_value), keywords are game.has_keyword / has_haste on a
-real Permanent, P/T is permanent_power/permanent_toughness. A mismatch is a deviation unless it is one of the
-owner-authorized ones in AUTHORIZED below; known unauthorized ones carry a deviation("D-xx") marker (they fail; REPORT.md).
+real Permanent, P/T is permanent_power/permanent_toughness. A mismatch is a deviation, and a known one carries a
+deviation("D-xx") marker, so its test fails (REPORT.md): the unauthorized ones in KNOWN, and the owner-authorized ones in
+AUTHORIZED, whose tests check the printed card all the same and fail by design (owner, 2026-12-24).
 """
 import re
 
@@ -18,7 +19,7 @@ from oracle.harness import ORACLE, Game, seat
 
 NAMES = sorted(game.CARD_DEFS)
 
-# (card, characteristic) -> where the owner authorized the deviation.
+# (card, characteristic) -> where the owner authorized the deviation: the hybrid costs, REPORT.md's D-71.
 AUTHORIZED = {
     ("Slippery Bogle", "mana_cost"): "multicolor_cards.py module docstring (2026-07-31): {G/U} modeled {G}",
     ("Slippery Bogle", "colors"): "same authorization: the hybrid's blue half is not represented",
@@ -76,18 +77,14 @@ def _params(field):
         marks = []
         if (n, field) in KNOWN:
             marks.append(pytest.mark.deviation(KNOWN[(n, field)]))
+        if (n, field) in AUTHORIZED:
+            marks.append(pytest.mark.deviation("D-71"))
         out.append(pytest.param(n, marks=marks, id=n))
     return out
 
 
-def _skip_authorized(name, field):
-    if (name, field) in AUTHORIZED:
-        pytest.skip(f"authorized deviation: {AUTHORIZED[(name, field)]}")
-
-
 @pytest.mark.parametrize("name", _params("mana_cost"))
 def test_mana_cost(name):
-    _skip_authorized(name, "mana_cost")
     cd = game.CARD_DEFS[name]
     assert (cd.cast_cost or {}) == _parse_cost(_front(name)["mana_cost"])
 
@@ -102,7 +99,6 @@ def test_mana_value(name):
 
 @pytest.mark.parametrize("name", _params("colors"))
 def test_colors(name):
-    _skip_authorized(name, "colors")
     assert card_colors(game.CARD_DEFS[name]) == set(_front(name)["colors"])
 
 
@@ -123,7 +119,6 @@ def test_card_types(name):
 
 @pytest.mark.parametrize("name", _params("subtypes"))
 def test_read_subtypes(name):
-    _skip_authorized(name, "subtypes")
     cd = game.CARD_DEFS[name]
     line = _front(name)["type_line"]
     printed = set(line.split("—")[1].split()) if "—" in line else set()

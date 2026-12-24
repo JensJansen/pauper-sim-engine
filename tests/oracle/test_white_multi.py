@@ -333,13 +333,12 @@ def test_rakdos_carnarium_alone_returns_itself():
     assert g.hand_names() == ["Rakdos Carnarium"] and g.perm("Rakdos Carnarium") is None
 
 
-@pytest.mark.skip(reason="AUTHORIZED SIMPLIFICATION (owner, 2026-12-23): mana abilities may be activated during a "
-                         "non-payment resolution decision in the main-phase float window (REPORT.md D-41)")
+@XF("D-41")
 def test_no_mana_abilities_during_a_resolution_decision():
     """605.3a: mana abilities only with priority or when a mana payment is asked for. Rakdos Carnarium's "return a land"
-    is chosen while its trigger resolves, with no priority and no payment, so real Magic offers no "Tap" row then. The
-    engine does, inside its authorized main-phase float window -- itself authorized by the owner 2026-12-23 (D-41), so
-    this test is skipped, kept as the record of what the real rule would be."""
+    is chosen while its trigger resolves, with no priority and no payment, so real Magic offers no "Tap" row then.
+    AUTHORIZED SIMPLIFICATION (D-41, owner 2026-12-23): the engine does, inside its main-phase float window, so this
+    test, of the rule itself, fails until that changes."""
     g = Game(me=seat(bf=["Forest"], hand=["Rakdos Carnarium"]))
     g.do("Play land: Rakdos Carnarium")
     g.resolve()

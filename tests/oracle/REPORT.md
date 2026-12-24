@@ -2,15 +2,14 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-gets the next free id (D-71 onward) and a row under "Open deviations". Its tests are marked
+gets the next free id (D-72 onward) and a row under "Open deviations". Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
-output names the id. So does the test of an authorized deviation from 2026-12-24 on: it tests the real rule, and
-fails by design (owner, 2026-12-24); the older authorized ones' tests are skipped instead. When the engine is fixed,
-the row and the mark go. `-m "not deviation"` runs only the conformance tests, and is what the pre-push gate runs;
-`-m deviation` runs only the deviations.
+output names the id. So does the test of an authorized deviation: it tests the real rule, and fails by design (owner,
+2026-12-24). When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance tests,
+and is what the pre-push gate runs; `-m deviation` runs only the deviations.
 
-**Status (2026-12-24):** every card is covered, plus its tokens. 1416 passed, 7 skipped (the older authorized
-deviations below), 1 failed by design (the authorized D-63). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
+**Status (2026-12-24):** every card is covered, plus its tokens. 1416 passed, 8 failed by design (the
+authorized D-41, D-63 and D-71 below). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
 Nor has the authorized D-62: no card in the pool can show it.
 
 ## Open deviations
@@ -25,12 +24,12 @@ Each is marked `AUTHORIZED SIMPLIFICATION` at the code that implements it.
 
 | ID | What | Where |
 |---|---|---|
-| D-41 | Mana abilities are legal while a non-payment resolution decision is pending in the active player's main phase (605.3a allows them only with priority or during a payment). Owner, 2026-12-23. | `drl_env/_actions_mana.py::_mana_timing_legal`; the test `test_white_multi::test_no_mana_abilities_during_a_resolution_decision` is skipped |
+| D-41 | Mana abilities are legal while a non-payment resolution decision is pending in the active player's main phase (605.3a allows them only with priority or during a payment). Owner, 2026-12-23. | `drl_env/_actions_mana.py::_mana_timing_legal`; the test `test_white_multi::test_no_mana_abilities_during_a_resolution_decision` fails by design |
 | D-51 | Cast Down may target a legendary creature: supertypes aren't modeled, so "nonlegendary" isn't checked. No legendary card is in the pool, so no game can see it. Owner, 2026-12-24: authorized until a legendary card joins the pool. | `black_cards.cast_cast_down` |
 | D-63 | Scry puts the cards the player sends to the bottom there in a random order, not one the player picks (701.22a: "on the bottom of your library in any order"). Which cards, and how many, stay the player's choice. Found 2026-12-24 in the event-site audit (see History). Owner, 2026-12-24: authorized, with a note at the code. | `handlers_library._finish_scry_surveil`; the test `test_colorless::test_scry_the_player_orders_the_cards_put_on_the_bottom` fails by design |
 | D-62 | A target that becomes illegal other than by leaving the battlefield (gains hexproof or shroud, stops being a creature) still counts as legal on resolution, where 608.2b re-checks every targeting requirement. No card in the pool can do that to a target, so no game can see it. Found 2026-12-24 while planning D-59. Owner, 2026-12-24: authorized until such a card joins the pool. | `casting.target_still_legal`; `stats.can_be_targeted` notes it |
 | I-05 | A player who draws from an empty library loses at once, mid-effect, not at the next state-based check (704.5b). Two players decking in one effect is not the draw 104.4a would make it: the first to draw loses. Owner, 2026-12-23. | `PlayerState.draw` |
-| — | Hybrid costs played as one colour: Slippery Bogle {G/U} as {G}, Abandon Attachments {1}{U/R} as {1}{U}, Burning-Tree Emissary {R/G}{R/G} as {R}{R}. Owner, 2026-07-31. Burning-Tree Emissary also adds {R}{R}, not {R}{G} (2026-08-02). | the catalog files; `test_characteristics.AUTHORIZED` (6 skipped tests) |
+| D-71 | Hybrid costs played as one colour: Slippery Bogle {G/U} as {G}, Abandon Attachments {1}{U/R} as {1}{U}, Burning-Tree Emissary {R/G}{R/G} as {R}{R}. Owner, 2026-07-31; the id given 2026-12-24, when its tests stopped skipping. Burning-Tree Emissary also adds {R}{R}, not {R}{G} (2026-08-02). | the catalog files; `test_characteristics.AUTHORIZED`: 6 tests, failing by design |
 
 ## History
 

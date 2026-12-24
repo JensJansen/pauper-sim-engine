@@ -37,7 +37,8 @@ def test_build_fixed_action_table_basic():
     assert not any(name.startswith(_TARGETING_PREFIXES) for name in fixed_names), (
         "fixed table must contain zero targeting actions"
     )
-    # NO-UNDO POLICY tripwire (todo/no_undo_policy.md): the engine must never
+    # NO-UNDO POLICY tripwire (the AUTHORIZED SIMPLIFICATION in
+    # drl_env/_actions_table.py): the engine must never
     # expose an action letting the agent reconsider/reverse an earlier
     # commitment -- an "Unassign Blocker" action would let the agent cycle
     # assign/unassign indefinitely, and no iteration cap exists anywhere in
@@ -135,7 +136,7 @@ def test_pointer_legal_mask_real_game_attack_block_choose_opponent():
 
 
 def test_no_undo_blocking_regression():
-    # NO-UNDO regression (todo/no_undo_policy.md): a committed blocker must
+    # NO-UNDO regression (see the tripwire above): a committed blocker must
     # never be offered as a pointer target again -- only "add more blockers"
     # or "Done blocking" remain legal. Hand-built to construct the
     # already-committed state and assert the negative. blocked_by/attackers

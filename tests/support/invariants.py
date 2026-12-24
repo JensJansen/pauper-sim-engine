@@ -8,8 +8,8 @@ card multiset (name -> count). Tokens (`name not in CARD_DEFS`) are created and 
 
 Card-conservation rule: for every seat and every real card name, the copies found across that seat's tracked zones
 (library, hand, battlefield, graveyard, exile, impulse) may never EXCEED the starting count -- a duplicated card is always a
-bug. The count may fall: exile is only tracked for castable cards (plot / madness), so a card exiled by a graveyard-hate
-effect, Masked Vandal or flashback simply leaves every tracked zone. That is not checked (it cannot be told from a lost card).
+bug. The count may fall, and a fall is not checked (it cannot be told from a lost card): an impulse card past its deadline
+is dropped from every tracked zone (game.turn.untap_step).
 """
 from collections import Counter
 

@@ -139,7 +139,7 @@ def speed_legal(state, speed):
     field describing the TURN's phase, not whichever player is being
     asked, so a non-turn player holding priority during the turn player's
     MAIN1/MAIN2 must still be refused (checked via state.turn_player_idx;
-    game.drl_env._land_drop_legal needs the identical check).
+    drl_env._actions_cast._land_drop_legal needs the identical check).
     YOUR_TURN carries the turn-ownership restriction alone, with no
     phase/stack restriction of its own."""
     if speed is Speed.SORCERY:
@@ -216,7 +216,8 @@ def untap_step(state):
     from .effects import undercity
     undercity.expire_until_next_turn(state)
     # Impulse cards past their "play until end of [this/your next] turn"
-    # deadline expire now, leaving the impulse zone untracked.
+    # deadline are dropped now: they leave the impulse zone and no other
+    # zone receives them.
     expired = [(cd.name, u) for (cd, u) in state.impulse if state.turn_number > u]
     if expired:
         state.impulse = [(cd, u) for (cd, u) in state.impulse if state.turn_number <= u]
@@ -387,7 +388,7 @@ def _run_priority_round_gen(state):
     itself, not by anything the payment did), begin_choose_permanent found
     zero legal targets for the sacrifice and fizzled with None, which its
     on_complete never expected (2026-08-27 production crash -- see
-    tests.game.catalog.test_black_cards.
+    tests/unit/game/catalog/test_black_cards.py::
     test_sac_cost_fodder_dying_mid_payment_crashes_the_resolve for the
     proven repro, and test_sac_cost_fodder_survives_mid_payment_via_the_
     real_priority_loop for the fix driven through this exact generator).

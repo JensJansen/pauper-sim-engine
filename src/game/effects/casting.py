@@ -102,7 +102,7 @@ def _log_target_fizzle(state, card_def, chosen_name_slot):
 # Foretell, "exile, then you may play THIS card") -- the returned object is
 # still new, but the linked ability references it across the change. No card
 # in this pool needs that tracking; add cross-zone object linkage here (and to
-# game.state.move_card's minting) if one arrives. See plans/object-identity-zone-model.md.
+# GameState.move_card's minting) if one arrives.
 def capture_any_target(state, target):
     """Cast/activation time: lock a resolution.begin_choose_any_target
     descriptor onto a concrete, identity-stable target to carry on the

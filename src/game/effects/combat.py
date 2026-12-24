@@ -404,8 +404,9 @@ def menace_block_incomplete(state):
     an illegal block declaration (509.1c: 0 or 2+, never 1). drl_env
     forbids the defender from finishing ("Done blocking") while this
     holds -- declaration-time enforcement, not a post-hoc correction. No
-    undo exists (todo/no_undo_policy.md), so the only way forward once a
-    menace attacker has one committed blocker is to add a second.
+    undo exists (the AUTHORIZED SIMPLIFICATION in drl_env/_actions_table.py),
+    so the only way forward once a menace attacker has one committed
+    blocker is to add a second.
 
     If none is available, game.turn._declare_blockers_gen's own zero-
     legal-actions check abandons the declaration; enforce_menace below then

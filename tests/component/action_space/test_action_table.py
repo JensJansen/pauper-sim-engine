@@ -33,7 +33,8 @@ def _boggles_decklist():
 def test_plot_and_on_cast_trigger():
     # Exercises Plot and the on-cast trigger hook through the real _plot_legal/
     # _plot_execute/_cast_from_exile_legal/_cast_from_exile_execute functions.
-    # No real Plot/Guttersnipe card exists yet, so this temporarily injects
+    # A fake Plot spell and a fake on-cast trigger keep the test independent
+    # of the real ones (Highway Robbery's plot, Guttersnipe); it injects them
     # into the global game.CARD_DEFS/game.EFFECT_REGISTRY, saving/restoring both.
     _card_defs_backup = dict(game.CARD_DEFS)
     _filler_backup = game.EFFECT_REGISTRY[EffectId.FILLER]

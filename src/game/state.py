@@ -235,8 +235,8 @@ class PlayerState:
         self.pregame_actions = 0
 
         # Turns this player discarded to hand size at cleanup (per-turn
-        # count, not per card) -- a proxy for hoarding cards. Read by
-        # rl.rewards.deploy_reward.
+        # count, not per card) -- a proxy for hoarding cards. The policy repo
+        # observes the opponent's count (rl.decision.agent, capped at 7).
         self.cleanup_discard_turns = 0
 
         # Total mana LOST to rule 500.4's pool-empty over the whole game,
@@ -430,7 +430,7 @@ class GameState:
         # sacrifice fodder can't be claimed by an SBA mid-payment and leave
         # a later additional-cost choice with zero legal targets (2026-08-27
         # production crash -- cast_eviscerators_insight's own sacrifice
-        # fizzled to None mid-cast; see tests.game.catalog.test_black_cards.
+        # fizzled to None mid-cast; see tests/unit/game/catalog/test_black_cards.py::
         # test_sac_cost_fodder_dying_mid_payment_crashes_the_resolve).
         #
         # A counter, not a bool: begin_pay_cost can be reentered before the

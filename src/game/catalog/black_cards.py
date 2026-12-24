@@ -245,8 +245,8 @@ def cast_dread_return(state, card_def):
 def flashback_dread_return(state, inst):
     """Flashback: sacrifice three creatures instead of {2}{B}{B}. The target
     is chosen first (601.2c) and the sacrifice paid after (601.2h), so a
-    creature being sacrificed can't be the target. Dread Return exiles
-    afterward (untracked).
+    creature being sacrificed can't be the target. Dread Return is exiled
+    when it leaves the stack (702.34a).
 
     inst: the exact graveyard CardInstance being flashed back, removed by
     object identity."""

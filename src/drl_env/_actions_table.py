@@ -607,8 +607,8 @@ def _choose_name_rows(choosable_names, extra_choosable_names):
     # extra_choosable_names: card names that can be a "Choose: X" option
     # despite not being in this deck (nor its tokens), e.g. an opponent's
     # graveyard cards. The league passes none: choose_graveyard_card is a
-    # pointer target (drl_env.action_bridge). Kept as a general knob for
-    # scripts/migrate_pointer_graveyard.py; defaults to none. choosable_names
+    # pointer target (drl_env.action_bridge). Kept as a general knob (test_a1_purity
+    # builds a bigger table with it); defaults to none. choosable_names
     # itself also drives "Choose target: X (slot k)" and "Attack: X (slot k)"
     # below, both strictly this side's own battlefield permanents.
     choose_by_name = sorted(set(choosable_names) | set(extra_choosable_names))
@@ -908,8 +908,7 @@ def build_action_table(decklist, registry, token_card_defs=(),
     # Magic's declare-blockers is a single simultaneous action (509.1); this
     # engine linearizes it into one-creature-at-a-time picks with no way
     # back, by design, across the whole engine (no action anywhere lets the
-    # agent reconsider/reverse an earlier commitment -- see
-    # todo/no_undo_policy.md for the broader rationale).
+    # agent reconsider/reverse an earlier commitment).
     # An "Unassign Blocker" action would let assign/unassign cycle
     # indefinitely with turn_number never advancing (a real, observed
     # pathology -- tens of thousands of iterations in one boggles_mirror

@@ -310,7 +310,7 @@ def quirion_ranger_untap_resolve(state, permanent):
     Utopia Sprawl. Once the chosen Forest is bounced (the cost, paid via
     resolution.begin_choose_permanent), the untap is an activated ability
     on the stack: its target (any creature, either battlefield,
-    hexproof-aware) is locked at activation and fizzles if that creature
+    hexproof-aware; chosen after the cost, the open D-47) is locked at activation and fizzles if that creature
     has left the battlefield by then (608.2b) or is illegal. If the target
     was tapped, also discounts whatever mana it could have produced
     (mana.discount_departing_source)."""

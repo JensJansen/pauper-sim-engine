@@ -2,7 +2,7 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-found by a test gets the next free id (D-47 onward) and a row under "Open deviations". Its tests are marked
+gets the next free id (D-48 onward) and a row under "Open deviations". Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
 output names the id. When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance
 tests; `-m deviation` runs only the deviations.
@@ -12,7 +12,9 @@ below), 0 failed.
 
 ## Open deviations
 
-None.
+| ID | What | Rule | Engine | Tests |
+|---|---|---|---|---|
+| D-47 | Target order on activation: Barrels of Blasting Jelly, Blood Fountain, Makeshift Munitions, Quirion Ranger, the Map token. Nihil Spellbomb, Relic of Progenitus and Timberwatch Elf share the code path, but their costs hold no choice, so the order can't be seen. | 602.2b: activating follows 601.2b-i, so targets are chosen (601.2c) before the costs are paid (601.2h). This is the order D-43 gave casts. | the costs are paid first. For Barrels, Blood Fountain and the Map, `drl_env._actions_cast._activate_execute` pays the mana, then the card's resolve sacrifices it and only then opens the target pick. Makeshift Munitions' and Quirion Ranger's resolves pay their own costs ({1} and the sacrifice; the Forest) before the pick, so Makeshift Munitions can't target the creature it sacrifices. Found 2026-12-23 in the comment review, not by a test. **Awaiting the owner:** fix as D-43, or authorize. | none yet |
 
 ## Authorized deviations the suite accommodates
 

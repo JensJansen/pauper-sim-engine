@@ -368,7 +368,7 @@ def test_discount_departing_source_out_of_scope_kind_is_a_no_op():
 
 
 # Mana filters (Conduit Pylons / Barrels of Blasting Jelly / Chromatic Star)
-# are activated by the action layer (drl_env._filter_mana_*), whose own test
+# are activated by the action layer (drl_env._actions_mana._filter_mana_*), whose own test
 # lives with that code; their affordability (game.mana.Filter) is tested in
 # test_colorless_cards (test_can_pay_with_filters).
 

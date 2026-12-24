@@ -458,6 +458,8 @@ def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True):
 
 
 def _activate_execute(name, cost_key, resolve, taps=True):
+    # Pays the cost before resolve opens any target pick: the open deviation D-47 (tests/oracle/REPORT.md); 602.2b puts
+    # the targets first.
     def execute(state):
         def _proceed(state, p):
             # A {T} ability: p pays {T} too (its resolve taps it), so it is reserved from tapping for mana meanwhile.

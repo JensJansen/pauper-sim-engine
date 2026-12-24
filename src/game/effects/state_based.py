@@ -253,6 +253,6 @@ def cleanup_step(state):
     check_state_based_actions(state)  # logs stats_changed for any pump/debuff that just wore off
     n = max(0, len(state.hand) - HAND_SIZE_LIMIT)
     if n > 0:
-        # Hoarding proxy for rl.rewards.deploy_reward's loss band.
+        # Hoarding proxy; the policy repo observes it (rl.decision.agent).
         state.players[state.active_idx].cleanup_discard_turns += 1
     resolution.begin_discard(state, n, optional=False, on_complete=lambda s, _cards: None)

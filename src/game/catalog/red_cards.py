@@ -124,7 +124,7 @@ def _makeshift_munitions_legal(state, permanent):
 def makeshift_munitions_activate(state, permanent):
     """{1}, Sacrifice an artifact or creature: deal 1 damage to any target.
     Mana is paid, then the sacrifice, then the damage locks its target and
-    resolves on the stack."""
+    resolves on the stack (602.2b puts the target first: the open D-47)."""
     def _after_pay(st):
         def _on_sac(st2, _ok):
             _burn_choose_target_and_push(st2, permanent.card_def, 1, lambda s, c: None, reserves_hand_card=False, is_spell=False)

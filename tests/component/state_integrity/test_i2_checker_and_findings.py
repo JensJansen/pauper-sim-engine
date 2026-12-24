@@ -67,8 +67,8 @@ PLANTED = {
     "pool": lambda: (lambda st: (st.players[0].mana_pool.update({"R": -1}), st)[1])(_state()),
     "counter": lambda: (lambda st: (setattr(st.players[0], "lands_played_this_turn", -1), st)[1])(_state()),
     "casting_depth": lambda: (lambda st: (setattr(st, "casting_depth", 1), st)[1])(_state()),
-    "stack": lambda: (lambda st: (st.stack.append({"card_def": game.CARD_DEFS["Mountain"], "controller": 7, "is_spell": True,
-                                                    "reserves_hand_card": True}), st)[1])(_state()),
+    "stack": lambda: (lambda st: (st.stack.append({"card_def": game.CARD_DEFS["Mountain"], "controller": 7, "is_spell": True}),
+                               st)[1])(_state()),
     "perm": lambda: (lambda st: (setattr(st.players[0].battlefield[0], "damage_marked", -1), st)[1])(_state(["Kitchen Imp"])),
     "sba": _damaged_creature,
     "aura": _orphaned_aura,
@@ -88,6 +88,20 @@ def test_conservation_fires_on_a_duplicated_card():
     base = I.baseline(st)
     st.players[0].graveyard.append(CardInstance(game.CARD_DEFS["Mountain"], iid=5))  # a second Mountain from nowhere
     assert "conservation" in _ids(st, base)
+
+
+def test_conservation_fires_on_a_lost_card_at_priority_only():
+    st = _state(["Kitchen Imp"], gy0=["Lightning Bolt"])
+    base = I.baseline(st)
+    st.players[0].graveyard.clear()  # the Bolt is in no zone and not on the stack: lost (D-53/D-54 dropped cards so)
+    assert "conservation" in _ids(st, base)
+    st.casting_depth = 1  # mid-cast a card from another zone is in none for a moment: not checked then
+    st.mana_subdecision = {"kind": "spend"}
+    assert "conservation" not in _ids(st, base)
+    st.casting_depth, st.mana_subdecision = 0, None
+    st.stack.append({"card_def": game.CARD_DEFS["Lightning Bolt"], "card": game.CARD_DEFS["Lightning Bolt"],
+                     "controller": 0, "is_spell": True, "is_copy": False})
+    assert "conservation" not in _ids(st, base)  # it's a spell on the stack
 
 
 def test_every_invariant_id_the_corpus_test_lists_can_be_planted():

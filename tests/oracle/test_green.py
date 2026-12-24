@@ -800,6 +800,64 @@ def test_avenging_hunter_takes_initiative_and_ventures():
     assert "Plains" in g.hand_names()
 
 
+# Undercity (the Initiative's dungeon). 309.4c: each room's ability is a triggered ability, "When you move your venture
+# marker into this room, ...", controlled by the dungeon's owner. D-59: they used to resolve inside the venture.
+def _venture_from(g, room):
+    """My upkeep venture with the initiative, from `room`; returns once the venture itself has resolved."""
+    g.state.initiative_idx = 0
+    g.me.dungeon_room = room
+    g.enter_phase(Phase.UPKEEP)
+    assert g.stack_names() == ["The Initiative"]
+    g.pass_()
+    g.pass_()
+
+
+def test_undercity_forge_ability_uses_the_stack_and_can_be_answered():  # D-59
+    g = Game(me=seat(bf=["Llanowar Elves"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
+    _venture_from(g, "Secret Entrance")
+    g.choose("Enter room: Forge")
+    g.pick(g.perm("Llanowar Elves"))  # targeted as the ability goes on the stack
+    assert g.stack_names() == ["Undercity"] and not g.perm("Llanowar Elves").counters
+    g.as_opponent_priority()
+    g.cast("Cast Lightning Bolt", g.perm("Llanowar Elves"))
+    g.resolve()
+    assert g.perm("Llanowar Elves") is None and not g.state.stack  # its target gone, the ability does nothing
+
+
+def test_undercity_forge_on_a_warded_creature_is_countered_unless_paid():  # D-59
+    g = Game(me=seat(), opp=seat(bf=["Tolarian Terror"]))
+    _venture_from(g, "Secret Entrance")
+    g.choose("Enter room: Forge")
+    g.pick(g.opp_perm("Tolarian Terror"))
+    g.resolve("Don't pay (unless)")
+    assert not g.opp_perm("Tolarian Terror").counters and not g.state.stack
+
+
+def test_undercity_room_ability_with_no_legal_target_is_removed():  # D-59, 603.3d
+    g = Game(me=seat())
+    _venture_from(g, "Secret Entrance")
+    g.choose("Enter room: Forge")
+    assert g.pending is None and not g.state.stack and g.me.dungeon_room == "Forge"
+
+
+def test_undercity_trap_targets_a_player_as_it_goes_on_the_stack():  # D-59
+    g = Game(me=seat())
+    _venture_from(g, "Forge")
+    g.choose("Enter room: Trap!")
+    g.choose("Target: opponent")
+    assert g.stack_names() == ["Undercity"] and g.state.stack[0]["targets"] == (("player", 1),)
+    g.resolve()
+    assert g.opp.life_total == 15
+
+
+def test_undercity_is_completed_only_once_its_last_room_ability_left_the_stack():  # D-59, 704.5t
+    g = Game(me=seat(library=["Llanowar Elves"] + ["Forest"] * 12))
+    _venture_from(g, "Archives")
+    assert g.stack_names() == ["Undercity"] and g.me.dungeon_room == "Throne of the Dead Three"
+    g.resolve("Choose: Llanowar Elves")
+    assert g.perm("Llanowar Elves").counters["+1/+1"] == 3 and g.me.dungeon_room is None
+
+
 def test_eldrazi_spawn_offered_during_an_open_payment():
     """Window 1 (an open payment, 601.2g/605.3a) allows every mana ability; the Spawn's sacrifice is one."""
     g = Game(me=seat(bf=["Forest", "Island", "Swamp"], hand=["Malevolent Rumble", "Chromatic Star"], library=["Plains"] * 5))

@@ -166,12 +166,13 @@ def replay_fork(game_id, k):
     return out
 
 
-def play_games(on_decision, games_per_pair=1, decks=None, seed=0, policy=uniform_policy, horizon=HORIZON, pairs=None):
+def play_games(on_decision, games_per_pair=1, decks=None, seed=0, policy=uniform_policy, horizon=HORIZON, pairs=None,
+               pool=None):
     """Plays the games; calls on_decision(state, seat, deck, dec, legal_idx, ctxs, tables) at each non-pregame
     decision BEFORE the chosen action runs (`CURRENT` names the game, its trace so far and the decision index).
-    Returns (games_played, errors)."""
+    pool: a support.pool.build_pool result, default the coverage decks. Returns (games_played, errors)."""
     global CURRENT
-    pool = build_pool()
+    pool = build_pool() if pool is None else pool
     decklists = pool[0]
     names = sorted(decklists) if decks is None else list(decks)
     pairs = pairs if pairs is not None else [(a, b) for a in names for b in names]

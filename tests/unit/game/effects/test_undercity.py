@@ -30,7 +30,9 @@ def _venture_to_secret_entrance():
     state.players[0].library = [basic, CardDef("X", CardType.SORCERY, {}, EffectId.FILLER)]
     take_initiative(state, 0)
     promote_triggers_to_stack(state)
-    resolve_top_of_stack(state)
+    resolve_top_of_stack(state)  # the venture
+    promote_triggers_to_stack(state)
+    resolve_top_of_stack(state)  # Secret Entrance's room ability
     resolution.execute_search_fetch_option(state, "Forest")
     return state
 
@@ -46,8 +48,11 @@ def test_take_initiative_and_secret_entrance():
     assert state.initiative_idx == 0
     promote_triggers_to_stack(state)
     assert len(state.stack) == 1  # the venture trigger
-    resolve_top_of_stack(state)   # venture -> Secret Entrance -> begin_search_fetch
-    assert state.players[0].dungeon_room == "Secret Entrance"
+    resolve_top_of_stack(state)   # venture -> Secret Entrance, whose room ability triggers (309.4c)
+    assert state.players[0].dungeon_room == "Secret Entrance" and not state.stack
+    promote_triggers_to_stack(state)
+    assert [e["card_def"].name for e in state.stack] == ["Undercity"]  # the room ability, from the dungeon card
+    resolve_top_of_stack(state)   # -> begin_search_fetch
     assert state.pending_resolution["kind"] == "search_fetch"
     resolution.execute_search_fetch_option(state, "Forest")
     assert basic in state.players[0].hand
@@ -88,6 +93,8 @@ def test_combat_damage_take_initiative_then_ventures_to_secret_entrance():
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)  # venture resolves: first-time venturer -> Secret Entrance
     assert state.players[0].dungeon_room == "Secret Entrance"
+    promote_triggers_to_stack(state)
+    resolve_top_of_stack(state)  # its room ability
     assert state.pending_resolution["kind"] == "search_fetch"
     resolution.execute_search_fetch_option(state, "Forest")
     assert basic in state.players[0].hand
@@ -103,8 +110,11 @@ def test_branch_choice_forge_puts_counters_on_creature():
     assert set(choose_room_options(state)) == {"Forge", "Lost Well"}
     execute_choose_room_option(state, "Forge")
     assert state.players[0].dungeon_room == "Forge"
+    promote_triggers_to_stack(state)  # Forge's ability chooses its target as it goes on the stack
     assert state.pending_resolution["kind"] == "choose_any_target"
     resolution.execute_choose_any_target_creature(state, 0, "Bear", 1)
+    assert "+1/+1" not in creature.counters and [e["card_def"].name for e in state.stack] == ["Undercity"]
+    resolve_top_of_stack(state)
     assert creature.counters["+1/+1"] == 2
 
 
@@ -132,7 +142,8 @@ def test_throne_places_creature_with_counters_and_hexproof():
     state.turn_number = 2
     lib_creature = CardDef("Giant", CardType.CREATURE, {"G": 1}, EffectId.FILLER, power=3, toughness=3)
     state.players[0].library = [lib_creature] + [CardDef(f"L{i}", CardType.LAND, None, EffectId.FILLER) for i in range(9)]
-    _room_throne(state, 0)
+    _room_throne(state, 0)  # places the ability
+    resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "throne_reveal"
     execute_throne_reveal_option(state, "Giant")
     giant = next(p for p in state.players[0].battlefield if p.card_def.name == "Giant")

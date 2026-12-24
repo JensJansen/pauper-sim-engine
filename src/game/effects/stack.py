@@ -112,10 +112,9 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     currently being targeted" to the agent; never read by resolution logic
     itself.
 
-    A pushed card stays in its origin zone until `resolve` moves it, so a
-    paid-but-unresolved card still reads as "in hand" -- drl_env.
-    _hand_count_available and resolution.discard_options both subtract
-    same-named stack entries still reserving a hand card.
+    A card cast from hand leaves it here, as it goes on the stack (below); one
+    cast from another zone has already left that zone. So no hand count
+    subtracts the stack: a same-named card still in hand is another copy.
 
     reserves_hand_card=False when the card isn't awaiting removal from the
     caster's hand: Flashback/reanimate, Escape, Plot/Adventure/Madness
@@ -153,16 +152,26 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
             on_cast_trigger(state, cast["card"])
     if state.casting_depth > 0:
         state.casting_depth -= 1
-    state.stack.append({
+    entry = {
         "card_def": card_def, "resolve": resolve, "controller": state.active_idx,
-        "reserves_hand_card": reserves_hand_card, "is_spell": is_spell,
+        "is_spell": is_spell,
         # Flashback (702.34): exiled on resolve, not put into the graveyard.
         "exiles_on_resolve": exiles_on_resolve,
         "targets": tuple(targets),
         # A copy of a spell (Chain Lightning's) is no card: countered, it ceases to exist (707.10a).
         "is_copy": is_copy,
         "card": card if card is not None else card_def,
-    })
+    }
+    state.stack.append(entry)
+    # A Ward trigger (casting._maybe_trigger_ward) queued as this object's
+    # targets were chosen, before the object existed, counters "it": this
+    # entry, wherever later triggers land between the two (D-58). Every
+    # targeting object is pushed right after its targets are chosen, so the
+    # unlinked Ward triggers are its own.
+    for pl in state.players:
+        for t in pl.trigger_queue:
+            if t["type"] == "ward" and t["countering"] is None:
+                t["countering"] = entry
     # A cast spell leaves hand the instant it goes on the stack and never
     # re-enters it -- prevents casting a second copy while this one still
     # sits on the stack. reserves_hand_card=False has already left its
@@ -190,25 +199,25 @@ def push_ability_to_stack(state, source_card_def, effect):
 
 
 def counter_spell(state, entry):
-    """Counter a spell: remove its entry from the stack so it never
-    resolves, and send its card to its owner's graveyard (701.6a) --
-    whichever zone it was cast from (hand, or exile/graveyard for madness,
-    Plot, Escape), since it left that zone as it was cast; a hand card
-    still reserved in hand is taken out of it first. A flashback spell is
-    exiled instead, and a copy ceases to exist. No-op if the entry already
-    left the stack.
+    """Counter a spell or ability (701.6a): remove its entry from the stack
+    so it never resolves. A countered spell's card goes to its owner's
+    graveyard -- whichever zone it was cast from (hand, or exile/graveyard
+    for madness, Plot, Escape), since it left that zone as it was cast (a
+    copy of it still in hand is another card, D-54). A flashback spell is
+    exiled instead, and a copy ceases to exist. A countered ability just
+    leaves the stack, its source staying where it is (Ward countering Quirion
+    Ranger's ability, D-57). No-op if the entry already left the stack.
     Returns True iff it actually countered something."""
     if entry not in state.stack:
         return False
     state.stack.remove(entry)
     cd = entry.get("card", entry["card_def"])  # the physical card (an Omen / Prototype spell's own card)
     controller = state.players[entry["controller"]]
-    if entry.get("exiles_on_resolve"):
-        controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)
-    elif not entry.get("is_copy"):
-        if entry.get("reserves_hand_card") and cd in controller.hand:
-            controller.hand.remove(cd)
-        state.move_card(cd, controller.graveyard)
+    if entry.get("is_spell") and not entry.get("is_copy"):
+        if entry.get("exiles_on_resolve"):
+            controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)
+        else:
+            state.move_card(cd, controller.graveyard)
     state.log_event("countered", card=cd.name, controller=entry["controller"])
     return True
 

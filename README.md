@@ -153,5 +153,6 @@ git config core.hooksPath .githooks # pre-commit: ruff; pre-push: unit tier
 ## Tests and lint
 
 See [tests/README.md](tests/README.md). `pytest tests/unit` is seconds; `pytest tests/component` is the action-space suite
-(corpus of seeded random-legal games over the coverage decks, an independent rules oracle, exhaustive searches).
+(corpus of seeded random-legal games over the coverage decks, an independent rules oracle, exhaustive searches) and the
+state-integrity suite (whole-state invariants over the same self-play, plus the real 4-of decks).
 `ruff check src tests` must report "All checks passed!" (bug-finding and dead-code rules only; config in `pyproject.toml`).

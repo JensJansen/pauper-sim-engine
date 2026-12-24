@@ -6,10 +6,11 @@ state only (no drl_env, no mask), and shares no code with the engine's own bookk
 `baseline(state)` is taken once at the first decision and carries what conservation needs: each seat's starting
 card multiset (name -> count). Tokens (`name not in CARD_DEFS`) are created and destroyed freely and are not counted.
 
-Card-conservation rule: for every seat and every real card name, the copies found across that seat's tracked zones
-(library, hand, battlefield, graveyard, exile, impulse) may never EXCEED the starting count -- a duplicated card is always a
-bug. The count may fall, and a fall is not checked (it cannot be told from a lost card): an impulse card past its deadline
-is dropped from every tracked zone (game.turn.untap_step).
+Card-conservation rule: for every seat and every real card name, the copies found across that seat's zones (library,
+hand, battlefield, graveyard, exile, impulse) and its spells on the stack may never EXCEED the starting count -- a
+duplicated card is always a bug. At priority (no choice open, no cast in flight) they may never fall short of it either:
+a card held by a choice (the cards a scry is looking at) or cast from another zone is in none of them for a moment, but no
+card ever leaves the game (an expired impulse card stays in exile, D-60), so a shortfall there is a lost card.
 """
 from collections import Counter
 
@@ -46,6 +47,15 @@ def _zone_counts(state, seat):
     return {n: k for n, k in c.items() if not is_token(n)}
 
 
+def _held_counts(state, seat):
+    """_zone_counts plus the seat's spells on the stack (the physical card; a copy is no card, an ability none)."""
+    c = Counter(_zone_counts(state, seat))
+    for e in state.stack:
+        if e["controller"] == seat and e.get("is_spell") and not e.get("is_copy") and not is_token(e["card"].name):
+            c[e["card"].name] += 1
+    return c
+
+
 def check(state, base):
     out = []
     add = lambda inv, msg: out.append((inv, msg))  # noqa: E731
@@ -63,6 +73,8 @@ def check(state, base):
     for e in state.stack:
         if not 0 <= e["controller"] < n:
             add("stack", f"entry {e['card_def'].name} controller {e['controller']}")
+
+    at_priority = state.pending_resolution is None and state.casting_depth == 0 and state.mana_subdecision is None
 
     # ---- per-player facts -----------------------------------------------------------------------------------------
     seen_objs = {}
@@ -111,13 +123,16 @@ def check(state, base):
                     add("combat", f"{who}: blocker {b!r} is not on any battlefield")
 
         # ---- conservation -----------------------------------------------------------------------------------------
-        zones = _zone_counts(state, seat)
-        for nm, k in zones.items():
+        held = _held_counts(state, seat)
+        for nm, k in held.items():
             if k > base[seat].get(nm, 0):
                 add("conservation", f"{who}: {k} x {nm} but the deck started with {base[seat].get(nm, 0)} (duplicated)")
+        if at_priority:
+            for nm, k in base[seat].items():
+                if held.get(nm, 0) < k:
+                    add("conservation", f"{who}: {held.get(nm, 0)} x {nm} but the deck started with {k} (lost)")
 
     # ---- auras point at something that is still there ------------------------------------------------------------
-    at_priority = state.pending_resolution is None and state.casting_depth == 0 and state.mana_subdecision is None
     on_bf = {id(p) for pl in state.players for p in pl.battlefield}
     for pl in state.players:
         for p in pl.battlefield:

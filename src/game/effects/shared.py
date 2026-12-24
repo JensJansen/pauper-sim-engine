@@ -59,7 +59,8 @@ def impulse_exile(state, n, until_next_turn=False):
     """Exile the top n cards of the active player's library into the impulse
     zone, playable until a deadline: end of this turn (until_next_turn=False)
     or end of the player's next turn (True). Deadline is stored as an
-    absolute turn_number; game.turn.untap_step prunes expired entries.
+    absolute turn_number; game.turn.untap_step moves an expired entry into
+    exile, where it stays (D-60).
     Returns the exiled cards."""
     deadline = state.turn_number + (len(state.players) if until_next_turn else 0)
     exiled = state.library[:n]

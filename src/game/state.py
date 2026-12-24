@@ -144,8 +144,9 @@ class PlayerState:
 
         # Impulse zone: cards exiled "you may play until end of [this/your
         # next] turn" (Reckless Impulse, etc). list of (card_def,
-        # playable_until_turn_number); pruned by game.turn.untap_step once
-        # past the deadline. Distinct from `exile` since impulse expires.
+        # playable_until_turn_number). They are exiled face up all along; this
+        # zone only carries the play permission, and game.turn.untap_step moves
+        # a card into `exile` once that has expired (D-60).
         self.impulse = []
 
         # list[dict], each {"type": "decision"|"automatic", "kind": str, ...}.
@@ -169,7 +170,8 @@ class PlayerState:
         # Undercity dungeon progress (The Initiative / Avenging Hunter): room
         # name currently occupied, or None. game.effects.undercity's
         # "venture" enters at Secret Entrance when None, else advances;
-        # cleared once the final room (Throne of the Dead Three) completes.
+        # cleared once the final room's (Throne of the Dead Three's) ability
+        # has left the stack (undercity.remove_completed_dungeons, 704.5t).
         self.dungeon_room = None
 
         self.decked_out = False

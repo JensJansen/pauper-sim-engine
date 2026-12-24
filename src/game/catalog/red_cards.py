@@ -451,8 +451,13 @@ def cast_highway_robbery_from_exile(state, card_def):
 
 
 def _grab_the_prize_extra_legal(state):
-    """Additional-cost discard needs a card in hand besides the one cast."""
-    return sum(resolution.available_hand_counts(state).values()) >= 2
+    """Additional-cost discard needs a card in hand besides the one cast. Before
+    the cast that card still counts; while it is cast, available_hand_counts
+    already leaves it out (cast_in_flight["from_hand"]), so one card is enough
+    (D-61: asking for two there left no mana source usable beside a Treasure)."""
+    cast = state.cast_in_flight
+    casting = cast is not None and cast.get("from_hand")
+    return sum(resolution.available_hand_counts(state).values()) >= (1 if casting else 2)
 
 
 def _grab_the_prize_effect(state, discarded_cards):

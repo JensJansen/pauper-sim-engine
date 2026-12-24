@@ -77,10 +77,11 @@ def play_land_from_hand(state, card_def):
 
 def cast_permanent_from_hand(state, card_def):
     """Artifacts/creatures with no additional cost beyond mana and no target
-    choices. Run as the spell's resolve off the stack -- the card already
-    left hand at cast, so the `if in hand` guard is a no-op there (and
-    still lets a self-check call this directly)."""
-    if card_def in state.hand:
+    choices. Run as the spell's resolve off the stack, where the card already
+    left hand at cast (push_to_stack): only a direct call (a self-check) takes
+    it out of hand here. Hands hold interned CardDefs, so the resolving spell
+    must not touch a second copy still in hand (D-53)."""
+    if card_def is not state.resolving_card and card_def in state.hand:
         state.hand.remove(card_def)
     return enters_battlefield(state, card_def, from_zone="hand")
 
@@ -123,9 +124,9 @@ def _maybe_trigger_ward(state, permanent):
     """Ward (Tolarian Terror): "Whenever this becomes the target of a spell
     or ability an opponent controls, counter it unless that player pays
     [cost]." Fires only when the chooser is an opponent of the permanent's
-    controller. Queues a "ward" trigger carrying the payer and cost; it
-    lands above the triggering spell and makes the payer pay-or-be-
-    countered."""
+    controller. Queues a "ward" trigger carrying the payer and cost;
+    push_to_stack links it to the spell or ability once that is on the
+    stack ("countering", D-58), and the payer pays or it is countered."""
     ward = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("ward")
     if ward is None:
         return
@@ -137,7 +138,7 @@ def _maybe_trigger_ward(state, permanent):
     # player proxy), since Ward belongs to the Warded creature's controller,
     # not the caster who is state.active_idx right now.
     state.players[controller].trigger_queue.append(
-        {"type": "ward", "card_def": permanent.card_def, "payer_idx": caster_idx, "cost": ward}
+        {"type": "ward", "card_def": permanent.card_def, "payer_idx": caster_idx, "cost": ward, "countering": None}
     )
     state.log_event("ward_triggered", permanent=(permanent.card_def.name, permanent.slot), payer=caster_idx)
 
@@ -185,10 +186,8 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
         captured = capture_any_target(state, target_descriptor)
 
         def _resolve(state, card_def):
-            # Resolving off the stack: already left hand at cast, must not
-            # re-enter it. Target was locked at cast (captured).
-            if card_def in state.hand:
-                state.hand.remove(card_def)
+            # Resolving off the stack: the card left hand at cast (push_to_stack), so a copy still in hand is another
+            # card (D-53). Target was locked at cast (captured).
             if captured is None or not target_still_legal(state, captured):
                 if no_target_fallback is not None:
                     no_target_fallback(state, card_def)

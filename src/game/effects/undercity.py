@@ -8,7 +8,12 @@ holder queues a "take the initiative" trigger for the attacker
 (combat.combat_damage_step, CR 722.2); initiative_idx only flips once that
 trigger resolves.
 
-This module owns the pure logic: take_initiative, venture + room effects,
+Each room's ability is a triggered ability (309.4c): entering a room queues
+it, it goes on the stack like any trigger (its targets chosen then), and the
+dungeon is completed only once its last room's ability has left the stack
+(remove_completed_dungeons, 704.5t; D-59).
+
+This module owns the pure logic: take_initiative, venture + room abilities,
 and the two "until your next turn" durations (Arena's Goad, Throne's
 hexproof), expired by expire_until_next_turn. Combat-facing pieces --
 menace blocking, goad's forced attack -- live in game.effects.combat.
@@ -17,6 +22,7 @@ Real Undercity dungeon (Scryfall); branching room graph in _DUNGEON below."""
 
 from . import casting
 from .shared import find_to_hand, shuffle_library
+from .stack import push_to_stack
 from .stats import can_be_targeted
 from .tokens import SKELETON_TOKEN_CARD_DEF, TREASURE_TOKEN_CARD_DEF, create_token
 from .win_check import lose_life
@@ -28,6 +34,9 @@ from ..cards import CardDef, CardType
 # index + choosable-name action for it.
 _INITIATIVE_CARD = CardDef("The Initiative", CardType.ENCHANTMENT, None, None)
 INITIATIVE_MARKER_CARD = _INITIATIVE_CARD
+# Label for a room ability's stack entry: its source is the dungeon card
+# (309.4c), in the command zone.
+UNDERCITY_CARD = CardDef("Undercity", CardType.ENCHANTMENT, None, None)
 
 ENTRANCE = "Secret Entrance"
 _TERMINAL = "Throne of the Dead Three"
@@ -83,11 +92,11 @@ def queue_venture(state, player_idx):
 def venture(state, player_idx):
     """Resolve one venture: advance the player one room (enter at Secret
     Entrance if not in the dungeon), letting them pick when the current
-    room branches. Called with active_idx already == player_idx."""
+    room branches. Called with active_idx already == player_idx. On the
+    last room, the venture completes the dungeon and starts a new one
+    (309.5b) -- also before remove_completed_dungeons has."""
     cur = state.players[player_idx].dungeon_room
-    # _enter_room clears dungeon_room to None on completing the terminal
-    # room, so a later venture re-enters at Secret Entrance.
-    nexts = (ENTRANCE,) if cur is None else _DUNGEON[cur]
+    nexts = (ENTRANCE,) if cur in (None, _TERMINAL) else _DUNGEON[cur]
     if len(nexts) == 1:
         _enter_room(state, player_idx, nexts[0])
     else:
@@ -95,11 +104,33 @@ def venture(state, player_idx):
 
 
 def _enter_room(state, player_idx, room):
-    # Completing the terminal room clears dungeon_room to None, so the next
-    # venture starts a new run.
-    state.players[player_idx].dungeon_room = None if not _DUNGEON[room] else room
+    """Move the marker into `room` and trigger its room ability (309.4c),
+    which goes on the stack the next time a player would get priority."""
+    state.players[player_idx].dungeon_room = room
     state.log_event("undercity_enter_room", player_idx=player_idx, room=room)
+    state.players[player_idx].trigger_queue.append(
+        {"type": "room", "card_def": UNDERCITY_CARD, "room": room, "player_idx": player_idx})
+
+
+def place_room_ability(state, room, player_idx):
+    """Put a triggered room ability on the stack (triggers.py's placement,
+    active_idx == its controller): a targeting room chooses its target now
+    (603.3d), the others push at once."""
     _ROOM_EFFECTS[room](state, player_idx)
+
+
+def remove_completed_dungeons(state):
+    """704.5t: a dungeon whose marker is on its last room is removed
+    (completed) once no room ability it triggered is still waiting to go on
+    the stack or on it. Not while a decision is open: a room ability may be
+    resolving, or being placed (order_triggers)."""
+    if state.pending_resolution is not None:
+        return
+    for idx, pl in enumerate(state.players):
+        if (pl.dungeon_room == _TERMINAL and not any(t["type"] == "room" for t in pl.trigger_queue)
+                and not any(e["card_def"] is UNDERCITY_CARD and e["controller"] == idx for e in state.stack)):
+            pl.dungeon_room = None
+            state.log_event("dungeon_completed", player_idx=idx)
 
 
 def begin_choose_room(state, options, on_complete):
@@ -117,23 +148,27 @@ def execute_choose_room_option(state, name):
     resolution.complete_resolution(state, name)
 
 
-# --- room effects (active_idx == the venturer throughout) ---
+# --- room abilities: each places its stack entry (active_idx == its controller, the venturer) ---
 
-def _room_secret_entrance(state, player_idx):
-    """Search your library for a basic land card, reveal it, put it into
-    your hand, then shuffle."""
-    resolution.begin_search_fetch(
-        state, lambda c: c.card_type == CardType.LAND and c.extra.get("basic"), find_to_hand,
-    )
+def _push(state, resolve, targets=()):
+    push_to_stack(state, UNDERCITY_CARD, resolve, reserves_hand_card=False, is_spell=False, targets=targets)
 
 
-def _room_forge(state, player_idx):
-    """Put two +1/+1 counters on target creature."""
+def _target_creature_then_push(state, player_idx, effect):
+    """"... target creature": chosen as the ability goes on the stack (Ward
+    triggers then, casting.capture_any_target); with none it is removed
+    (603.3d). `effect(state, permanent)` runs if the target is still legal
+    on resolution (608.2b)."""
     def _on_target(state, target):
         captured = casting.capture_any_target(state, target)
-        if captured is not None and captured[0] == "creature":
-            perm = captured[1]
-            perm.counters["+1/+1"] = perm.counters.get("+1/+1", 0) + 2
+        if captured is None:
+            return
+
+        def _resolve(state, card_def):
+            if casting.target_still_legal(state, captured):
+                effect(state, captured[1])
+
+        _push(state, _resolve, (captured,))
 
     resolution.begin_choose_any_target(
         state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, player_idx),
@@ -141,48 +176,59 @@ def _room_forge(state, player_idx):
     )
 
 
+def _room_secret_entrance(state, player_idx):
+    """Search your library for a basic land card, reveal it, put it into
+    your hand, then shuffle."""
+    _push(state, lambda s, cd: resolution.begin_search_fetch(
+        s, lambda c: c.card_type == CardType.LAND and c.extra.get("basic"), find_to_hand,
+    ))
+
+
+def _room_forge(state, player_idx):
+    """Put two +1/+1 counters on target creature."""
+    def _counters(state, perm):
+        perm.counters["+1/+1"] = perm.counters.get("+1/+1", 0) + 2
+
+    _target_creature_then_push(state, player_idx, _counters)
+
+
 def _room_lost_well(state, player_idx):
     """Scry 2."""
-    resolution.begin_scry_surveil(state, "scry", 2, on_complete=lambda s: None)
+    _push(state, lambda s, cd: resolution.begin_scry_surveil(s, "scry", 2, on_complete=lambda st: None))
 
 
 def _room_trap(state, player_idx):
     """Target player loses 5 life."""
     def _on_player(state, idx):
-        original = state.active_idx
-        state.active_idx = idx  # lose_life always hits the active player -- flip to the target
-        lose_life(state, 5, reason="undercity_trap")
-        state.active_idx = original
+        def _resolve(state, card_def):
+            original = state.active_idx
+            state.active_idx = idx  # lose_life always hits the active player -- flip to the target
+            lose_life(state, 5, reason="undercity_trap")
+            state.active_idx = original
+
+        _push(state, _resolve, (("player", idx),))
 
     resolution.begin_choose_target_player(state, _on_player)
 
 
 def _room_arena(state, player_idx):
     """Goad target creature."""
-    def _on_target(state, target):
-        captured = casting.capture_any_target(state, target)
-        if captured is not None and captured[0] == "creature":
-            apply_goad(state, captured[1], player_idx)
-
-    resolution.begin_choose_any_target(
-        state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, player_idx),
-        _on_target, allow_players=False,
-    )
+    _target_creature_then_push(state, player_idx, lambda s, perm: apply_goad(s, perm, player_idx))
 
 
 def _room_stash(state, player_idx):
     """Create a Treasure token."""
-    create_token(state, TREASURE_TOKEN_CARD_DEF)
+    _push(state, lambda s, cd: create_token(s, TREASURE_TOKEN_CARD_DEF))
 
 
 def _room_archives(state, player_idx):
     """Draw a card."""
-    state.draw(1)
+    _push(state, lambda s, cd: s.draw(1))
 
 
 def _room_catacombs(state, player_idx):
     """Create a 4/1 black Skeleton creature token with menace."""
-    create_token(state, SKELETON_TOKEN_CARD_DEF)
+    _push(state, lambda s, cd: create_token(s, SKELETON_TOKEN_CARD_DEF))
 
 
 def begin_throne_reveal(state, n, on_complete):
@@ -228,7 +274,7 @@ def _room_throne(state, player_idx):
         perm.flags["throne_hexproof"] = True  # read as hexproof by stats.creature_keywords
         perm.flags["throne_hexproof_turn"] = state.turn_number  # expires at this player's NEXT turn
 
-    begin_throne_reveal(state, 10, _place)
+    _push(state, lambda s, cd: begin_throne_reveal(s, 10, _place))
 
 
 _ROOM_EFFECTS = {

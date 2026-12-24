@@ -70,21 +70,22 @@ def _trigger_resolve(entry):
             undercity.venture(state, player_idx)
         return resolve
     if entry["type"] == "ward":
-        # Ward (Tolarian Terror): queued by casting._maybe_trigger_ward.
-        # Promoted above the triggering spell, so on resolution that spell
-        # is state.stack[-1]. payer_idx pays the ward cost or the spell is
-        # countered; fizzles if the spell already left the stack.
+        # Ward (Tolarian Terror): queued by casting._maybe_trigger_ward and
+        # linked by push_to_stack to the spell or ability that targeted
+        # ("countering"; not the top of the stack, which another trigger can
+        # hold, D-58). payer_idx pays the ward cost or that object is
+        # countered; nothing happens if it already left the stack.
         payer_idx = entry["payer_idx"]
         cost = entry["cost"]
 
         def resolve(state, card_def):
-            if not state.stack:
+            countering = entry["countering"]
+            if not any(e is countering for e in state.stack):
                 return
-            spell_entry = state.stack[-1]
 
             def _on_pay(state, paid):
                 if not paid:
-                    counter_spell(state, spell_entry)
+                    counter_spell(state, countering)
 
             resolution.begin_pay_unless(state, payer_idx, cost, _on_pay)
         return resolve
@@ -181,19 +182,25 @@ def promote_triggers_to_stack(state):
     is set to each group's owner for the duration of its placement (so
     push_to_stack's controller stamp is correct) and restored after.
 
-    A targeting ETB/LTB (_promotion_targets) is placed differently: instead
-    of pushing a plain resolve, its own etb_trigger/ltb_trigger hook runs at
-    placement, opening target selection. Mixed with plain triggers for the
-    same owner, all go through one begin_order_triggers choice."""
+    A targeting ETB/LTB (_promotion_targets) and an Undercity room ability
+    are placed differently: instead of pushing a plain resolve, the entry's
+    "place" runs at placement -- the ETB/LTB's own etb_trigger/ltb_trigger
+    hook, or undercity.place_room_ability -- choosing any targets and
+    pushing the ability itself. Mixed with plain triggers for the same
+    owner, all go through one begin_order_triggers choice."""
     original_active_idx = state.active_idx
     player_indices = [original_active_idx]
     if len(state.players) > 1:
         player_indices.append(1 - original_active_idx)
 
     def _entry_for(e):
+        if e["type"] == "room":
+            from . import undercity  # lazy: undercity pulls in casting/tokens, above this module
+            return {"card_def": e["card_def"],
+                    "place": lambda s: undercity.place_room_ability(s, e["room"], e["player_idx"])}
         if _promotion_targets(e):
-            hook = "etb_trigger" if e["type"] == "etb" else "ltb_trigger"
-            return {"card_def": e["card_def"], "permanent": e["permanent"], "targeting": True, "hook": hook}
+            hook = registry.EFFECT_REGISTRY[e["card_def"].effect_id]["etb_trigger" if e["type"] == "etb" else "ltb_trigger"]
+            return {"card_def": e["card_def"], "place": lambda s: hook(s, e["permanent"])}
         return {"card_def": e["card_def"], "resolve": _trigger_resolve(e)}
 
     groups = []
@@ -237,8 +244,8 @@ def _place_trigger_groups(state, groups, original_active_idx):
         # triggers.py) uses for the 2+ case below -- inlined here rather
         # than shared, to avoid an import cycle back into effects.triggers.
         entry = entries[0]
-        if entry.get("targeting"):
-            registry.EFFECT_REGISTRY[entry["card_def"].effect_id][entry["hook"]](state, entry["permanent"])
+        if "place" in entry:
+            entry["place"](state)
             if state.pending_resolution is not None:
                 # A real target existed and the hook's own decision is still
                 # open (a target-less hook auto-completes synchronously,

@@ -14,10 +14,8 @@ from ._actions_common import _GATE_NO_PENDING, _hand_count_available, cast_cost_
 def _alt_cast_legal(name, extra_legal, speed):
     """Free alt-cost (e.g. Land Grant): no mana payment, just extra_legal.
 
-    Must use _hand_count_available rather than a bare "any copy in hand"
-    check: a copy already cast and awaiting resolution on the stack is
-    still physically in hand (removal is deferred to its own resolve), so
-    a bare existence check would let it be re-cast."""
+    Counts the copies in hand (_hand_count_available); a copy already cast
+    left hand at push_to_stack, so it can't be cast again."""
     def legal(state):
         if state.pending_resolution is not None:
             return False

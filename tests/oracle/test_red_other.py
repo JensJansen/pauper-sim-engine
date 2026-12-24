@@ -4,6 +4,7 @@ import pytest
 
 from game.cards import is_artifact
 from game.effects.stats import has_haste
+from game.effects.tokens import TREASURE_TOKEN_CARD_DEF, create_token
 from game.turn import Phase
 from oracle.harness import Game, seat
 
@@ -151,6 +152,16 @@ def test_grab_the_prize_countered_still_cost_the_discard():
 
 # ---------------------------------------------------------------- Highway Robbery
 # "You may discard a card or sacrifice a land. If you do, draw two cards. / Plot {1}{R}"  Sorcery {1}{R}.
+def test_grab_the_prize_with_one_other_card_may_be_paid_with_a_treasure():  # D-61
+    """While it is cast, its discard needs one other card in hand; a Treasure (gone as it taps) isn't held back for it."""
+    g = Game(me=seat(bf=["Mountain"], hand=["Grab the Prize", "Lightning Bolt"], library=["Swamp", "Forest"]))
+    create_token(g.state, TREASURE_TOKEN_CARD_DEF)
+    g._start_round()
+    g.cast("Cast Grab the Prize")
+    g.resolve("Choose: Lightning Bolt")
+    assert g.perm("Treasure") is None and sorted(g.hand_names()) == ["Forest", "Swamp"] and g.opp.life_total == 18
+
+
 def test_highway_robbery_castable_even_with_nothing_to_discard():
     assert Game(me=seat(bf=["Mountain", "Island"], hand=["Highway Robbery"])).can("Cast Highway Robbery")
     assert not Game(me=seat(bf=["Mountain"], hand=["Highway Robbery"])).can("Cast Highway Robbery")
@@ -219,6 +230,16 @@ def test_reckless_impulse_exiles_two_playable_through_next_turn():
     g.state.turn_number += 2  # the turn after: expired
     g.set_phase(Phase.MAIN1)
     assert not g.can("Play from exile: Lightning Bolt")
+
+
+def test_reckless_impulse_cards_stay_in_exile_once_their_window_ends():  # D-60
+    """"Until the end of your next turn" limits the playing, not the exile: the cards stay face up in exile (406.3)."""
+    g = Game(me=seat(bf=["Mountain", "Mountain"], hand=["Reckless Impulse"], library=["Lightning Bolt", "Forest", "Plains"]))
+    g.cast("Cast Reckless Impulse")
+    g.resolve()
+    g.state.turn_number += 4  # past my next turn
+    g.start_turn(0)  # its untap step ends the permission
+    assert g.state.impulse == [] and sorted(c.name for c, _tag in g.me.exile) == ["Forest", "Lightning Bolt"]
 
 
 # ---------------------------------------------------------------- Cleansing Wildfire

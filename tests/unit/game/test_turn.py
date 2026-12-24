@@ -128,19 +128,12 @@ def test_real_two_player_game_through_actual_cards():
     # Bolt's production "cast" resolve opens a choose_any_target pending
     # this toy policy doesn't model, so use a local direct-to-opponent
     # resolve to keep this a turn/priority/stack test, decoupled from targeting.
-    def bolt_resolve(s, cd):
-        if cd in s.hand:
-            s.hand.remove(cd)
+    def bolt_resolve(s, cd):  # the Bolt left hand at push_to_stack; a copy still in hand is another card
         s.move_card(cd, s.graveyard)
         deal_damage_to_opponent(s, 3)
 
-    def _bolts_available(state):
-        # A copy already pushed, paid-for but unresolved on the stack is
-        # still physically in state.hand until it actually resolves, so it
-        # isn't really available.
-        hand_count = sum(1 for c in state.hand if c.name == "Lightning Bolt")
-        stacked_count = sum(1 for entry in state.stack if entry["card_def"].name == "Lightning Bolt")
-        return hand_count - stacked_count
+    def _bolts_available(state):  # a cast copy left hand at push_to_stack
+        return sum(1 for c in state.hand if c.name == "Lightning Bolt")
 
     def _burn_policy(state):
         if state.pending_resolution is not None and state.pending_resolution["kind"] == "mulligan_decision":

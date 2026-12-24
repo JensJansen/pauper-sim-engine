@@ -812,8 +812,10 @@ def test_avenging_hunter_etb_initiative_venture():
     resolve_top_of_stack(state)  # ETB -> take_initiative (which queues the venture)
     assert state.initiative_idx == 0
     promote_triggers_to_stack(state)
-    resolve_top_of_stack(state)  # venture -> Secret Entrance -> basic-land search
+    resolve_top_of_stack(state)  # venture -> Secret Entrance, whose room ability triggers (309.4c)
     assert state.players[0].dungeon_room == "Secret Entrance"
+    promote_triggers_to_stack(state)
+    resolve_top_of_stack(state)  # the room ability -> basic-land search
     assert state.pending_resolution["kind"] == "search_fetch"
 
 

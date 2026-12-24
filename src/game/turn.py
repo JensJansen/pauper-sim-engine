@@ -216,12 +216,12 @@ def untap_step(state):
     from .effects import undercity
     undercity.expire_until_next_turn(state)
     # Impulse cards past their "play until end of [this/your next] turn"
-    # deadline are dropped now: they leave the impulse zone and no other
-    # zone receives them.
-    expired = [(cd.name, u) for (cd, u) in state.impulse if state.turn_number > u]
+    # deadline lose that permission and stay in exile, face up (406.3, D-60).
+    expired = [cd for (cd, u) in state.impulse if state.turn_number > u]
     if expired:
         state.impulse = [(cd, u) for (cd, u) in state.impulse if state.turn_number <= u]
-        state.log_event("impulse_expired", cards=[n for n, _u in expired])
+        state.exile.extend((cd, None) for cd in expired)
+        state.log_event("impulse_expired", cards=[cd.name for cd in expired])
     if untapped:
         state.log_event("untap_step", untapped=untapped)
 
@@ -230,8 +230,12 @@ def upkeep_step(state):
     """"At the beginning of your upkeep, ..." triggers (Delver of Secrets).
     Queues an "upkeep" trigger for each of the turn player's battlefield
     permanents whose registry has an "upkeep_trigger"; the following
-    priority round promotes them onto the stack."""
+    priority round promotes them onto the stack. A transformed permanent
+    has only its back face's abilities (712.8e): Insectile Aberration
+    shares Delver's registry entry but not its trigger (D-56)."""
     for permanent in state.battlefield:  # active_idx == turn player at UPKEEP
+        if permanent.flags.get("transformed"):
+            continue
         if registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("upkeep_trigger") is not None:
             state.trigger_queue.append({"type": "upkeep", "card_def": permanent.card_def, "permanent": permanent})
     # The Initiative: venture into Undercity at the holder's own upkeep.

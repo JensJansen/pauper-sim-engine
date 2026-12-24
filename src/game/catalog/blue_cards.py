@@ -71,8 +71,9 @@ BLUE_CARD_CATALOG = {
 # Back face of Delver of Secrets. Not in BLUE_CARD_CATALOG / CARD_DEFS -- only
 # reachable as the card_def a transformed Delver Permanent swaps to
 # (execute_may_transform). Same EffectId as the front face so registry
-# lookups still resolve. A DFC reverts to its front face in every zone but
-# the battlefield (state_based.departing_card_def).
+# lookups still resolve; the front face's upkeep trigger is not its own, so
+# game.turn.upkeep_step skips a transformed permanent (D-56). A DFC reverts to
+# its front face in every zone but the battlefield (state_based.departing_card_def).
 INSECTILE_ABERRATION_CARD_DEF = CardDef(
     "Insectile Aberration", CardType.CREATURE, {"U": 1}, EffectId.DELVER_OF_SECRETS, power=3, toughness=2,
     subtypes=("Human", "Insect"),

@@ -331,6 +331,25 @@ def test_tolarian_terror_ward_paid_spell_resolves():
     assert g.perm("Tolarian Terror").damage_marked == 3
 
 
+def test_ward_counters_an_ability_and_its_source_stays_put():  # D-57
+    """701.6a: a countered ability just leaves the stack; only a countered spell goes to the graveyard."""
+    g = Game(me=seat(bf=["Tolarian Terror"]), opp=seat(bf=["Quirion Ranger", "Forest"]), active=1)
+    g.activate("Activate Quirion Ranger (untap)", g.perm("Tolarian Terror"), g.opp_perm("Forest"))
+    g.resolve("Don't pay (unless)")
+    assert not g.state.stack and g.opp_perm("Quirion Ranger") is not None and g.gy_names(1) == []
+    assert g.hand_names(1) == ["Forest"]  # the cost stays paid
+
+
+def test_ward_counters_the_spell_that_targeted_not_a_trigger_above_it():  # D-58
+    """Ward counters "it", the spell that targeted. Guttersnipe's cast trigger (the active player's) goes on the stack
+    above the Bolt and below the ward trigger (APNAP, 603.3b), so the ward trigger's top-of-stack neighbour is not it."""
+    g = Game(me=seat(bf=["Tolarian Terror"]), opp=seat(bf=["Guttersnipe", "Mountain"], hand=["Lightning Bolt"]), active=1)
+    g.cast("Cast Lightning Bolt", g.perm("Tolarian Terror"))
+    g.resolve("Don't pay (unless)")
+    assert g.perm("Tolarian Terror").damage_marked == 0 and g.gy_names(1) == ["Lightning Bolt"]
+    assert g.me.life_total == 18 and g.opp_perm("Guttersnipe") is not None  # the Guttersnipe trigger resolves
+
+
 def test_tolarian_terror_ward_does_not_trigger_on_my_own_spells():
     g = Game(me=seat(bf=["Tolarian Terror", "Mountain"], hand=["Lightning Bolt"]))
     g.cast("Cast Lightning Bolt", g.perm("Tolarian Terror"))
@@ -478,6 +497,22 @@ def test_transformed_delver_returns_as_front_face_to_graveyard():
     g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
     g.enter_phase(Phase.UPKEEP)
     g.resolve("Transform")
+    g.set_phase(Phase.MAIN1)
+    g.give_turn_to(1)
+    g.cast("Cast Lightning Bolt", g.state.players[0].battlefield[0])
+    g.resolve()
+    assert g.gy_names() == ["Delver of Secrets"]
+
+
+def test_insectile_aberration_has_no_upkeep_trigger():  # D-56
+    """The back face is only "Flying" (712.8e): a transformed Delver doesn't trigger at the next upkeep, and so still
+    dies as Delver of Secrets."""
+    g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt", "Brainstorm"]),
+             opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
+    g.enter_phase(Phase.UPKEEP)
+    g.resolve("Transform")
+    g.enter_phase(Phase.UPKEEP)
+    assert g.pending is None and not g.state.stack and not g.state.trigger_queue
     g.set_phase(Phase.MAIN1)
     g.give_turn_to(1)
     g.cast("Cast Lightning Bolt", g.state.players[0].battlefield[0])

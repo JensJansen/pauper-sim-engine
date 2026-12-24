@@ -2,19 +2,21 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-gets the next free id (D-53 onward) and a row under "Open deviations". Its tests are marked
+gets the next free id (D-63 onward) and a row under "Open deviations". Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
 output names the id. When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance
 tests; `-m deviation` runs only the deviations.
 
-**Status (2026-12-24):** every card is covered, plus its tokens. 1388 passed, 7 skipped (the authorized deviations
-below), 0 failed. D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
+**Status (2026-12-24):** every card is covered, plus its tokens. 1402 passed, 7 skipped (the authorized deviations
+below), 0 failed. The open D-50 and D-62 have no tests yet: nothing in the engine can show D-50 until revealed-card memory exists,
+and no card in the pool can show D-62.
 
 ## Open deviations
 
 | ID | What | Rule | Engine | Tests |
 |---|---|---|---|---|
-| D-50 | Land Grant's two reveals show the opponent nothing: the hand revealed for the alternative cost, and the Forest card found. | 701.20a: a revealed card is shown to all players. | the reveals are no-ops, and the observation keeps no memory of a revealed card. Found 2026-12-23 in the comment review. **Owner, 2026-12-24: build revealed-card memory** (in progress). The same gap likely covers the other tutors that reveal the card they find, and cards put into a hand from a public zone. | none yet |
+| D-50 | Land Grant's two reveals show the opponent nothing: the hand revealed for the alternative cost, and the Forest card found. | 701.20a: a revealed card is shown to all players. | the reveals are no-ops, and the observation keeps no memory of a revealed card. Found 2026-12-23 in the comment review. **Owner, 2026-12-24: build revealed-card memory**; then, the same day, tabled for a longer discussion of what the opponent should still believe after a card leaves a hand face down, and whether known library positions count too. The same gap likely covers the other tutors that reveal the card they find, and cards put into a hand from a public zone. | none yet |
+| D-62 | A target that becomes illegal other than by leaving the battlefield (gains hexproof or shroud, stops being a creature) still counts as legal on resolution. No card in the pool can do that to a target, so no game can see it. | 608.2b: on resolution each target is checked against the targeting requirements again. | `casting.target_still_legal` checks only that the captured permanent is still on a battlefield. Found 2026-12-24 while planning D-59; owner question pending. | none yet |
 
 ## Authorized deviations the suite accommodates
 
@@ -34,7 +36,11 @@ The suite found D-01 to D-46. All of them except the authorized D-41 were fixed 
 text, the engine's old behavior, the fix and its tests. It also holds the owner's answers to Q-01 to Q-05, and the
 main-repo follow-ups I-01 to I-11, all done.
 
-D-47 to D-49 were found in the 2026-12-23 cleanup review and fixed on the branch `cleanup-2026-12`:
+D-47 to D-49 were found in the 2026-12-23 cleanup review, D-52 came from the owner's Q-06 answer, D-53 to D-55
+were found on 2026-12-24 while planning D-50, and D-56 to D-58 the same day by a card-conservation check over self-play
+with the real 4-of decks (the suites' coverage decks hold one copy of each nonland card, so no test had two copies of a
+spell), D-59 and D-60 while fixing D-58, and D-61 by the mask-vs-oracle check over the same real-deck self-play. All are
+fixed on the branch `cleanup-2026-12`:
 
 | ID | Fix |
 |---|---|
@@ -42,3 +48,12 @@ D-47 to D-49 were found in the 2026-12-23 cleanup review and fixed on the branch
 | D-48 | A spell's whole castability gate (its target check included) was kept payable through its mana, so a source that was also its only target could not tap. Now only the non-mana cost's precondition (`cost_legal`) is. Test: `tests/unit/drl_env/test_sac_cost_taps.py` |
 | D-49 | Utopia Sprawl could not be cast with only an opponent's Forest to enchant. Test: `test_green::test_utopia_sprawl_may_enchant_an_opponents_forest` |
 | D-52 | Pinnacle Kill-Ship's station read the tapped creature's power as it was tapped (Q-05's answer) and added a negative power. Wizards' Edge of Eternities release notes: the power as the ability resolves, last-known if the creature has left, and no counters for a negative power. The owner chose the release notes on 2026-12-24 (Q-06). Tests: `test_colorless::test_pinnacle_kill_ship_station_*` |
+| D-53 | A permanent spell or Aura cast from hand took a card out of hand again as it resolved, but the card had left hand as it was cast (601.2a). Hands hold interned CardDefs, so the resolve deleted a second copy still in hand. Tests: `test_cast_order::test_resolving_a_permanent_spell_leaves_a_second_copy_in_hand`, `..._an_aura_...` |
+| D-54 | Countering a spell (701.6a) did the same, deleting a second copy from its controller's hand. Test: `test_cast_order::test_countering_a_spell_leaves_a_second_copy_in_hand` |
+| D-55 | A hand choice (discard, Brainstorm's put-back) left out one copy per same-named spell on the stack, as if that spell were still in hand. Tests: `test_cast_order::test_a_copy_of_a_spell_on_the_stack_may_be_put_back`, `test_blue_cards::test_brainstorm_may_put_back_a_copy_of_a_spell_on_the_stack` |
+| D-56 | A transformed Delver (Insectile Aberration, only "Flying", 712.8e) still had Delver's upkeep trigger: it could transform again, which lost its front face, so it later left the battlefield as a token and the Delver card was gone. Test: `test_blue::test_insectile_aberration_has_no_upkeep_trigger` |
+| D-57 | A countered ability put its source card into the graveyard, as if it were a spell (701.6a): Ward countering Quirion Ranger's ability left a second Quirion Ranger there. Test: `test_blue::test_ward_counters_an_ability_and_its_source_stays_put` |
+| D-58 | Ward countered whatever was under its trigger on the stack, not the spell or ability that targeted; the active player's other triggers (Guttersnipe's) land in between (603.3b). Test: `test_blue::test_ward_counters_the_spell_that_targeted_not_a_trigger_above_it` |
+| D-59 | Undercity's room abilities resolved inside the venture, never on the stack: no priority before them, Ward could not counter Forge or Arena, and the dungeon was completed on entering its last room. Now each is a triggered ability from the dungeon card (309.4c), placed like any trigger with its target chosen then (603.3d), and the dungeon is removed only once its last room's ability has left the stack (704.5t). Tests: `test_green::test_undercity_*` |
+| D-60 | Impulse-exiled cards are face up in exile (406.3), but neither observation showed them, and once their window ended they were dropped from the game. They now stay in exile, and both players' observations show them as exile cards (parent repo, `rl.model.features`). Test: `test_red_other::test_reckless_impulse_cards_stay_in_exile_once_their_window_ends` |
+| D-61 | Grab the Prize's discard check asked for two other cards while the spell was being cast (`available_hand_counts` already leaves the cast card out then), so beside a Treasure or Lotus Petal no mana source could be tapped and the cast was stuck. Test: `test_red_other::test_grab_the_prize_with_one_other_card_may_be_paid_with_a_treasure` |

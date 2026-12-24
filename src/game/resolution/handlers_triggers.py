@@ -3,7 +3,6 @@ to move onto the stack at once, the player chooses the placement order
 (603.3b). Re-exported via game.resolution so `from ..resolution import X`
 in the catalogs keeps resolving."""
 
-from .. import registry
 from ._core import begin_resolution, complete_resolution
 
 
@@ -15,10 +14,10 @@ def begin_order_triggers(state, entries, on_complete):
     game.effects.triggers.promote_triggers_to_stack's group placement.
 
     entries: list of {"card_def", "resolve"} dicts (plain triggers, already
-    stack-ready) or {"card_def", "permanent", "targeting": True, "hook"}
-    dicts (target-at-promotion ETBs/LTBs -- placing one runs its own
-    etb_trigger/ltb_trigger hook instead; see execute_order_triggers_
-    option's targeting branch). Built by promote_triggers_to_stack.
+    stack-ready) or {"card_def", "place"} dicts (target-at-promotion
+    ETBs/LTBs and Undercity room abilities -- placing one runs its own
+    `place(state)` instead, which pushes the ability; see execute_order_
+    triggers_option's targeting branch). Built by promote_triggers_to_stack.
 
     Picks one at a time; each pick is placed immediately
     (execute_order_triggers_option), not deferred to the end -- PLACEMENT
@@ -58,11 +57,11 @@ def execute_order_triggers_option(state, name):
         if not pending["remaining"]:
             complete_resolution(state)
 
-    if entry.get("targeting"):
-        # Target-at-promotion: run the entry's own etb_trigger/ltb_trigger
-        # hook now; it opens target selection and pushes its own stack entry
-        # once targets lock.
-        registry.EFFECT_REGISTRY[entry["card_def"].effect_id][entry["hook"]](state, entry["permanent"])
+    if "place" in entry:
+        # Target-at-promotion: run the entry's own place(state) now; it opens
+        # any target selection and pushes its own stack entry once targets
+        # lock.
+        entry["place"](state)
         if state.pending_resolution is not None and state.pending_resolution is not pending:
             inner_on_complete = state.pending_resolution["on_complete"]
 
@@ -74,7 +73,6 @@ def execute_order_triggers_option(state, name):
             return
     else:
         entry["controller"] = state.active_idx  # active_idx is still the trigger owner here
-        entry["reserves_hand_card"] = False  # a queued trigger, never a real cast
         entry["is_spell"] = False  # a triggered ability, never a Counterspell target
         state.stack.append(entry)  # already the stack's native {"card_def", "resolve"} shape
     _finish()

@@ -1,7 +1,9 @@
 """Fixtures for the state-integrity suite. The corpus is the same real self-play the action-space suite uses (every ordered
-deck pair, uniform-random legal actions, `support.action_corpus.play_games`); `support.invariants.check` runs on the LIVE
-state at every decision, and the result is cached on disk like the action-space corpus (support.cache.cached). Knob:
-INTEGRITY_GAMES (games per ordered pair, default 3; scaled like the action-space corpus)."""
+deck pair, uniform-random legal actions, `support.action_corpus.play_games`), plus one game per ordered pair of the real
+4-of decks (`support.pool.real_deck_files`: the coverage decks never hold two copies of a spell, which hid D-53 to D-58);
+`support.invariants.check` runs on the LIVE state at every decision, and the result is cached on disk like the
+action-space corpus (support.cache.cached). Knob: INTEGRITY_GAMES (coverage-deck games per ordered pair, default 3;
+scaled like the action-space corpus)."""
 import os
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -12,6 +14,7 @@ import game
 
 from support import action_corpus as AC
 from support import invariants as I
+from support import pool as P
 from support.cache import cached
 from support.fixtures import _cwd_in_src  # noqa: F401
 from support.paths import SRC
@@ -49,6 +52,8 @@ def _situations(state):
             out.append("graveyard_nonempty")
         if pl.exile or pl.impulse:
             out.append("exile_or_impulse")
+        if any(k > 1 for k in Counter(c.name for c in pl.hand if c.card_type.name != "LAND").values()):
+            out.append("same_named_nonlands_in_hand")
         names = Counter(p.card_def.name for p in pl.battlefield)
         if any(k > 1 for k in names.values()):
             out.append("same_named_permanents")
@@ -80,6 +85,9 @@ def build_integrity_corpus(games_per_pair=3):
                 corpus.samples[inv].append((f"{g.a} vs {g.b}", g.gi, g.count, msg))
 
     corpus.games, corpus.errors = AC.play_games(on_decision, games_per_pair=games_per_pair)
+    real_games, real_errors = AC.play_games(on_decision, pool=P.build_pool(P.real_deck_files()))
+    corpus.games += real_games
+    corpus.errors += real_errors
     return corpus
 
 

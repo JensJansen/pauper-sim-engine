@@ -56,6 +56,7 @@ from .effects.combat import can_block, combat_damage_step, creature_attack_eligi
 from .effects.undercity import (
     INITIATIVE_MARKER_CARD,
     ROOM_NAMES,
+    UNDERCITY_CARD,
     apply_goad,
     begin_choose_room,
     begin_throne_reveal,

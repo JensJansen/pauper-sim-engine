@@ -49,9 +49,7 @@ def test_real_game_event_log():
     # pending this toy policy doesn't model, so use a local
     # direct-to-opponent resolve to keep this test about the event_log
     # plumbing, not targeting.
-    def bolt_resolve(s, cd):
-        if cd in s.hand:
-            s.hand.remove(cd)
+    def bolt_resolve(s, cd):  # the Bolt left hand at push_to_stack; a copy still in hand is another card
         s.move_card(cd, s.graveyard)
         deal_damage_to_opponent(s, 3)
 
@@ -73,11 +71,7 @@ def test_real_game_event_log():
             return (lambda: mana.activate_mana_source(state, mtn)) if mtn is not None else None
         if state.lands_played_this_turn == 0 and any(c.name == "Mountain" for c in state.hand):
             return lambda: play_land_from_hand(state, registry.CARD_DEFS["Mountain"])
-        # hand_count - stacked_count: a copy already paid-for but unresolved
-        # on the stack is still physically in hand until it resolves.
-        hand_count = sum(1 for c in state.hand if c.name == "Lightning Bolt")
-        stacked_count = sum(1 for e in state.stack if e["card_def"].name == "Lightning Bolt")
-        if hand_count > stacked_count and mana.plan_payment(state, bolt_def.cast_cost) is not None:
+        if any(c.name == "Lightning Bolt" for c in state.hand) and mana.plan_payment(state, bolt_def.cast_cost) is not None:
             def _cast_bolt():
                 mana.begin_pay_cost(state, bolt_def.cast_cost, on_complete=lambda s: push_to_stack(s, bolt_def, bolt_resolve))
             return _cast_bolt

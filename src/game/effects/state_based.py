@@ -27,7 +27,7 @@ def departing_card_def(permanent):
 def check_state_based_actions(state):
     """Creature-death check: every creature on either battlefield with
     lethal marked damage, or any deathtouch damage, dies to the graveyard,
-    its Auras orphaned; then any Aura whose permanent left some other way (704.5m). Collects all dead first, then removes them
+    its Auras orphaned; then any Aura whose permanent left some other way (704.5m), and a completed dungeon (704.5t). Collects all dead first, then removes them
     (simultaneous SBA semantics). Also the choke point that logs
     "stats_changed" events for the replay viewer (see _log_stat_changes)."""
     candidates = [
@@ -46,6 +46,8 @@ def check_state_based_actions(state):
     for permanent in dead:
         _destroy_creature(state, permanent)
     orphan_unattached_auras(state)  # 704.5m: also catches a non-creature that left some other way
+    from . import undercity  # lazy: undercity loads after this module
+    undercity.remove_completed_dungeons(state)  # 704.5t
 
 
 def _log_stat_changes(state, candidates, enchanting_by_target):

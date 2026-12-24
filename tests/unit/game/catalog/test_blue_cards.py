@@ -199,19 +199,18 @@ def test_brainstorm():
     assert len(state.hand) == 1 and state.hand[0].name == "L2"
 
 
-def test_brainstorm_excludes_reserved_stack_card():
-    """Brainstorm can't put a card back that's actually on the stack, even
-    though the reserved card is still physically in the hand list."""
+def test_brainstorm_may_put_back_a_copy_of_a_spell_on_the_stack():
+    """The spell on the stack left hand as it was cast (push_to_stack), so the second copy still in hand is a
+    legal put-back pick (D-55: it used to be excluded)."""
     state = GameState(on_the_play=True)
-    reserved_spell = CardDef("Gurmag Angler", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.FILLER, power=5, toughness=5)
-    state.hand = [CardDef("Brainstorm", CardType.INSTANT, {"U": 1}, EffectId.BRAINSTORM), reserved_spell]
-    push_to_stack(state, reserved_spell, lambda s, c: None)  # a spell cast in response, reserved on the stack
+    angler = CardDef("Gurmag Angler", CardType.CREATURE, {"generic": 6, "B": 1}, EffectId.FILLER, power=5, toughness=5)
+    state.hand = [CardDef("Brainstorm", CardType.INSTANT, {"U": 1}, EffectId.BRAINSTORM), angler, angler]
+    push_to_stack(state, angler, lambda s, c: None)  # one copy cast in response
+    assert [c.name for c in state.hand].count("Gurmag Angler") == 1
     state.library = [_card(n) for n in ("BL1", "BL2", "BL3", "BL4", "BL5")]
     cast_brainstorm(state, state.hand[0])
     assert state.pending_resolution["kind"] == "put_on_top"
-    opts = put_on_top_options(state)
-    assert "Gurmag Angler" not in opts, opts  # reserved on the stack -> not a legal put-on-top pick
-    assert {"BL1", "BL2", "BL3"} == set(opts)  # the three genuinely-in-hand drawn cards are
+    assert {"BL1", "BL2", "BL3", "Gurmag Angler"} == set(put_on_top_options(state))
 
 
 def test_ponder_order():

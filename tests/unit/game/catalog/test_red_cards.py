@@ -371,7 +371,8 @@ def test_cleansing_wildfire_opponent_land():
 
 def test_reckless_impulse_exile_and_expiry():
     """Reckless Impulse exiles the top 2 cards into the impulse zone
-    (playable until the player's next turn); untap prunes them on expiry."""
+    (playable until the player's next turn); once that expires, untap moves
+    them into plain exile, where they stay (D-60)."""
     state = GameState(on_the_play=True)
     state.turn_number = 3
     ri = CardDef("Reckless Impulse", CardType.SORCERY, {"generic": 1, "R": 1}, EffectId.RECKLESS_IMPULSE)
@@ -382,7 +383,7 @@ def test_reckless_impulse_exile_and_expiry():
     assert [c.name for c in state.graveyard] == ["Reckless Impulse"]
     state.turn_number = 3 + len(state.players) + 1  # past the deadline
     untap_step(state)
-    assert state.impulse == []  # expired, pruned
+    assert state.impulse == [] and [(c.name, tag) for c, tag in state.exile] == [("A", None), ("B", None)]
 
 
 def test_goblin_bushwhacker_kicked_team_pump():

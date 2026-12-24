@@ -1,6 +1,6 @@
 """Planted bugs for the STATE-INTEGRITY component: each re-introduces one of the defects this suite found and the engine
-then fixed (F-04, F-05, F-06, and D-47's activation count), so a survivor means the invariants no longer keep that fix in
-place.
+then fixed (F-04, F-05, F-06, D-47's activation count, and the cards D-53/D-54 lost), so a survivor means the invariants
+no longer keep that fix in place.
 
 Run:  python tests/support/mutation_sweep.py state_integrity          (all)  |  ... state_integrity 2 4  |  ... --baseline
 
@@ -36,4 +36,10 @@ MUTATIONS = [
      "        state.hand.remove(card_def)\n    return enters_battlefield(state, card_def, from_zone=\"hand\")",
      "        state.hand.remove(card_def)\n    state.graveyard.append(card_def)\n    return enters_battlefield(state, card_def, from_zone=\"hand\")",
      "F-06 back: the resolving Maelstrom Colossus goes to the graveyard and then enters the battlefield"),
+    # --- D-53 / D-54: a card that resolves or is countered takes a second copy out of hand (real decks only) ---
+    ("game/effects/casting.py", "    if card_def is not state.resolving_card and card_def in state.hand:",
+     "    if card_def in state.hand:", "D-53 back: a resolving permanent spell removes a second copy from hand"),
+    ("game/effects/stack.py", "    if entry.get(\"is_spell\") and not entry.get(\"is_copy\"):\n        if entry.get(\"exiles_on_resolve\"):",
+     "    if cd in controller.hand:\n        controller.hand.remove(cd)\n    if entry.get(\"is_spell\") and not entry.get(\"is_copy\"):\n        if entry.get(\"exiles_on_resolve\"):",
+     "D-54 back: a countered spell removes a second copy from its controller's hand"),
 ]

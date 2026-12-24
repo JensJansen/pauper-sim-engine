@@ -284,9 +284,7 @@ def put_on_top_options(state):
     pending = state.pending_resolution
     if pending["remaining"] <= 0:
         return []
-    # Excludes a copy already reserved on the stack: a card on the stack is
-    # NOT in your hand (real Magic), even though the engine defers its
-    # hand-removal until it resolves -- same exclusion discard_options uses.
+    # Excludes the spell being cast from hand right now -- same exclusion discard_options uses.
     return _available_hand_names(state)
 
 
@@ -371,18 +369,12 @@ def has_card_to_discard(state):
 
 def available_hand_counts(state):
     """Per name, how many cards in hand are still available to discard/pay
-    as a cost -- excluding any copy already reserved on state.stack (paid
-    for, awaiting resolution; its own hand-removal is deferred until it
-    resolves, so it's still physically in hand but must not be offered
-    twice), and the spell being cast from hand right now (601.2a: it is
-    already on the stack while its costs are paid; cast_in_flight
-    ["from_hand"], set by a spell with a discard cost, Grab the Prize)."""
+    as a cost: all of them but the spell being cast from hand right now
+    (601.2a: it is already on the stack while its costs are paid, though it
+    leaves state.hand only at push_to_stack; cast_in_flight["from_hand"], set
+    by a spell with a discard cost, Grab the Prize). A spell already on the
+    stack has left hand, so a copy still in hand is another card (D-55)."""
     reserved = {}
-    for entry in state.stack:
-        if not entry["reserves_hand_card"]:
-            continue
-        name = entry["card_def"].name
-        reserved[name] = reserved.get(name, 0) + 1
     cast = state.cast_in_flight
     if cast is not None and cast.get("from_hand"):
         reserved[cast["card"].name] = reserved.get(cast["card"].name, 0) + 1

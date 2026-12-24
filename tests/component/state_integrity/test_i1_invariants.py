@@ -28,6 +28,7 @@ MIN_SEEN = {
     "decision": 100_000, "at_priority": 30_000, "stack_nonempty": 1_000, "attackers": 500, "blocked": 100,
     "pool_nonempty": 5_000, "graveyard_nonempty": 20_000, "exile_or_impulse": 100, "same_named_permanents": 5_000,
     "aura_attached": 500, "counters": 200, "damage_marked": 100, "token_on_battlefield": 1_000,
+    "same_named_nonlands_in_hand": 5_000,
 }
 
 

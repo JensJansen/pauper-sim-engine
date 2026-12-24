@@ -14,8 +14,16 @@ def deck_files():
     return {p.stem: p for p in sorted(DECKS_DIR.glob("*.txt"))}
 
 
-def build_pool():
-    decklists = {name: game.parse_decklist_file(str(path)) for name, path in deck_files().items()}
+def real_deck_files():
+    """The real decklists in tests/data (4-ofs): the coverage decks hold one copy of each nonland card, so only these put
+    two copies of a spell in one game."""
+    return {p.stem: p for p in sorted(DATA_DIR.glob("*.txt"))}
+
+
+def build_pool(files=None):
+    """files: {name: path}, default the coverage decks (deck_files)."""
+    files = deck_files() if files is None else files
+    decklists = {name: game.parse_decklist_file(str(path)) for name, path in files.items()}
     fixed_tables = {name: AB.build_fixed_action_table(dl, token_card_defs=TOKEN_DEFS) for name, dl in decklists.items()}
     deck_ctxs = {name: (None, table) for name, table in fixed_tables.items()}
     return decklists, None, deck_ctxs, fixed_tables

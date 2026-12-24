@@ -185,3 +185,37 @@ def test_makeshift_munitions_holds_back_a_mana_source_that_is_the_only_fodder():
     g.pick(g.perm("Lotus Petal"))
     g.resolve()
     assert g.opp.life_total == 19 and g.perm("Lotus Petal") is None
+
+
+# --- a card cast from hand leaves it as it is cast (601.2a); a same-named card still in hand is another copy ---
+
+def test_resolving_a_permanent_spell_leaves_a_second_copy_in_hand():  # D-53
+    g = Game(me=seat(bf=["Mountain"] * 3, hand=["Guttersnipe", "Guttersnipe"]))
+    g.cast("Cast Guttersnipe")
+    g.resolve()
+    assert g.hand_names() == ["Guttersnipe"] and len(g.perms("Guttersnipe")) == 1
+
+
+def test_resolving_an_aura_leaves_a_second_copy_in_hand():  # D-53
+    g = Game(me=seat(bf=["Forest", "Llanowar Elves"], hand=["Rancor", "Rancor"]))
+    g.cast("Cast Rancor", g.perm("Llanowar Elves"))
+    g.resolve()
+    assert g.hand_names() == ["Rancor"] and len(g.perms("Rancor")) == 1
+
+
+def test_countering_a_spell_leaves_a_second_copy_in_hand():  # D-54
+    g = Game(me=seat(bf=["Mountain", "Island", "Island"], hand=["Lightning Bolt", "Lightning Bolt", "Counterspell"]))
+    g.cast("Cast Lightning Bolt", "Target any: opponent", taps=["Tap Mountain"])
+    g.cast("Cast Counterspell", g.state.stack[0])
+    g.resolve()
+    assert g.hand_names() == ["Lightning Bolt"] and sorted(g.gy_names()) == ["Counterspell", "Lightning Bolt"]
+    assert g.opp.life_total == 20
+
+
+def test_a_copy_of_a_spell_on_the_stack_may_be_put_back():  # D-55
+    g = Game(me=seat(bf=["Mountain", "Island"], hand=["Lightning Bolt", "Lightning Bolt", "Brainstorm"],
+                     library=["Plains"] * 6))
+    g.cast("Cast Lightning Bolt", "Target any: opponent")
+    g.cast("Cast Brainstorm")
+    g.resolve()
+    assert g.pending == "put_on_top" and "Choose: Lightning Bolt" in g.labels(), g.labels()

@@ -43,12 +43,14 @@ Nothing in this repo imports the policy stack. Tests that need to play real game
 
 ## Test data (`tests/data/`)
 - `decks/coverage_*.txt` -- **fabricated** decks that together contain every implemented card (`tests/unit/test_decks.py`
-  fails when a new card is not in one). The action-space suite plays these.
+  fails when a new card is not in one). The action-space suite plays these. They hold one copy of each nonland card.
 - `*.txt`, `league_decks.json` -- a **frozen copy** of the main repo's league decklists, for regression tests that were
-  written against specific real decks (Tron's filters, Spy, DFC faces). A snapshot: it does not track the main repo.
+  written against specific real decks (Tron's filters, Spy, DFC faces), and for the state-integrity corpus's real-deck pass
+  (`support.pool.real_deck_files`: only 4-ofs put two copies of a spell in one game). A snapshot: it does not track the
+  main repo.
 
 ## Shared infrastructure: `tests/support/`
-`paths`, `fixtures` (cwd = `src/`), `pool` (the deck pool + fixed tables), `agents` (the decision builder and agents above),
+`paths`, `fixtures` (cwd = `src/`), `pool` (the deck pools -- coverage and real -- + fixed tables), `agents` (the decision builder and agents above),
 `action_corpus` (seeded random-legal self-play with an on-decision hook, compared against `action_oracle`, an independent
 rules oracle), `fingerprint` (deep identity-canonical state fingerprint), `fork` (throw-away forks of live positions),
 `search` (exhaustive search over mask-legal move sequences), `cache` (corpus cache keys: a hash of all of `src/`, the decks

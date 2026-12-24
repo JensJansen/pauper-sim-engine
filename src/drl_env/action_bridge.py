@@ -30,7 +30,7 @@ TOKEN_DEFS = (
     game.ELDRAZI_SPAWN_TOKEN_CARD_DEF, game.FOOD_TOKEN_CARD_DEF, game.CLUE_TOKEN_CARD_DEF,
     game.HUMAN_SOLDIER_TOKEN_CARD_DEF, game.TREASURE_TOKEN_CARD_DEF, game.BIRD_ILLUSION_TOKEN_CARD_DEF,
     game.SAMURAI_TOKEN_CARD_DEF, game.MAP_TOKEN_CARD_DEF, game.SKELETON_TOKEN_CARD_DEF,
-    game.INITIATIVE_MARKER_CARD,
+    game.INITIATIVE_MARKER_CARD, game.UNDERCITY_CARD,
 )
 
 # Stages of a mana_subdecision answered by the pointer head (the third, choose_color, is a row of fixed buttons).

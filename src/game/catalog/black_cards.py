@@ -306,7 +306,7 @@ def madness_alms_of_the_vein(state, card_def):
     opponent_idx = 1 - state.active_idx
 
     def _resolve(state, card_def):
-        state.move_card(card_def, state.graveyard)
+        discard_from_hand_to_graveyard(state, card_def)  # the resolving spell: to the graveyard, last (608.2n)
         if len(state.players) > 1:
             _alms_of_the_vein_resolve(state, opponent_idx)
 

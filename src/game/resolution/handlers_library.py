@@ -5,21 +5,26 @@ routing), the combined discard-or-sacrifice cost, and sacrifice."""
 
 from .. import registry
 from ..cards import CardType
-from ._core import begin_resolution, complete_resolution
-from ..effects.shared import shuffle_library
+from ._core import begin_resolution, complete_resolution, run_decision_callback
+from ..effects.shared import SEARCH_DECLINED, shuffle_library
 from .handlers_targeting import begin_choose_permanent
 
 
 def begin_search_fetch(state, predicate, on_complete, optional=False):
     """The model picks ONE library card by name, among distinct names
     matching `predicate`, to fetch -- one action per matching name, not a
-    full reveal. on_complete(state, chosen_name); fizzles immediately with
-    None if nothing in the library matches right now.
+    full reveal -- or finds nothing (execute_search_fetch_find_nothing):
+    a search for a card of a stated quality may fail to find one even if
+    one is there (701.23b). on_complete(state, chosen_name), None when
+    nothing was found. A mandatory search with nothing to find completes
+    at once with None.
 
-    optional=True (Gatecreeper Vine's "may search") offers a dedicated
-    decline action rather than folding it into search_fetch_options."""
+    optional=True ("you may search": Gatecreeper Vine, Cleansing Wildfire)
+    adds a decline (execute_search_fetch_decline), even with nothing to
+    find: the player doesn't search, so doesn't shuffle, and on_complete
+    gets SEARCH_DECLINED."""
     begin_resolution(state, "search_fetch", on_complete, predicate=predicate, optional=optional)
-    if not search_fetch_options(state):
+    if not optional and not search_fetch_options(state):
         complete_resolution(state, None)
 
 
@@ -32,8 +37,14 @@ def execute_search_fetch_option(state, name):
     complete_resolution(state, name)
 
 
-def execute_search_fetch_decline(state):
+def execute_search_fetch_find_nothing(state):
+    """Search and find nothing (701.23b): the search happened, so the effect still shuffles."""
     complete_resolution(state, None)
+
+
+def execute_search_fetch_decline(state):
+    """Don't search at all (an optional search only): no shuffle either."""
+    complete_resolution(state, SEARCH_DECLINED)
 
 
 def begin_choose_graveyard_card(state, predicate, on_complete, graveyard=None, optional=False):
@@ -188,15 +199,16 @@ def execute_tuck_position(state, position):
     else:
         owner.library.append(card_def)  # bottom
     state.log_event("tuck", card=card_def.name, position=position, owner_idx=pending["owner_idx"])
-    on_complete(state)
+    run_decision_callback(state, on_complete)
 
 
 def begin_scry_surveil(state, kind, n, on_complete):
     """Reveal the top n library cards; the model decides keep-on-top or
     dispose for each in turn, then -- if 2+ were kept -- the order to put
     them back in. Kept cards return to the library top in that order;
-    disposed cards go to the library bottom in random order (kind="scry")
-    or the graveyard (kind="surveil")."""
+    disposed cards go to the library bottom in random order (kind="scry",
+    an authorized simplification: see _finish_scry_surveil) or the
+    graveyard (kind="surveil")."""
     revealed = state.library[:n]
     del state.library[:n]
     begin_resolution(state, kind, on_complete, remaining=revealed, kept=[], disposed=[], ordered=None)
@@ -226,6 +238,11 @@ def _finish_scry_surveil(state):
     state.library[0:0] = kept_final
     disposed_to = "library_bottom" if pending["kind"] == "scry" else "graveyard"
     if pending["kind"] == "scry":
+        # AUTHORIZED SIMPLIFICATION (D-63): the cards scried to the bottom go there in a RANDOM order, not in an order
+        # the scrying player chooses (701.22a: "on the bottom of your library in any order"). Only their order is
+        # simplified: which cards go to the bottom, and how many, are still the player's choice. Approved by the
+        # owner 2026-12-24. The rule's own test, tests/oracle/test_colorless.py::
+        # test_scry_the_player_orders_the_cards_put_on_the_bottom, is marked deviation("D-63") and fails by design.
         state.rng.shuffle(disposed)
         state.library.extend(disposed)
     else:  # surveil

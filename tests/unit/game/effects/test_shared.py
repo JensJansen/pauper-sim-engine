@@ -8,7 +8,7 @@ from game.catalog.colorless_cards import (
     activate_twisted_landscape_fetch,
 )
 from game.catalog.red_cards import activate_melded_moxite_sac, activate_reckless_lackey_sac
-from game.effects.shared import any_creature_on_battlefield, discard_from_hand_to_graveyard, find_to_hand
+from game.effects.shared import SEARCH_DECLINED, any_creature_on_battlefield, discard_from_hand_to_graveyard, find_to_hand
 from game.effects.tokens import activate_map_sac
 from game.state import GameState, Permanent
 from support.fixtures import activate
@@ -35,11 +35,20 @@ def test_find_to_hand_found():
     assert [c.name for c in state.library] == ["Mountain"]
 
 
-def test_find_to_hand_declined_still_shuffles():
+def test_find_to_hand_found_nothing_still_shuffles():
     state = _make_state()
-    find_to_hand(state, "Forest")
-    find_to_hand(state, None)  # declined search still shuffles, finds nothing
-    assert [c.name for c in state.hand] == ["Forest"]
+    shuffled = []
+    state.rng.shuffle = shuffled.append
+    find_to_hand(state, None)  # searched, found nothing (701.23b): the library is still shuffled
+    assert state.hand == [] and shuffled == [state.library]
+
+
+def test_find_to_hand_declined_neither_searches_nor_shuffles():
+    state = _make_state()
+    shuffled = []
+    state.rng.shuffle = shuffled.append
+    find_to_hand(state, SEARCH_DECLINED)  # a "you may search" not taken
+    assert state.hand == [] and shuffled == [] and [c.name for c in state.library] == ["Forest", "Mountain"]
 
 
 def test_discard_from_hand_to_graveyard_moves_fresh_instance():

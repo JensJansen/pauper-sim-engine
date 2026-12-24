@@ -43,7 +43,7 @@ from game.resolution import (
     execute_choose_target_player_option,
     execute_discard_decline,
     execute_discard_option,
-    execute_may_transform,
+    execute_may_reveal,
     execute_ponder_option,
     execute_ponder_shuffle,
     execute_put_on_top_option,
@@ -88,7 +88,7 @@ def _stack_spell(st, name, controller=1):
 def _drive(s):
     """Promote queued triggers to the stack and resolve it down to empty."""
     promote_triggers_to_stack(s)
-    while s.stack:
+    while s.stack and s.pending_resolution is None:
         resolve_top_of_stack(s)
 
 
@@ -419,7 +419,7 @@ def test_murmuring_mystic_bird_illusion_on_cast_not_land():
     state.battlefield = [mystic]
     on_cast_trigger(state, CardDef("Some Instant", CardType.INSTANT, {"U": 1}, EffectId.FILLER))
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     birds = [p for p in state.battlefield if p.card_def.name == "Bird Illusion"]
     assert len(birds) == 1 and has_keyword(state, birds[0], "flying")
@@ -603,10 +603,10 @@ def test_delver_transform_to_flyer_and_dies_as_front_face():
     assert state.trigger_queue and state.trigger_queue[0]["type"] == "upkeep"
     promote_triggers_to_stack(state)
     assert len(state.stack) == 1
-    resolve_top_of_stack(state)  # top card is an instant -> transform offered
-    assert state.pending_resolution["kind"] == "may_transform"
+    resolve_top_of_stack(state)  # the reveal is offered; the top card is an instant, so revealing transforms
+    assert state.pending_resolution["kind"] == "may_reveal"
     assert permanent_power(state, delver) == 1 and permanent_toughness(state, delver) == 1  # front face
-    execute_may_transform(state, True)
+    execute_may_reveal(state, True)
     assert delver.flags.get("transformed")
     assert delver.card_def.name == "Insectile Aberration"
     assert delver.flags["front_card_def"].name == "Delver of Secrets"
@@ -640,7 +640,8 @@ def test_a_second_delver_never_shares_a_slot_with_a_flipped_one():
 
 
 def test_delver_non_instant_sorcery_no_transform():
-    """A non-instant/sorcery on top: no transform choice opens."""
+    """A non-instant/sorcery on top: the reveal is still offered ("You may reveal that card"), and revealing it doesn't
+    transform."""
     state = GameState(on_the_play=True)
     state.active_idx = 0
     d2 = Permanent(registry.CARD_DEFS["Delver of Secrets"])
@@ -650,7 +651,10 @@ def test_delver_non_instant_sorcery_no_transform():
     upkeep_step(state)
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)
+    assert state.pending_resolution["kind"] == "may_reveal"
+    execute_may_reveal(state, True)
     assert state.pending_resolution is None and not d2.flags.get("transformed")
+    assert d2.card_def.name == "Delver of Secrets"
 
 
 def test_ward_decline_counters_spell():

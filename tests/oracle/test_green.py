@@ -212,6 +212,22 @@ def test_rancor_buff_and_returns_to_hand_when_creature_dies():
     assert g.perm("Llanowar Elves") is None and g.perm("Rancor") is None and g.hand_names() == ["Rancor"]
 
 
+def test_rancor_returns_by_a_trigger_that_uses_the_stack():  # D-66
+    """The return is a triggered ability: Rancor goes to the graveyard, its trigger goes on the stack, and a player may
+    respond -- exile the graveyards first, and the trigger finds no Rancor to return (400.7). The engine used to put
+    Rancor straight into its owner's hand."""
+    g = Game(me=seat(bf=["Forest", "Llanowar Elves", ("Rancor", {"aura_on": (0, 1)})]),
+             opp=seat(bf=["Mountain", "Island", "Relic of Progenitus"], hand=["Lightning Bolt"], library=["Plains"]),
+             active=1)
+    g.cast("Cast Lightning Bolt", g.perm("Llanowar Elves"))
+    g.pass_()
+    g.pass_()  # the Bolt resolves: the Elves die, Rancor goes to the graveyard and its trigger on the stack
+    assert g.stack_names() == ["Rancor"] and "Rancor" in g.gy_names() and g.hand_names() == []
+    g.activate("Activate Relic of Progenitus (draw)")  # the turn player has priority: exile all graveyards
+    g.resolve()
+    assert g.hand_names() == [] and "Rancor" in g.exile_names() and g.gy_names() == []
+
+
 def test_rancor_fizzles_to_graveyard_if_target_gone_not_to_hand():
     """Only an Aura put into the graveyard *from the battlefield* returns; a countered / fizzled Rancor stays."""
     g = Game(me=seat(bf=["Forest", "Llanowar Elves"], hand=["Rancor"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
@@ -494,12 +510,15 @@ def test_crop_rotation():
 
 
 def test_crop_rotation_is_on_the_stack_until_it_resolves():
-    """Crop Rotation is a spell on the stack (601.2a), not in the graveyard, until it resolves."""
+    """Crop Rotation is a spell on the stack (601.2a), not in the graveyard, until it resolves -- its search included:
+    it goes to the graveyard as the final part of its resolution (608.2n, D-65)."""
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Crop Rotation"], library=["Plains"]))
     g.cast("Cast Crop Rotation", g.perm("Island"), taps=["Tap Forest"])
     assert g.stack_names() == ["Crop Rotation"] and g.gy_names() == ["Island"] and g.hand_names() == []
+    g.resolve()
+    assert g.pending == "search_fetch" and g.stack_names() == ["Crop Rotation"] and g.gy_names() == ["Island"]
     g.resolve("Choose: Plains")
-    assert sorted(g.gy_names()) == ["Crop Rotation", "Island"]
+    assert sorted(g.gy_names()) == ["Crop Rotation", "Island"] and g.stack_names() == []
 
 
 def test_crop_rotation_can_sacrifice_the_forest_that_paid_for_it():
@@ -618,6 +637,31 @@ def test_gatecreeper_vine():
     assert "Choose: Plains" in g.labels() and "Choose: Ice Tunnel" not in g.labels() and "Decline (search)" in g.labels()
     g.resolve("Choose: Plains")
     assert g.hand_names() == ["Plains"]
+
+
+def test_gatecreeper_vine_a_declined_search_does_not_shuffle():  # D-68
+    """"You may search ..., then shuffle": a player who doesn't search doesn't shuffle. Finding nothing is a search,
+    so it shuffles (701.23b, D-64). The engine used to shuffle on a decline."""
+    for choice, shuffles in (("Decline (search)", []), ("Find nothing (search)", [3])):
+        g = Game(me=seat(bf=["Forest", "Island"], hand=["Gatecreeper Vine"], library=["Plains", "Island", "Swamp"]))
+        g.cast("Cast Gatecreeper Vine")
+        g.resolve()
+        assert g.pending == "search_fetch"
+        record = g.spy_shuffles()
+        g.resolve(choice)
+        assert record == shuffles and g.hand_names() == [] and sorted(g.lib_names()) == ["Island", "Plains", "Swamp"], choice
+
+
+def test_gatecreeper_vine_may_search_with_nothing_to_find():  # D-68
+    """Whether to search is decided before looking, so the choice stands with no basic land in the library: decline
+    (no shuffle) or search and find nothing (shuffle). The engine used to search and shuffle without asking."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Gatecreeper Vine"], library=["Ice Tunnel", "Lightning Bolt"]))
+    g.cast("Cast Gatecreeper Vine")
+    g.resolve()
+    assert g.pending == "search_fetch" and {"Decline (search)", "Find nothing (search)"} <= set(g.labels())
+    record = g.spy_shuffles()
+    g.resolve("Decline (search)")
+    assert record == [] and g.lib_names() == ["Ice Tunnel", "Lightning Bolt"]
 
 
 # ---------------------------------------------------------------- Masked Vandal
@@ -766,6 +810,17 @@ def test_sagu_wildling_omen_half_for_G():
     assert g.stack_names() == ["Roost Seek"] and g.hand_names() == []  # on the stack it is only the Omen spell
     g.resolve("Choose: Plains")
     assert g.hand_names() == ["Plains"] and "Sagu Wildling" in g.lib_names() and g.gy_names() == []
+
+
+def test_roost_seek_is_on_the_stack_through_its_search():  # D-65
+    """The Omen card is shuffled into its owner's library as the final part of the spell's resolution, where another
+    spell would go to the graveyard (608.2n): during the search it is still on the stack, not in the library searched."""
+    g = Game(me=seat(bf=["Forest"], hand=["Sagu Wildling"], library=["Plains", "Ice Tunnel"]))
+    g.cast("Cast Sagu Wildling (omen)")
+    g.resolve()
+    assert g.pending == "search_fetch" and g.stack_names() == ["Roost Seek"] and "Sagu Wildling" not in g.lib_names()
+    g.resolve("Choose: Plains")
+    assert "Sagu Wildling" in g.lib_names() and g.stack_names() == []
 
 
 def test_sagu_wildling_creature_half_for_4G():

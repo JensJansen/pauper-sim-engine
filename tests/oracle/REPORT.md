@@ -2,13 +2,15 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-gets the next free id (D-63 onward) and a row under "Open deviations". Its tests are marked
+gets the next free id (D-69 onward) and a row under "Open deviations". Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
-output names the id. When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance
-tests; `-m deviation` runs only the deviations.
+output names the id. So does the test of an authorized deviation from 2026-12-24 on: it tests the real rule, and
+fails by design (owner, 2026-12-24); the older authorized ones' tests are skipped instead. When the engine is fixed,
+the row and the mark go. `-m "not deviation"` runs only the conformance tests, and is what the pre-push gate runs;
+`-m deviation` runs only the deviations.
 
-**Status (2026-12-24):** every card is covered, plus its tokens. 1402 passed, 7 skipped (the authorized deviations
-below), 0 failed. The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
+**Status (2026-12-24):** every card is covered, plus its tokens. 1411 passed, 7 skipped (the older authorized
+deviations below), 1 failed by design (the authorized D-63). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
 Nor has the authorized D-62: no card in the pool can show it.
 
 ## Open deviations
@@ -25,6 +27,7 @@ Each is marked `AUTHORIZED SIMPLIFICATION` at the code that implements it.
 |---|---|---|
 | D-41 | Mana abilities are legal while a non-payment resolution decision is pending in the active player's main phase (605.3a allows them only with priority or during a payment). Owner, 2026-12-23. | `drl_env/_actions_mana.py::_mana_timing_legal`; the test `test_white_multi::test_no_mana_abilities_during_a_resolution_decision` is skipped |
 | D-51 | Cast Down may target a legendary creature: supertypes aren't modeled, so "nonlegendary" isn't checked. No legendary card is in the pool, so no game can see it. Owner, 2026-12-24: authorized until a legendary card joins the pool. | `black_cards.cast_cast_down` |
+| D-63 | Scry puts the cards the player sends to the bottom there in a random order, not one the player picks (701.22a: "on the bottom of your library in any order"). Which cards, and how many, stay the player's choice. Found 2026-12-24 in the event-site audit (see History). Owner, 2026-12-24: authorized, with a note at the code. | `handlers_library._finish_scry_surveil`; the test `test_colorless::test_scry_the_player_orders_the_cards_put_on_the_bottom` fails by design |
 | D-62 | A target that becomes illegal other than by leaving the battlefield (gains hexproof or shroud, stops being a creature) still counts as legal on resolution, where 608.2b re-checks every targeting requirement. No card in the pool can do that to a target, so no game can see it. Found 2026-12-24 while planning D-59. Owner, 2026-12-24: authorized until such a card joins the pool. | `casting.target_still_legal`; `stats.can_be_targeted` notes it |
 | I-05 | A player who draws from an empty library loses at once, mid-effect, not at the next state-based check (704.5b). Two players decking in one effect is not the draw 104.4a would make it: the first to draw loses. Owner, 2026-12-23. | `PlayerState.draw` |
 | — | Hybrid costs played as one colour: Slippery Bogle {G/U} as {G}, Abandon Attachments {1}{U/R} as {1}{U}, Burning-Tree Emissary {R/G}{R/G} as {R}{R}. Owner, 2026-07-31. Burning-Tree Emissary also adds {R}{R}, not {R}{G} (2026-08-02). | the catalog files; `test_characteristics.AUTHORIZED` (6 skipped tests) |
@@ -57,3 +60,15 @@ fixed on the branch `cleanup-2026-12`:
 | D-59 | Undercity's room abilities resolved inside the venture, never on the stack: no priority before them, Ward could not counter Forge or Arena, and the dungeon was completed on entering its last room. Now each is a triggered ability from the dungeon card (309.4c), placed like any trigger with its target chosen then (603.3d), and the dungeon is removed only once its last room's ability has left the stack (704.5t). Tests: `test_green::test_undercity_*` |
 | D-60 | Impulse-exiled cards are face up in exile (406.3), but neither observation showed them, and once their window ended they were dropped from the game. They now stay in exile, and both players' observations show them as exile cards (parent repo, `rl.model.features`). Test: `test_red_other::test_reckless_impulse_cards_stay_in_exile_once_their_window_ends` |
 | D-61 | Grab the Prize's discard check asked for two other cards while the spell was being cast (`available_hand_counts` already leaves the cast card out then), so beside a Treasure or Lotus Petal no mana source could be tapped and the cast was stuck. Test: `test_red_other::test_grab_the_prize_with_one_other_card_may_be_paid_with_a_treasure` |
+
+D-63 to D-68 were found on 2026-12-24 in an audit of the engine's event sites, made to plan the memory experiment's
+public event record (parent repo, `docs/PLAN.md`). D-63 is authorized (above). The rest are fixed on the branch
+`rules-fixes`:
+
+| ID | Fix |
+|---|---|
+| D-64 | A search for a card of a stated quality may find nothing even with one there (701.23b), and every search here is one. Only an optional search had a way out ("Decline (search)"). Now every search also offers "Find nothing (search)", which still shuffles (`execute_search_fetch_find_nothing`). Tests: `test_colorless::test_expedition_map_may_find_nothing`, `test_red_other::test_cleansing_wildfire_search_may_find_nothing` |
+| D-65 | A resolving instant or sorcery was put into its owner's graveyard before its effects, not as the final part of its resolution (608.2n). An ability, likewise, left the stack before it resolved. Now the entry stays on the stack, through every decision its resolution opens, and leaves it only at the end: a spell's card then goes to its graveyard (or exile for flashback, or its library for an Omen spell). A permanent spell still leaves at once, as it becomes the permanent (608.3). `game.effects.stack.finish_resolution` does it, as the resolve returns, as the outermost callback of a closed decision returns (`game.resolution._core.run_decision_callback`), and before each state-based check. Tests: `test_green::test_crop_rotation_is_on_the_stack_until_it_resolves`, `test_green::test_roost_seek_is_on_the_stack_through_its_search`, `test_red_other::test_cleansing_wildfire_is_on_the_stack_through_the_search` |
+| D-66 | Rancor went straight from the battlefield to its owner's hand. Its return is a triggered ability ("When this Aura is put into a graveyard from the battlefield"): it now goes to the graveyard, and the trigger goes on the stack, where it can be answered. It returns the card that went there, or nothing if that card has left (400.7). Destroying a non-creature permanent now records its graveyard card too, for such a trigger. Test: `test_green::test_rancor_returns_by_a_trigger_that_uses_the_stack` |
+| D-67 | Delver of Secrets offered its reveal only when the top card was an instant or sorcery. "You may reveal that card" holds for any card; only an instant or sorcery revealed this way transforms it. The decision is now `may_reveal`, with the rows "Reveal top card" / "Don't reveal top card". Test: `test_blue::test_delver_may_reveal_a_land_and_does_not_transform` |
+| D-68 | A declined "you may search" still shuffled the library, and with nothing to find the player was not asked at all. Not searching is no search: no shuffle. The decline is now offered whenever the search is optional (`SEARCH_DECLINED`). Tests: `test_green::test_gatecreeper_vine_a_declined_search_does_not_shuffle`, `test_green::test_gatecreeper_vine_may_search_with_nothing_to_find`, `test_red_other::test_cleansing_wildfire_a_declined_search_does_not_shuffle` |

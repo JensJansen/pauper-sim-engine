@@ -254,6 +254,17 @@ class Game:
     def stack_names(self):
         return [e["card_def"].name for e in self.state.stack]
 
+    def spy_shuffles(self):
+        """From here on, record the size of each list the game shuffles (its library, in the tests that use this);
+        returns that record."""
+        record, real = [], self.state.rng.shuffle
+
+        def spy(cards):
+            record.append(len(cards))
+            real(cards)
+        self.state.rng.shuffle = spy
+        return record
+
     def power(self, p):
         return game.permanent_power(self.state, p)
 

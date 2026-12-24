@@ -12,8 +12,9 @@ from game.state import GameState, Permanent, PlayerState
 
 
 def test_aura_orphaning_and_cleanup():
-    # Rancor returns to its controller's hand (returns_to_hand_when_orphaned);
-    # every other Aura (Ancestral Mask here) goes to the graveyard by default.
+    # An orphaned Aura goes to the graveyard (704.5m). Rancor's own trigger
+    # then returns it to its owner's hand, from the stack; Ancestral Mask,
+    # with no such trigger, stays there.
     rancor_def = CardDef("Rancor", CardType.ENCHANTMENT, {"G": 1}, EffectId.RANCOR)
     ancestral_mask_def = CardDef("Ancestral Mask", CardType.ENCHANTMENT, {"generic": 2, "G": 1}, EffectId.ANCESTRAL_MASK)
     _card_defs_backup = dict(registry.CARD_DEFS)
@@ -35,13 +36,15 @@ def test_aura_orphaning_and_cleanup():
         check_state_based_actions(state)
 
         assert attacker_with_rancor not in state.players[0].battlefield
-        assert [c.name for c in state.players[0].graveyard] == ["Rancor'd Attacker"]
+        assert [c.name for c in state.players[0].graveyard] == ["Rancor'd Attacker", "Rancor"]
         # 400.7: the graveyard card is a fresh instance, not the battlefield Permanent re-added
         assert state.players[0].graveyard[0] is not attacker_with_rancor
         assert rancor_permanent not in state.players[0].battlefield
-        assert [c.name for c in state.players[0].hand] == ["Rancor"]  # returned to hand, not the graveyard
-        assert state.players[0].hand[0] is not rancor_permanent  # fresh instance in hand, not the Permanent
-        assert rancor_def not in state.players[0].graveyard
+        assert state.players[0].hand == [] and [t["type"] for t in state.players[0].trigger_queue] == ["ltb"]
+        promote_triggers_to_stack(state)
+        resolve_top_of_stack(state)
+        assert [c.name for c in state.players[0].hand] == ["Rancor"]  # returned by its trigger
+        assert [c.name for c in state.players[0].graveyard] == ["Rancor'd Attacker"]
 
         assert blocker_with_mask not in state.players[1].battlefield
         assert mask_permanent not in state.players[1].battlefield
@@ -201,7 +204,7 @@ def test_sacrifice_to_graveyard_fires_dies_and_on_sacrifice_triggers():
         # same controller for both triggers -- 603.3b lets them choose placement order
         while state.pending_resolution is not None and state.pending_resolution["kind"] == "order_triggers":
             resolution.execute_order_triggers_option(state, resolution.order_triggers_options(state)[0])
-        while state.stack:
+        while state.stack and state.pending_resolution is None:
             resolve_top_of_stack(state)
         assert dies_fired == ["Victim"]
         assert sac_seen == ["Victim"]  # Watcher's on_sacrifice saw the sacrifice ("another permanent")

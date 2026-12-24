@@ -30,7 +30,7 @@ def test_order_triggers_placement_order_is_lifo_at_resolution():
     assert state.stack == [entry_a, entry_b]  # placement order: A then B
     assert state.pending_resolution is None
 
-    while state.stack:  # LIFO: B (placed last) actually resolves first
+    while state.stack and state.pending_resolution is None:  # LIFO: B (placed last) actually resolves first
         entry = state.stack.pop()
         entry["resolve"](state, entry["card_def"])
     assert resolved_order == ["Trigger B", "Trigger A"]

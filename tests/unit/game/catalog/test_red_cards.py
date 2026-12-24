@@ -38,7 +38,7 @@ from game.catalog.red_cards import (
 from game.effects.casting import cast_permanent_from_hand
 from game.effects.combat import combat_damage_step, declare_attacker, declare_attackers_step
 from game.effects.madness_and_plot import execute_madness_cast, plot_to_exile
-from game.effects.stack import begin_cast, on_cast_trigger, resolve_top_of_stack
+from game.effects.stack import begin_cast, on_cast_trigger, push_to_stack, resolve_top_of_stack
 from game.effects.state_based import sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power
 from game.effects.triggers import promote_triggers_to_stack
@@ -257,7 +257,9 @@ def test_chain_lightning_copy_rider_pay_copy_retarget_decline():
     resolution.execute_choose_any_target_player(state, 1)
     assert chain not in state.players[0].hand
     resolve_top_of_stack(state)
-    assert state.players[1].life_total == 17 and any(c.name == chain.name for c in state.players[0].graveyard)
+    assert state.players[1].life_total == 17
+    # still resolving: on the stack, not yet in the graveyard, until its rider is settled (608.2n)
+    assert state.stack[-1]["card_def"] is chain and not any(c.name == chain.name for c in state.players[0].graveyard)
     # rider's first "may": the affected player (opp, idx 1) may pay {R}{R}
     assert state.pending_resolution["kind"] == "pay_unless" and state.active_idx == 1
     resolution.pay_unless_pay(state)
@@ -270,6 +272,7 @@ def test_chain_lightning_copy_rider_pay_copy_retarget_decline():
     resolution.execute_choose_any_target_player(state, 0)  # retarget the original caster
     assert state.active_idx == 0
     assert len(state.stack) == 1 and state.stack[0]["controller"] == 1  # opp controls the copy
+    assert any(c.name == chain.name for c in state.players[0].graveyard)  # the original's resolution is over
     resolve_top_of_stack(state)
     assert state.players[0].life_total == 17
     # the copy's own rider: the caster (idx 0) declines to pay, so the chain stops
@@ -397,7 +400,7 @@ def test_goblin_bushwhacker_kicked_team_pump():
     state.hand = [bw]
     _goblin_bushwhacker_kicked(state, bw)
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     gob = next(p for p in state.battlefield if p.card_def.name == "Goblin Bushwhacker")
     assert permanent_power(state, gob) == 2 and has_keyword(state, gob, "haste")
@@ -438,10 +441,10 @@ def test_goblin_bushwhacker_via_action_table_cost_override_mode():
         guard += 1
         assert guard < 30
         execute_pool_spend(bw_state, pool_spend_options(bw_state)[0])
-    while bw_state.stack:  # resolve the spell, creating the permanent and queuing its ETB
+    while bw_state.stack and bw_state.pending_resolution is None:  # resolve the spell, creating the permanent and queuing its ETB
         resolve_top_of_stack(bw_state)
     promote_triggers_to_stack(bw_state)  # then promote the ETB trigger
-    while bw_state.stack:
+    while bw_state.stack and bw_state.pending_resolution is None:
         resolve_top_of_stack(bw_state)
     assert bw_state.pending_resolution is None and bw_state.stack == []
 
@@ -519,7 +522,7 @@ def test_burning_tree_emissary_etb_adds_rr():
     state.hand = [bte]
     cast_permanent_from_hand(state, bte)
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     assert state.mana_pool.get("R") == 2
     assert state.mana_pool_single_pip == {}  # 2-symbol event, never single-pip-tagged
@@ -527,7 +530,7 @@ def test_burning_tree_emissary_etb_adds_rr():
 
 def _drive_stack(state):
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
 
 
@@ -737,12 +740,14 @@ def test_highway_robbery_plot_cost_and_cast_from_exile():
     assert state.exile == [(hr, state.turn_number)]
 
     state.library = [CardDef(f"Filler {i}", CardType.LAND, None, EffectId.MOUNTAIN) for i in range(2)]
-    cast_highway_robbery_from_exile(state, hr)
-    assert any(c.name == "Highway Robbery" for c in state.graveyard)  # exile -> graveyard, never hand
+    push_to_stack(state, hr, cast_highway_robbery_from_exile, reserves_hand_card=False)
+    resolve_top_of_stack(state)
+    assert not any(c.name == "Highway Robbery" for c in state.graveyard)  # on the stack while it resolves (608.2n)
     assert hr not in state.hand
     assert state.pending_resolution["kind"] == "discard_or_sacrifice"
     resolution.execute_discard_or_sacrifice_discard(state, "Spare Card")
     assert any(c.name == "Spare Card" for c in state.graveyard)
+    assert any(c.name == "Highway Robbery" for c in state.graveyard) and not state.stack  # exile -> graveyard, never hand
     assert len(state.hand) == 2 and all(c.name.startswith("Filler") for c in state.hand)  # drew 2
 
 
@@ -995,10 +1000,10 @@ def test_goblin_bushwhacker_unkicked_via_action_table_only_charges_r():
         guard += 1
         assert guard < 30
         execute_pool_spend(state, pool_spend_options(state)[0])
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     gob = next(p for p in state.battlefield if p.card_def.name == "Goblin Bushwhacker")
     assert permanent_power(state, gob) == 1 and not has_keyword(state, gob, "haste"), (

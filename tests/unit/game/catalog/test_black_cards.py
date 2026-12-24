@@ -464,7 +464,7 @@ def _drive8(s):
     # Simultaneous triggers for the same controller need an explicit order choice.
     while s.pending_resolution is not None and s.pending_resolution["kind"] == "order_triggers":
         resolution.execute_order_triggers_option(s, resolution.order_triggers_options(s)[0])
-    while s.stack:
+    while s.stack and s.pending_resolution is None:
         resolve_top_of_stack(s)
 
 
@@ -647,7 +647,7 @@ def test_kitchen_imp_madness_cast_from_discard():
     activate_mana_source(state, state.battlefield[0])  # float {B}
     execute_pool_spend(state, "B")
     assert state.pending_resolution is None and state.exile == []
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     assert any(p.card_def.name == "Kitchen Imp" for p in state.battlefield)
 
@@ -669,7 +669,7 @@ def test_alms_of_the_vein_madness_cast_from_discard():
     activate_mana_source(state, state.battlefield[0])
     execute_pool_spend(state, "B")
     assert state.pending_resolution is None and state.exile == []
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     assert state.players[0].life_total == 23  # caster gained 3
     assert state.players[1].life_total == 17  # opponent lost 3

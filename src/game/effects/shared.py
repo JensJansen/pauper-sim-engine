@@ -103,10 +103,18 @@ def find_and_remove_by_name(state, name):
     return None
 
 
+# What a "you may search" search passes on_complete when the player doesn't search (begin_search_fetch's decline):
+# nothing is searched, so nothing is shuffled. None is a search that found nothing (701.23b), which still shuffles.
+SEARCH_DECLINED = object()
+
+
 def find_to_hand(state, name):
     """Shared tail of every "search library for X, put it into hand,
-    shuffle" effect. name=None (a declined optional search) still shuffles,
-    just finds nothing."""
+    shuffle" effect. name=None (the search found nothing) still shuffles;
+    SEARCH_DECLINED (a "may search" not taken) neither searches nor
+    shuffles."""
+    if name is SEARCH_DECLINED:
+        return
     found = find_and_remove_by_name(state, name) if name is not None else None
     shuffle_library(state)
     if found:
@@ -116,13 +124,16 @@ def find_to_hand(state, name):
 
 def discard_from_hand_to_graveyard(state, card_def):
     """Send a card to its controller's graveyard. Two cases: the spell
-    currently RESOLVING off the stack (state.resolving_card) already left
-    hand at cast, so this just moves it to the graveyard without touching
-    hand; any other card is a genuine discard-from-hand (a cost or discard
-    effect) and is removed from hand and logged here. Not for cards that
-    exile or resolve from elsewhere (Flashback/Plot/Madness skip this)."""
+    currently RESOLVING off the stack (state.resolving_card) -- whichever
+    zone it was cast from (hand, or Plot/Madness's exile, Escape's
+    graveyard) -- goes there as the final part of its resolution (608.2n):
+    this only marks it, and game.effects.stack.finish_resolution moves it
+    once every decision the resolution opens is answered. Any other card is
+    a genuine discard-from-hand (a cost or discard effect) and is removed
+    from hand and logged here. Not for a flashback spell, which is exiled
+    instead."""
     if card_def is state.resolving_card:
-        state.move_card(card_def, state.graveyard)
+        state.resolving_entry["goes_to"] = "graveyard"
         return
     if card_def not in state.hand:
         raise RuntimeError(

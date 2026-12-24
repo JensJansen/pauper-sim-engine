@@ -42,7 +42,7 @@ def test_draw_counter_and_automatic_return():
         assert state.trigger_queue == []
 
         # no decision at any point -- both copies return to the battlefield tapped
-        while state.stack:
+        while state.stack and state.pending_resolution is None:
             resolve_top_of_stack(state)
         assert state.pending_resolution is None
         assert state.graveyard == []
@@ -98,7 +98,7 @@ def test_two_simultaneous_targeting_etbs():
         assert len(state.stack) == 2
         assert state.pending_resolution is None
 
-        while state.stack:
+        while state.stack and state.pending_resolution is None:
             resolve_top_of_stack(state)
         assert etb_calls == ["A-placed", "B-placed", "B-resolved", "A-resolved"]  # LIFO: B (placed last) resolves first
     finally:
@@ -143,7 +143,7 @@ def test_cross_owner_ltb_trigger_apnap_ordering():
         assert state.stack[1]["card_def"].name == "Theirs Dies" and state.stack[1]["controller"] == 1  # opponent's -- placed second (on top)
         assert state.active_idx == 0  # restored to the true active player, not left on the opponent
 
-        while state.stack:  # LIFO: the opponent's (placed last) resolves FIRST
+        while state.stack and state.pending_resolution is None:  # LIFO: the opponent's (placed last) resolves FIRST
             resolve_top_of_stack(state)
         assert ltb_fired == ["Theirs Dies", "Mine Dies"]
     finally:

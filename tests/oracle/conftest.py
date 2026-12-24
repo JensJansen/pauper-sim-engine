@@ -1,6 +1,8 @@
-"""Oracle suite: a test marked `deviation("D-xx")` demonstrates an unauthorized deviation logged in REPORT.md. It is a
+"""Oracle suite: a test marked `deviation("D-xx")` tests the real rule where the engine deviates from it, a deviation
+logged in REPORT.md -- unauthorized, or authorized (owner, 2026-12-24: an authorized one gets such a test too). It is a
 plain test that FAILS while the engine deviates (owner's call, 2026-12-23: deviations must show as failures in a suite
-run), with the REPORT.md id added to its failure output. `-m "not deviation"` runs only the conformance tests."""
+run), with the REPORT.md id added to its failure output. `-m "not deviation"` runs only the conformance tests; the
+pre-push gate runs that."""
 import pytest
 
 

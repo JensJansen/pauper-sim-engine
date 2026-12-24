@@ -53,7 +53,7 @@ tests/component/action_space/test_action_table_order.py:
      passed; the league passes none
  13. Spend <color> from pool
  14. The decision buttons: Keep/Dispose (scry/surveil), the Decline rows,
-     Shuffle (Ponder), Pay/Don't pay (unless), Tuck, Transform, Copy,
+     Find nothing (search), Shuffle (Ponder), Pay/Don't pay (unless), Tuck, Reveal top card, Copy,
      Cast (may)/(madness), select-to-hand, discard-or-sacrifice, then
      Target: / Target any: / Choose no target, Enter room: <room>,
      Choose color: <color> and Choose type: <type>. Most are universal (an opponent's card can pose the
@@ -171,6 +171,8 @@ from ._actions_resolution import (
     _discard_or_sacrifice_trigger_sacrifice_execute,
     _discard_or_sacrifice_trigger_sacrifice_legal,
     _dispose_execute,
+    _find_nothing_search_execute,
+    _find_nothing_search_legal,
     _keep_dispose_legal,
     _keep_execute,
     _madness_cast_execute,
@@ -179,7 +181,7 @@ from ._actions_resolution import (
     _madness_decline_legal,
     _may_cast_legal,
     _may_copy_legal,
-    _may_transform_legal,
+    _may_reveal_legal,
     _pass_execute,
     _pass_legal,
     _pay_unless_decline_execute,
@@ -214,12 +216,12 @@ def _deck_context(decklist, registry, token_card_defs):
     qty_by_name and choosable_names (see the comments on each)."""
     distinct_names = sorted({name for name, *_rest in decklist})
     # This decklist's own derived kinds. Used below for kinds confirmed self-only
-    # (impulse, discard_or_sacrifice, may_transform, may_cast, madness_decision,
+    # (impulse, discard_or_sacrifice, may_reveal, may_cast, madness_decision,
     # ancient_stirrings, malevolent_rumble, select_to_hand, choose_a_color, choose_card_type),
     # so those rows don't inflate a deck's table for a card it doesn't run.
     # Confirmed-cross-player kinds (pay_unless, tuck_position, may_copy,
     # choose_any_target, choose_room, choose_target_player, scry/search_fetch's
-    # Decline, discard/graveyard-decline) don't consult this at all -- they're
+    # Decline and Find nothing, discard/graveyard-decline) don't consult this at all -- they're
     # unconditional in the "UNIVERSAL DECISION ROWS" block further down.
     own_pending_kinds = game.derive_pending_kinds(decklist)
     land_names = sorted({
@@ -665,7 +667,7 @@ def _pending_decision_rows(own_pending_kinds):
     #
     # Gated below on own_pending_kinds instead (confirmed self-only: each has
     # exactly one call site, always the deciding player's own card):
-    # may_transform, may_cast, choose_a_color, choose_card_type, ancient_stirrings/
+    # may_reveal, may_cast, choose_a_color, choose_card_type, ancient_stirrings/
     # malevolent_rumble/select_to_hand, madness_decision (always triggers off
     # your own discarded card), and discard_or_sacrifice (the caster's own
     # optional cost, never posed to an opponent, same as `impulse` above).
@@ -685,9 +687,9 @@ def _pending_decision_rows(own_pending_kinds):
     actions.append(("Tuck: bottom", _tuck_position_legal, lambda state: game.execute_tuck_position(state, "bottom")))
     # Self-only (Delver of Secrets' own upkeep trigger -- only its own
     # controller ever faces this) -- see this block's own header comment.
-    if "may_transform" in own_pending_kinds:
-        actions.append(("Transform", _may_transform_legal, lambda state: game.execute_may_transform(state, True)))
-        actions.append(("Don't transform", _may_transform_legal, lambda state: game.execute_may_transform(state, False)))
+    if "may_reveal" in own_pending_kinds:
+        actions.append(("Reveal top card", _may_reveal_legal, lambda state: game.execute_may_reveal(state, True)))
+        actions.append(("Don't reveal top card", _may_reveal_legal, lambda state: game.execute_may_reveal(state, False)))
     actions.append(("Copy spell", _may_copy_legal, lambda state: game.execute_may_copy(state, True)))
     actions.append(("Don't copy spell", _may_copy_legal, lambda state: game.execute_may_copy(state, False)))
     # Self-only (Cascade's may-cast of the hit is always the CASCADING
@@ -701,6 +703,7 @@ def _pending_decision_rows(own_pending_kinds):
         actions.append(("Keep (select to hand)", _select_to_hand_keep_legal, _select_to_hand_keep_execute))
         actions.append(("Bottom (select to hand)", _select_to_hand_bottom_legal, _select_to_hand_bottom_execute))
     actions.append(("Decline (search)", _decline_search_legal, _decline_search_execute))
+    actions.append(("Find nothing (search)", _find_nothing_search_legal, _find_nothing_search_execute))
     # Only ever legal for an OPTIONAL choose_graveyard_card (Masked Vandal's "you
     # may exile a creature from your graveyard"); the legal_fn itself gates on
     # pending["optional"], so it is present-but-permanently-illegal for decks

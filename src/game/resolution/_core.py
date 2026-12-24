@@ -39,4 +39,23 @@ def complete_resolution(state, *args):
     state.pending_resolution = None
     logged_result = [_loggable(a) for a in args] if args else None
     state.log_event("resolution_complete", resolution_kind=kind, result=logged_result)
-    on_complete(state, *args)
+    run_decision_callback(state, on_complete, *args)
+
+
+def run_decision_callback(state, callback, *args):
+    """Run a just-closed decision's callback. A resolution under way ends
+    with the outermost such callback that leaves nothing open, which
+    finishes it (608.2n: game.effects.stack.finish_resolution). A nested
+    call -- a decision that opens and closes at once inside a callback, or
+    inside the resolve itself (state.callback_depth counts both) -- leaves
+    that to the outermost, which may still have work to do. Every way a
+    decision closes routes its callback through here."""
+    from ..effects.stack import finish_resolution  # call-time: effects.stack imports registry, whose catalog imports resolution
+
+    state.callback_depth += 1
+    try:
+        callback(state, *args)
+    finally:
+        state.callback_depth -= 1
+    if state.callback_depth == 0:
+        finish_resolution(state)

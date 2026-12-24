@@ -11,7 +11,7 @@ from .effects.combat import (
     attackers_needing_damage_assignment, blocker_lethal_capacities, combat_damage_step, creature_block_eligible,
     declare_attackers_step, enforce_menace, menace_block_incomplete,
 )
-from .effects.stack import resolve_top_of_stack
+from .effects.stack import finish_resolution, resolve_top_of_stack
 from .effects.state_based import check_state_based_actions, cleanup_step
 from .effects.triggers import promote_triggers_to_stack
 from .resolution import (
@@ -373,7 +373,10 @@ def _run_priority_round_gen(state):
     every phase/step and repeated after every single stack resolution.
 
     Starts with priority at state.turn_player_idx (rule 1). Before each
-    consultation: state-based actions are checked, any pending resolution
+    consultation: a resolution whose last decision has just been answered
+    is finished (608.2n: its spell put into its graveyard --
+    game.effects.stack.finish_resolution), state-based actions are
+    checked, any pending resolution
     left targetless by those SBAs is re-fizzled
     (refizzle_if_now_targetless), and any newly-queued triggers are
     promoted onto the stack (704.3's ordering: SBAs, then triggers, then
@@ -429,9 +432,14 @@ def _run_priority_round_gen(state):
         if state.turn_won is not None:  # decided by the action/resolution that just finished: ask no one anything further
             state.active_idx = state.turn_player_idx
             return
+        # 608.2n: a resolution whose last decision was just answered puts
+        # its spell in the graveyard (or wherever it goes) before the
+        # state-based check (704.3).
+        finish_resolution(state)
         if state.casting_depth <= 0:
             check_state_based_actions(state)
-            refizzle_if_now_targetless(state)
+            if refizzle_if_now_targetless(state):
+                continue  # the fizzle may have ended a resolution: finish it, then check again
         # Move queued triggers onto the stack only at a genuine priority
         # point, never mid-resolution (704.3/603.3): promoting then could
         # land a trigger under a not-yet-pushed spell, or clobber an

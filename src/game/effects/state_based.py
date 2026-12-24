@@ -90,8 +90,10 @@ def _queue_leave_triggers(state, permanent, owner_idx):
     permanent's owner can be the non-active player -- writing through the
     proxy would misfile the trigger into the active player's own queue.
 
-    Called from the two ways a creature leaves: death (below) and being
-    sacrificed (sacrifice_to_graveyard, further down this module)."""
+    Called wherever a permanent is put into a graveyard from the
+    battlefield: a creature's death (below), destroy_permanent,
+    sacrifice_to_graveyard, and an orphaned Aura (orphan_unattached_auras:
+    Rancor's return)."""
     spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {})
     if spec.get("ltb_trigger") is not None:
         state.players[owner_idx].trigger_queue.append(
@@ -106,11 +108,10 @@ def _destroy_creature(state, permanent):
 
     A token ceases to exist -- never added to a graveyard.
 
-    Its Auras are orphaned through orphan_unattached_auras, with three
-    outcomes per registry flag: a Bestowed permanent
-    ("becomes_creature_when_orphaned") stays and reverts to a creature;
-    Rancor ("returns_to_hand_when_orphaned") returns to hand; every other
-    Aura goes to its controller's graveyard (the default)."""
+    Its Auras are orphaned through orphan_unattached_auras: a Bestowed
+    permanent ("becomes_creature_when_orphaned") stays and reverts to a
+    creature; every other Aura goes to its controller's graveyard, where
+    Rancor's own trigger then returns it to hand."""
     owner_idx = stats.controller_idx(state, permanent)
     assert owner_idx is not None, "_destroy_creature: permanent not found on any battlefield"
     owner = state.players[owner_idx]
@@ -136,10 +137,12 @@ def _destroy_creature(state, permanent):
 
 
 def orphan_unattached_auras(state):
-    """704.5m: an Aura enchanting something that is no longer on the battlefield is put into the graveyard (Rancor:
-    returns to hand; a Bestowed permanent stays and reverts to a creature). Whatever made the permanent leave -- death,
-    sacrifice, destroy, bounce, exile -- the Aura is found by its dangling "enchanting" reference, on EITHER battlefield
-    (an Aura may enchant the other player's permanent). Called when a creature dies and from every state-based check."""
+    """704.5m: an Aura enchanting something that is no longer on the battlefield is put into the graveyard (a Bestowed
+    permanent stays and reverts to a creature). An Aura with a "put into a graveyard from the battlefield" trigger
+    (Rancor's return to hand) triggers then, on the stack like any other trigger. Whatever made the permanent
+    leave -- death, sacrifice, destroy, bounce, exile -- the Aura is found by its dangling "enchanting" reference, on
+    EITHER battlefield (an Aura may enchant the other player's permanent). Called when a creature dies and from every
+    state-based check."""
     on_bf = {id(p) for pl in state.players for p in pl.battlefield}
     for holder in state.players:
         for aura in [p for p in holder.battlefield if p.flags.get("enchanting") is not None
@@ -153,13 +156,9 @@ def orphan_unattached_auras(state):
                 state.log_event("aura_orphaned", outcome="stays_as_creature", **event)
                 continue
             leave_battlefield(state, holder, aura)
-            if spec.get("returns_to_hand_when_orphaned", False):
-                holder.hand.append(aura.card_def)
-                outcome = "hand"
-            else:
-                state.move_card(aura.card_def, holder.graveyard)
-                outcome = "graveyard"
-            state.log_event("aura_orphaned", outcome=outcome, **event)
+            aura.flags["graveyard_instance"] = state.move_card(aura.card_def, holder.graveyard)  # for its trigger (400.7)
+            state.log_event("aura_orphaned", outcome="graveyard", **event)
+            _queue_leave_triggers(state, aura, aura.flags["owner_idx"])
 
 
 def destroy_permanent(state, permanent):
@@ -181,7 +180,7 @@ def destroy_permanent(state, permanent):
     leave_battlefield(state, owner, permanent)
     permanent_is_token = is_token(permanent.card_def.name)
     if not permanent_is_token:
-        state.move_card(permanent.card_def, owner.graveyard)
+        permanent.flags["graveyard_instance"] = state.move_card(permanent.card_def, owner.graveyard)  # for a dies trigger (400.7)
     state.log_event(
         "destroy", permanent=(permanent.card_def.name, permanent.slot), owner_idx=owner_idx,
         to_zone=("ceases_to_exist" if permanent_is_token else "graveyard"),

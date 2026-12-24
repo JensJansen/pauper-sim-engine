@@ -10,7 +10,7 @@ from ..effects.casting import (
 )
 from ..effects.madness_and_plot import plot_to_exile
 from ..effects.shared import (
-    discard_from_hand_to_graveyard, find_and_remove_by_name, impulse_exile,
+    SEARCH_DECLINED, discard_from_hand_to_graveyard, find_and_remove_by_name, impulse_exile,
  shuffle_library,
 )
 from ..effects.stack import add_cast_cost, push_ability_to_stack, push_to_stack
@@ -236,10 +236,11 @@ def cast_cleansing_wildfire(state, card_def):
             destroy_permanent(state, land)  # no-op if indestructible
 
             def _after_search(state, fetched_name):
-                found = find_and_remove_by_name(state, fetched_name) if fetched_name is not None else None
-                shuffle_library(state)
-                if found is not None:
-                    enters_battlefield(state, found, force_tapped=True)
+                if fetched_name is not SEARCH_DECLINED:  # no search, no shuffle
+                    found = find_and_remove_by_name(state, fetched_name) if fetched_name is not None else None
+                    shuffle_library(state)
+                    if found is not None:
+                        enters_battlefield(state, found, force_tapped=True)
                 state.active_idx = caster  # restore so the caster draws
                 state.draw(1)
 
@@ -324,8 +325,8 @@ def cast_fiery_temper(state, card_def):
 
 def madness_fiery_temper(state, card_def):
     """Madness {R}: same "3 damage to any target", cast from exile. The card
-    never touches hand; it goes straight to the graveyard on resolution."""
-    _burn_choose_target_and_push(state, card_def, 3, lambda s, c: s.move_card(c, s.graveyard), reserves_hand_card=False)
+    never touches hand; it goes to the graveyard as it resolves."""
+    _burn_choose_target_and_push(state, card_def, 3, discard_from_hand_to_graveyard, reserves_hand_card=False)
 
 
 def _chain_lightning_resolve_tail(state, captured, card_def):
@@ -446,7 +447,7 @@ def cast_highway_robbery(state, card_def):
 
 def cast_highway_robbery_from_exile(state, card_def):
     """Plot's cast-from-exile resolve; the card never touches state.hand."""
-    state.move_card(card_def, state.graveyard)
+    discard_from_hand_to_graveyard(state, card_def)  # the resolving spell: to the graveyard, last (608.2n)
     _highway_robbery_effect(state)
 
 

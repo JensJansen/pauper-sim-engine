@@ -168,12 +168,17 @@ def test_sagu_wildling_omen_search_and_redraw():
 def test_roost_seek_logs_its_own_library_return():
     """Regression for the webapp viz showing Sagu Wildling's Omen half in
     the graveyard: the generic stack-resolution log only records "left the
-    stack," not a destination, so cast_roost_seek must log its own
+    stack," not a destination, so the Omen card's own move must log a
     from_zone=None/to_zone="library" zone_move for replay_engine's
-    pending-resolution claim to find (see cast_roost_seek's own comment)."""
+    pending-resolution claim to find (see finish_resolution's own comment).
+    It moves as the resolution's last part (608.2n), after the search."""
     state = GameState(on_the_play=True, event_log=[])
     state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    cast_roost_seek(state, ROOST_SEEK_CARD_DEF)
+    push_to_stack(state, ROOST_SEEK_CARD_DEF, cast_roost_seek, card=registry.CARD_DEFS["Sagu Wildling"],
+                  reserves_hand_card=False)
+    resolve_top_of_stack(state)
+    assert "Sagu Wildling" not in [c.name for c in state.library]  # still on the stack while it searches
+    execute_search_fetch_option(state, "Forest")
     zone_moves = [e for e in state.event_log if e["kind"] == "zone_move" and e.get("card") == "Sagu Wildling"]
     assert len(zone_moves) == 1
     assert zone_moves[0]["from_zone"] is None and zone_moves[0]["to_zone"] == "library"
@@ -606,7 +611,7 @@ def test_utopia_sprawl_via_action_table():
 
 def _drive_etb(state):
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
 
 
@@ -853,7 +858,9 @@ def test_roost_seek_omen_search_only_offers_basic_lands():
     nonbasic = CardDef("Nonbasic Land", CardType.LAND, None, EffectId.FILLER)  # a land, but no basic=True
     basic_forest = CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)
     state.library = [nonbasic, basic_forest]
-    cast_roost_seek(state, ROOST_SEEK_CARD_DEF)
+    push_to_stack(state, ROOST_SEEK_CARD_DEF, cast_roost_seek, card=registry.CARD_DEFS["Sagu Wildling"],
+                  reserves_hand_card=False)
+    resolve_top_of_stack(state)
     assert state.pending_resolution["kind"] == "search_fetch"
     assert search_fetch_options(state) == ["Forest"]  # excluded
     execute_search_fetch_option(state, "Forest")

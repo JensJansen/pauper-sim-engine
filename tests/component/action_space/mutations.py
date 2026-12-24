@@ -170,5 +170,5 @@ MUTATIONS = [
     (R, "    return game.plan_payment(state, pending[\"cost\"]) is not None", "    return True", "Pay (unless) offered when the payer cannot afford it"),
     (R, "    return pending is not None and pending[\"kind\"] == \"ponder\" and not pending[\"ordered\"]", "    return pending is not None and pending[\"kind\"] == \"ponder\"", "Shuffle (Ponder) still offered after a card was placed on top"),
     (R, "        return game.ponder_options(state)", "        return game.ponder_options(state)[:1]", "Ponder offers only its first card by name"),
-    (R, "    return pending is not None and pending[\"kind\"] == \"may_transform\"", "    return False", "may-transform buttons never legal (caught: real games then reach an all-False mask)"),
+    (R, "    return pending is not None and pending[\"kind\"] == \"may_reveal\"", "    return False", "may-reveal buttons never legal (caught: real games then reach an all-False mask)"),
 ]

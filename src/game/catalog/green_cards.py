@@ -206,18 +206,13 @@ def cast_roost_seek(state, card_def):
     """Roost Seek, Sagu Wildling's Omen: "Search your library for a basic
     land card, reveal it, put it into your hand, then shuffle. (Also
     shuffle this card.)" -- `card_def` is the spell (ROOST_SEEK_CARD_DEF);
-    the card itself, Sagu Wildling, shuffles back into the library as part
-    of this same search instead of going to the graveyard (the Omen rule).
-    The creature can be cast once it is drawn again."""
-    sagu = GREEN_CARD_CATALOG["Sagu Wildling"]
-    state.library.append(sagu)  # Omen: the card goes to the library, not the graveyard
-    # The generic stack-resolution log (game.effects.stack.resolve_top_of_stack)
-    # only logs "left the stack," not where it landed -- webapp's replay_engine
-    # parks that card in a pending_resolution bucket until a follow-up zone_move
-    # claims it (else it's eventually shown in the graveyard). from_zone=None is
-    # what that claim matches on; to_zone="library" isn't a rendered pool, so the
-    # card correctly just vanishes from view, same as any other hidden-zone card.
-    state.log_event("zone_move", card=sagu.name, from_zone=None, to_zone="library", reason="omen")
+    the card itself, Sagu Wildling, is shuffled into the library instead of
+    going to the graveyard (the Omen rule), as the last part of the
+    resolution like any spell's move (608.2n): on the stack during the
+    search, so not in the library being searched.
+    game.effects.stack.finish_resolution does it. The creature can be cast
+    once it is drawn again."""
+    state.resolving_entry["goes_to"] = "library"
     resolution.begin_search_fetch(state, lambda c: c.card_type == CardType.LAND and c.extra.get("basic", False), find_to_hand)
 
 
@@ -528,6 +523,18 @@ def cast_ancient_stirrings(state, card_def):
             state.hand.append(chosen)
 
     begin_ancient_stirrings(state, top, _on_chosen)
+
+
+def rancor_return(state, permanent):
+    """"When this Aura is put into a graveyard from the battlefield, return it
+    to its owner's hand": the card that went there (400.7), so a no-op once it
+    has left that graveyard (exiled in response, say)."""
+    owner = state.players[permanent.flags["owner_idx"]]
+    inst = permanent.flags.get("graveyard_instance")
+    if inst is not None and inst in owner.graveyard:
+        owner.graveyard.remove(inst)
+        owner.hand.append(inst.card_def)
+        state.log_event("zone_move", card=inst.name, from_zone="graveyard", to_zone="hand", reason="rancor")
 
 
 def cast_rancor(state, card_def):
@@ -1030,10 +1037,9 @@ GREEN_EFFECT_REGISTRY = {
         "keywords": {"cant_be_blocked_except_by_flying", "hexproof"},
     },
     EffectId.RANCOR: {
-        # Also grants trample and returns Rancor to hand instead of the
-        # graveyard when it leaves the battlefield -- returns_to_hand_when_
-        # orphaned, see effects.state_based.orphan_unattached_auras.
-        # +2/+0, power only -- no toughness_bonus (unlike the symmetric
+        # Also grants trample; put into a graveyard from the battlefield, it
+        # triggers to return to its owner's hand (rancor_return, a triggered
+        # ability on the stack). +2/+0, power only -- no toughness_bonus (unlike the symmetric
         # +X/+X Auras: Ancestral Mask/Ethereal Armor/Cartouche of
         # Solidarity/Armadillo Cloak).
         "cast": {
@@ -1043,7 +1049,7 @@ GREEN_EFFECT_REGISTRY = {
         },
         "pending_kinds": {"choose_any_target"},  # Aura: any creature, either side, hexproof-aware
         "pt_bonus": lambda state, aura: 2,
-        "returns_to_hand_when_orphaned": True,
+        "ltb_trigger": lambda state, permanent: rancor_return(state, permanent),
         "keywords": {"trample"},
     },
     EffectId.ANCESTRAL_MASK: {

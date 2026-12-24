@@ -25,7 +25,7 @@ from ..mana import discount_departing_source
 from ..turn import Speed
 from ..resolution import (
     begin_choose_any_target, begin_choose_graveyard_card, begin_choose_stack_target, begin_choose_target_player,
-    begin_discard, begin_may_transform, begin_pay_unless, begin_ponder, begin_put_on_top_from_hand, begin_search_fetch,
+    begin_discard, begin_may_reveal, begin_pay_unless, begin_ponder, begin_put_on_top_from_hand, begin_search_fetch,
     begin_tuck_to_library,
 )
 
@@ -70,7 +70,7 @@ BLUE_CARD_CATALOG = {
 
 # Back face of Delver of Secrets. Not in BLUE_CARD_CATALOG / CARD_DEFS -- only
 # reachable as the card_def a transformed Delver Permanent swaps to
-# (execute_may_transform). Same EffectId as the front face so registry
+# (execute_may_reveal). Same EffectId as the front face so registry
 # lookups still resolve; the front face's upkeep trigger is not its own, so
 # game.turn.upkeep_step skips a transformed permanent (D-56). A DFC reverts to
 # its front face in every zone but the battlefield (state_based.departing_card_def).
@@ -188,7 +188,7 @@ def escape_sleep_of_the_dead(state, inst):
         captured = capture_any_target(state, descriptor)
 
         def _resolve(state, cd):
-            state.move_card(cd, state.graveyard)
+            discard_from_hand_to_graveyard(state, cd)  # the resolving spell: to the graveyard, last (608.2n)
             if captured is None or not target_still_legal(state, captured):
                 _log_target_fizzle(state, cd, None)
                 return
@@ -388,13 +388,12 @@ def flashback_deep_analysis(state, inst):
 
 
 def delver_upkeep(state, permanent):
-    """Upkeep: look at the top card of your library; if it's an instant or
-    sorcery, offer to transform Delver of Secrets."""
+    """Upkeep: look at the top card of your library, then you may reveal it,
+    whatever it is; an instant or sorcery revealed this way transforms
+    Delver of Secrets (execute_may_reveal)."""
     if not state.library:
         return
-    top = state.library[0]
-    if top.card_type in (CardType.INSTANT, CardType.SORCERY):
-        begin_may_transform(state, permanent, revealed_card=top.name)
+    begin_may_reveal(state, permanent, revealed_card=state.library[0])
 
 
 BLUE_EFFECT_REGISTRY = {
@@ -485,10 +484,10 @@ BLUE_EFFECT_REGISTRY = {
     EffectId.DELVER_OF_SECRETS: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
         "upkeep_trigger": delver_upkeep,
-        # Back face: 3/2 flying (execute_may_transform swaps the Permanent's card_def).
+        # Back face: 3/2 flying (execute_may_reveal swaps the Permanent's card_def).
         "transform": {"name": "Insectile Aberration", "power": 3, "toughness": 2,
                       "keywords": {"flying"}, "card_def": INSECTILE_ABERRATION_CARD_DEF},
-        "pending_kinds": {"may_transform"},
+        "pending_kinds": {"may_reveal"},
     },
     EffectId.SEWER_VEILLANCE_CAM: {
         "cast": {

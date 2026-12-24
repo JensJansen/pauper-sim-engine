@@ -1,5 +1,5 @@
 """Casting-adjacent resolutions: which graveyard copy is cast/activated
-(Flashback/Escape), "may" choices around a cast (transform, copy,
+(Flashback/Escape), "may" choices around a cast (Delver's reveal, copy,
 cast-without-paying), a spell's mode/X/Delve-amount/mana-color choices,
 gate-free mana sub-decisions (Saruli-style tap-then-choose-color), "may pay
 `cost`" prompts (Spell Pierce/Ward), and Madness's cast-or-graveyard
@@ -8,7 +8,7 @@ decision."""
 from .. import registry
 from ..cards import CardType
 from ..effects.shared import tap_for_cost
-from ._core import begin_resolution, complete_resolution
+from ._core import begin_resolution, complete_resolution, run_decision_callback
 
 
 def begin_choose_cast_copy(state, name, on_complete):
@@ -44,23 +44,26 @@ def execute_choose_cast_copy_option(state, card):
     complete_resolution(state, card)
 
 
-def begin_may_transform(state, permanent, revealed_card=None):
-    """A "you may transform this creature" choice (Delver of Secrets). Two
-    drl_env actions -- "Transform" / "Don't transform" -- back it.
-    revealed_card: the top-of-library card that enables the transform,
-    logged as the reveal iff the player transforms."""
-    begin_resolution(state, "may_transform", lambda s: None, permanent=permanent, revealed_card=revealed_card)
+def begin_may_reveal(state, permanent, revealed_card):
+    """Delver of Secrets' "You may reveal that card": the top card of the
+    library, which its controller has just looked at. Two drl_env actions --
+    "Reveal top card" / "Don't reveal top card" -- back it, whatever the
+    card is: revealing one that is no instant or sorcery is legal, and only
+    shows it. revealed_card: that top card (a CardDef)."""
+    begin_resolution(state, "may_reveal", lambda s: None, permanent=permanent, revealed_card=revealed_card)
 
 
-def execute_may_transform(state, do_transform):
+def execute_may_reveal(state, do_reveal):
+    """Reveal the card (logged); if it is an instant or sorcery card,
+    transform the permanent ("If an instant or sorcery card is revealed this
+    way, transform this creature")."""
     pending = state.pending_resolution
     permanent = pending["permanent"]
-    if do_transform:
-        # A transform IS a reveal. Log before the flip.
-        revealed = pending.get("revealed_card")
-        if revealed is not None:
-            state.log_event("reveal", card=revealed, source=(permanent.card_def.name, permanent.slot),
-                            from_zone="library", reason="delver")
+    revealed = pending["revealed_card"]
+    if do_reveal:
+        state.log_event("reveal", card=revealed.name, source=(permanent.card_def.name, permanent.slot),
+                        from_zone="library", reason="delver")
+    if do_reveal and revealed.card_type in (CardType.INSTANT, CardType.SORCERY):
         # Flip to the back face; front_card_def is kept so the permanent
         # reverts if it later leaves the battlefield.
         spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("transform", {})
@@ -318,7 +321,7 @@ def pay_unless_decline(state):
     on_result, original = pending["on_result"], pending["original_idx"]
     state.pending_resolution = None
     state.active_idx = original
-    on_result(state, False)
+    run_decision_callback(state, on_result, False)
 
 
 def _remove_one_from_exile(state, card_def):

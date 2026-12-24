@@ -469,21 +469,30 @@ def test_sleep_of_the_dead_escaped_returns_to_graveyard_and_cost_cards_are_in_ex
 def test_delver_transforms_on_instant_or_sorcery():
     g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt", "Plains"]))
     g.enter_phase(Phase.UPKEEP)
-    g.resolve("Transform")
+    g.resolve("Reveal top card")
     d = g.me.battlefield[0]
     assert d.card_def.name == "Insectile Aberration" and g.power(d) == 3 and g.toughness(d) == 2 and g.has_kw(d, "flying")
     assert g.lib_names() == ["Lightning Bolt", "Plains"]  # the card stays on top
 
 
-def test_delver_may_decline_and_no_offer_on_a_land():
+def test_delver_may_decline_to_reveal():
     g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt"]))
     g.enter_phase(Phase.UPKEEP)
-    g.resolve("Don't transform")
+    g.resolve("Don't reveal top card")
     assert g.me.battlefield[0].card_def.name == "Delver of Secrets"
-    g2 = Game(me=seat(bf=["Delver of Secrets"], library=["Plains"]))
-    g2.enter_phase(Phase.UPKEEP)
-    g2.resolve()
-    assert g2.pending is None and g2.me.battlefield[0].card_def.name == "Delver of Secrets"
+
+
+def test_delver_may_reveal_a_land_and_does_not_transform():  # D-67
+    """"You may reveal that card" holds whatever the card is; only an instant or sorcery revealed this way transforms
+    Delver. The engine used to offer the reveal only on an instant or sorcery."""
+    g = Game(me=seat(bf=["Delver of Secrets"], library=["Plains", "Lightning Bolt"]))
+    g.state.event_log = []
+    g.enter_phase(Phase.UPKEEP)
+    g.resolve()
+    assert g.pending == "may_reveal" and {"Reveal top card", "Don't reveal top card"} <= set(g.labels())
+    g.resolve("Reveal top card")
+    assert g.me.battlefield[0].card_def.name == "Delver of Secrets" and g.lib_names() == ["Plains", "Lightning Bolt"]
+    assert [e["card"] for e in g.state.event_log if e["kind"] == "reveal"] == ["Plains"]
 
 
 def test_delver_only_on_its_controllers_upkeep():
@@ -496,7 +505,7 @@ def test_delver_only_on_its_controllers_upkeep():
 def test_transformed_delver_returns_as_front_face_to_graveyard():
     g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
     g.enter_phase(Phase.UPKEEP)
-    g.resolve("Transform")
+    g.resolve("Reveal top card")
     g.set_phase(Phase.MAIN1)
     g.give_turn_to(1)
     g.cast("Cast Lightning Bolt", g.state.players[0].battlefield[0])
@@ -510,7 +519,7 @@ def test_insectile_aberration_has_no_upkeep_trigger():  # D-56
     g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt", "Brainstorm"]),
              opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
     g.enter_phase(Phase.UPKEEP)
-    g.resolve("Transform")
+    g.resolve("Reveal top card")
     g.enter_phase(Phase.UPKEEP)
     assert g.pending is None and not g.state.stack and not g.state.trigger_queue
     g.set_phase(Phase.MAIN1)

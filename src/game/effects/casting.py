@@ -182,10 +182,10 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
     Hydra, 702.103e): a bestow spell with no legal target still enters the
     battlefield as a creature.
 
-    An Aura returns to the graveyard (or, for Rancor, to hand) when
-    whatever it enchants leaves the battlefield ("orphaning", 704.5m) -- by
-    whatever route: state_based.orphan_unattached_auras runs in every
-    state-based check."""
+    An Aura goes to the graveyard when whatever it enchants leaves the
+    battlefield ("orphaning", 704.5m) -- by whatever route:
+    state_based.orphan_unattached_auras runs in every state-based check.
+    Rancor then triggers to return to hand."""
     def _on_target_chosen(state, target_descriptor):
         captured = capture_any_target(state, target_descriptor)
 

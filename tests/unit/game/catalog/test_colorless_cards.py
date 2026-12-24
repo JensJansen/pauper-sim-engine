@@ -46,7 +46,7 @@ def _resolve_etb(state):
 def _drive(state):
     """Promote queued triggers and resolve the stack until empty."""
     promote_triggers_to_stack(state)
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
 
 
@@ -558,7 +558,8 @@ def test_ichor_wellspring_etb_and_dies_both_draw():
 
 def test_nihil_spellbomb_sac_exiles_graveyard_then_dies_may_pay_b_draw():
     """Sacrificing Nihil Spellbomb exiles a target player's graveyard; the
-    resulting dies trigger lets the controller pay {B} to draw a card."""
+    resulting dies trigger lets the controller pay {B} to draw a card. The
+    trigger goes on the stack above the ability, so it resolves first."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
     state.players[1].graveyard = [CardDef("g", CardType.INSTANT, {"U": 1}, EffectId.FILLER)]
@@ -570,12 +571,14 @@ def test_nihil_spellbomb_sac_exiles_graveyard_then_dies_may_pay_b_draw():
     activate(state, nihil_spellbomb_sac, nihil)
     resolution.execute_choose_target_player_option(state, 1)
     _drive(state)
-    assert state.players[1].graveyard == []  # exiled
     assert state.pending_resolution["kind"] == "pay_unless"  # dies: may pay {B}
+    assert len(state.players[1].graveyard) == 1  # the exile ability, below the trigger, hasn't resolved yet
     resolution.pay_unless_pay(state)
     while state.pending_resolution is not None and state.pending_resolution["kind"] == "pay_cost":
         execute_pool_spend(state, pool_spend_options(state)[0])
     assert len(state.players[0].hand) == 1  # paid, drew
+    _drive(state)
+    assert state.players[1].graveyard == []  # exiled
 
 
 def test_nihil_spellbomb_dies_trigger_belongs_to_its_own_owner_not_whoever_is_active():

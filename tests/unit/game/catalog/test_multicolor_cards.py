@@ -228,7 +228,7 @@ def test_sneaky_snacker_real_draw_trigger_orders_and_returns():
     resolution.execute_order_triggers_option(state, "Sneaky Snacker")
     assert state.pending_resolution is None
     assert len(state.stack) == 2
-    while state.stack:
+    while state.stack and state.pending_resolution is None:
         resolve_top_of_stack(state)
     returned = [p for p in state.battlefield if p.card_def.name == "Sneaky Snacker"]
     assert len(returned) == 2

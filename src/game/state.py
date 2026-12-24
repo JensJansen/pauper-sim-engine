@@ -519,6 +519,19 @@ class GameState:
         # the card in hand. None whenever nothing resolves.
         self.resolving_card = None
 
+        # The stack entry whose resolution is under way, from
+        # resolve_top_of_stack until game.effects.stack.finish_resolution
+        # ends it once its last decision is answered (608.2n). Outlives
+        # resolving_card, which is only set while the resolve function
+        # itself runs. None whenever nothing resolves.
+        self.resolving_entry = None
+
+        # How many decision callbacks (game.resolution._core.
+        # run_decision_callback) and resolve calls (resolve_top_of_stack)
+        # are running, nested. Only the outermost may end a resolution:
+        # an inner one returning doesn't mean the outer has no more to do.
+        self.callback_depth = 0
+
         # Monotonic per-game counter minting the `iid` of every CardInstance/
         # Permanent (see new_instance/new_permanent/mint_iid). Never reused, so
         # a flickered/returned card gets a genuinely fresh identity in logs.

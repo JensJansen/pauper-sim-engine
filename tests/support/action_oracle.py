@@ -411,14 +411,16 @@ def _pending_labels(state, me, pend):
             out.add("Pay (unless)")
     if kind == "tuck_position":
         out |= {"Tuck: 2nd from top", "Tuck: bottom"}
-    if kind == "may_transform":
-        out |= {"Transform", "Don't transform"}
+    if kind == "may_reveal":
+        out |= {"Reveal top card", "Don't reveal top card"}
     if kind == "may_copy":
         out |= {"Copy spell", "Don't copy spell"}
     if kind == "may_cast":
         out |= {"Cast (may)", "Decline (may)"}
-    if kind == "search_fetch" and pend.get("optional") and game.search_fetch_options(state):
-        out.add("Decline (search)")
+    if kind == "search_fetch":
+        out.add("Find nothing (search)")  # 701.23b: every search here is for a card of a stated quality
+        if pend.get("optional"):
+            out.add("Decline (search)")  # a "you may search" not taken: no shuffle
     if kind == "choose_graveyard_card" and pend.get("optional") and game.choose_graveyard_card_options(state):
         out.add("Decline (graveyard)")
     if kind == "discard" and pend.get("optional") and game.discard_options(state):

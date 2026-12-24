@@ -1,7 +1,7 @@
 """Generic pending-resolution dispatch: Pass, the shared by-name "Choose: X"
 dispatch (search_fetch/discard/scry/ponder/...), exact-(name, slot)
 permanent targeting (own and cross-player), pool-mana spending, and every
-small universal decision row (pay_unless, tuck_position, may_transform/
+small universal decision row (pay_unless, tuck_position, may_reveal/
 copy/cast, choose_room, target player/any-target, madness, discard-or-
 sacrifice, and each kind's optional Decline). Each just answers one
 pending_resolution kind; none is cast/combat/mana specific. legal(state)/
@@ -282,12 +282,12 @@ def _pay_unless_decline_execute(state):
     game.pay_unless_decline(state)
 
 
-def _may_transform_legal(state):
+def _may_reveal_legal(state):
     pending = state.pending_resolution
-    return pending is not None and pending["kind"] == "may_transform"
+    return pending is not None and pending["kind"] == "may_reveal"
 
 
-_may_transform_legal._pending_gate = frozenset({"may_transform"})
+_may_reveal_legal._pending_gate = frozenset({"may_reveal"})
 
 
 def _may_copy_legal(state):
@@ -370,11 +370,10 @@ def _select_to_hand_bottom_execute(state):
 
 
 def _decline_search_legal(state):
+    """Don't search: only a "you may search", and with or without a card to
+    find (not searching also skips the shuffle)."""
     pending = state.pending_resolution
-    return (
-        pending is not None and pending["kind"] == "search_fetch" and pending.get("optional")
-        and bool(game.search_fetch_options(state))
-    )
+    return pending is not None and pending["kind"] == "search_fetch" and bool(pending.get("optional"))
 
 
 _decline_search_legal._pending_gate = frozenset({"search_fetch"})
@@ -382,6 +381,20 @@ _decline_search_legal._pending_gate = frozenset({"search_fetch"})
 
 def _decline_search_execute(state):
     game.execute_search_fetch_decline(state)
+
+
+def _find_nothing_search_legal(state):
+    """Search and find nothing: legal in every search, as each is for a card
+    of a stated quality (701.23b)."""
+    pending = state.pending_resolution
+    return pending is not None and pending["kind"] == "search_fetch"
+
+
+_find_nothing_search_legal._pending_gate = frozenset({"search_fetch"})
+
+
+def _find_nothing_search_execute(state):
+    game.execute_search_fetch_find_nothing(state)
 
 
 def _decline_graveyard_card_legal(state):
@@ -575,7 +588,7 @@ __all__ = [
     '_pay_unless_pay_execute',
     '_pay_unless_decline_legal',
     '_pay_unless_decline_execute',
-    '_may_transform_legal',
+    '_may_reveal_legal',
     '_may_copy_legal',
     '_may_cast_legal',
     '_choose_room_legal',
@@ -590,6 +603,8 @@ __all__ = [
     '_select_to_hand_bottom_execute',
     '_decline_search_legal',
     '_decline_search_execute',
+    '_find_nothing_search_legal',
+    '_find_nothing_search_execute',
     '_decline_graveyard_card_legal',
     '_decline_graveyard_card_execute',
     '_decline_discard_legal',

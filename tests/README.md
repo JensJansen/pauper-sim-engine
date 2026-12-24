@@ -18,13 +18,15 @@ pytest tests/component/action_space        # the action-space component
 pytest tests/component/state_integrity     # whole-game invariants over real self-play
 pytest tests/component/determinism         # same seed + actions => same game, state for state
 pytest tests                               # everything but the oracle suite
-pytest tests --run-oracle                  # every tier -- the pre-push gate (about 9 minutes)
+pytest tests --run-oracle                  # every tier, the deviation tests' expected failures included
+pytest tests --run-oracle -m "not deviation"  # the pre-push gate (about 9 minutes)
 pytest tests/oracle --run-oracle           # per-card oracle conformance (opt-in; -m "not deviation" for the conformance part only)
 python tests/support/mutation_sweep.py action_space   # plant deliberate bugs, report any the suite misses
 ```
 
 ## Policies
-- **Push gate:** `.githooks/pre-push` runs every tier (`pytest tests --run-oracle`); a failure blocks the push. Lint gates commits. Enable once per
+- **Push gate:** `.githooks/pre-push` runs every tier but the deviation tests (`pytest tests --run-oracle -m "not deviation"`);
+  a failure blocks the push. Lint gates commits. Enable once per
   clone with `git config core.hooksPath .githooks`.
 - **Golden pins need the owner's sign-off.** A pin failing means either an accident or a deliberate change that invalidates
   something downstream. Regenerating one is a deliberate, reviewed act, never a way to make a red test green. (The

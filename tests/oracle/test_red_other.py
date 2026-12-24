@@ -279,6 +279,42 @@ def test_cleansing_wildfire_search_may_be_declined():
     assert g.opp.battlefield == [] and g.hand_names() == ["Swamp"]
 
 
+def _wildfire_at_the_search():
+    g = Game(me=seat(bf=["Mountain", "Island"], hand=["Cleansing Wildfire"], library=["Swamp"]),
+             opp=seat(bf=["Ice Tunnel"], library=["Forest", "Plains", "Island"]))
+    g.cast("Cast Cleansing Wildfire", g.opp_perm("Ice Tunnel"))
+    g.resolve()
+    assert g.pending == "search_fetch" and g.state.active_idx == 1
+    return g
+
+
+def test_cleansing_wildfire_a_declined_search_does_not_shuffle():  # D-68
+    """"May search ..., then shuffle": the player who doesn't search doesn't shuffle. The caster still draws. The engine
+    used to shuffle on a decline."""
+    g = _wildfire_at_the_search()
+    shuffles = g.spy_shuffles()
+    g.resolve("Decline (search)")
+    assert shuffles == [] and g.lib_names(1) == ["Forest", "Plains", "Island"] and g.hand_names() == ["Swamp"]
+
+
+def test_cleansing_wildfire_search_may_find_nothing():  # D-64
+    """701.23b: a search for "a basic land card" may find nothing with one there; it is still a search, so it shuffles."""
+    g = _wildfire_at_the_search()
+    assert "Find nothing (search)" in g.labels()
+    shuffles = g.spy_shuffles()
+    g.resolve("Find nothing (search)")
+    assert shuffles == [3] and g.opp.battlefield == [] and g.hand_names() == ["Swamp"]
+
+
+def test_cleansing_wildfire_is_on_the_stack_through_the_search():  # D-65
+    """608.2n: a sorcery goes to its owner's graveyard as the final part of its resolution, after every choice in it --
+    here the land's controller's search. The engine used to put it there first."""
+    g = _wildfire_at_the_search()
+    assert g.stack_names() == ["Cleansing Wildfire"] and g.gy_names() == []
+    g.resolve("Choose: Forest")
+    assert g.stack_names() == [] and g.gy_names() == ["Cleansing Wildfire"]
+
+
 # ---------------------------------------------------------------- Rally at the Hornburg
 # "Create two 1/1 white Human Soldier creature tokens. Humans you control gain haste until end of turn."  Sorcery {1}{R}.
 def test_rally_castable_and_not():

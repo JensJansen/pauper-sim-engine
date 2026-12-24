@@ -1,12 +1,14 @@
-"""The priority stack: push, pop-and-resolve, and the one cast-time trigger
-hook. These functions never inspect what `resolve` does, so this module
-doesn't depend on casting.py. triggers.py sits above it instead.
+"""The priority stack: push, resolve and finish resolving, and the one
+cast-time trigger hook. These functions never inspect what `resolve` does,
+so this module doesn't depend on casting.py. triggers.py sits above it
+instead.
 
 References registry.EFFECT_REGISTRY only inside function bodies -- see
 game/registry.py's docstring for why."""
 
 from .. import registry
 from ..cards import CardType
+from .shared import shuffle_library
 
 
 def on_cast_trigger(state, card_def):
@@ -223,31 +225,87 @@ def counter_spell(state, entry):
 
 
 def resolve_top_of_stack(state):
-    """Pop and resolve the most recently pushed spell (LIFO). Called once
+    """Resolve the most recently pushed spell or ability (LIFO). Called once
     per "Pass" while state.stack is non-empty, never automatically.
 
     Restores active_idx to this entry's own controller before resolving,
     since by the time all players have passed in a row, active_idx may be
-    sitting on whoever passed last."""
-    entry = state.stack.pop()
+    sitting on whoever passed last.
+
+    An instant, sorcery or ability stays on the stack while it resolves,
+    through every decision its resolution opens, and leaves only at the end
+    (608.2n, finish_resolution). A permanent spell leaves at once, as it
+    becomes the permanent (608.3)."""
+    finish_resolution(state)  # one whose last decision a caller answered outside game.turn's priority round
+    if state.resolving_entry is not None:
+        raise RuntimeError(
+            f"resolve_top_of_stack: {state.resolving_entry['card_def'].name!r} is still resolving -- answer its "
+            f"open {state.pending_resolution and state.pending_resolution['kind']!r} decision first"
+        )
+    entry = state.stack[-1]
     state.active_idx = entry["controller"]
-    # Only a spell is a card leaving the stack; an ability resolving moves no
-    # card. Flashback (702.34) exiles rather than going to the graveyard.
+    # Logged as the resolution starts; where the card lands is logged (or,
+    # for the graveyard, left implied) when it gets there. Only a spell is a
+    # card leaving the stack; an ability resolving moves no card. Flashback
+    # (702.34) exiles rather than going to the graveyard.
     if entry["is_spell"]:
         if entry.get("exiles_on_resolve"):
             state.log_event("zone_move", card=entry["card_def"].name, from_zone="stack", to_zone="exile", reason="flashback")
         else:
             state.log_event("zone_move", card=entry["card_def"].name, from_zone="stack", reason="resolve")
+    if entry["is_spell"] and entry["card_def"].card_type not in (CardType.INSTANT, CardType.SORCERY):
+        state.stack.pop()  # 608.3: a permanent spell leaves the stack as it becomes the permanent
+    state.resolving_entry = entry
     # Mark the resolving spell so its own "send this card onward" step
     # treats it as such rather than expecting it in hand. Save/restore so a
     # nested resolution can't strand the outer spell's marker.
     prev_resolving = state.resolving_card
     state.resolving_card = entry["card_def"]
+    state.callback_depth += 1  # a decision opening and closing at once inside the resolve doesn't end it
     try:
         entry["resolve"](state, entry["card_def"])
     finally:
         state.resolving_card = prev_resolving
-    # Flashback (702.34a): removed from the graveyard at cast and never
-    # re-homed by resolve, it goes to its controller's exile zone.
-    if entry["is_spell"] and entry.get("exiles_on_resolve"):
-        state.players[entry["controller"]].put_in_exile(entry["card_def"])
+        state.callback_depth -= 1
+    if state.callback_depth == 0:
+        finish_resolution(state)
+
+
+def finish_resolution(state):
+    """The final part of a resolution (608.2n), once every decision it opened
+    has been answered: the entry leaves the stack -- by identity, since a
+    copy it made (Chain Lightning's) or a spell it cast (Cascade's hit) may
+    sit above it -- and a spell's card goes where its resolve sent it: its
+    owner's graveyard (entry["goes_to"], set by
+    discard_from_hand_to_graveyard), exile for flashback (702.34a, removed
+    from the graveyard at cast), or its owner's library, shuffled, for an
+    Omen spell (Roost Seek). A no-op with nothing resolving, or while a
+    decision or a cast is still open. Called as the resolve returns
+    (resolve_top_of_stack) and as the outermost callback of a closed
+    decision returns (game.resolution._core.run_decision_callback), and
+    again before every state-based check of game.turn's priority round, so
+    the card is in its zone before those checks (704.3)."""
+    entry = state.resolving_entry
+    if entry is None or state.pending_resolution is not None or state.casting_depth > 0:
+        return
+    state.resolving_entry = None
+    state.stack[:] = [e for e in state.stack if e is not entry]
+    if not entry["is_spell"] or entry.get("is_copy"):
+        return
+    owner_idx = entry["controller"]  # every card cast here is its caster's own
+    owner = state.players[owner_idx]
+    if entry.get("exiles_on_resolve"):
+        owner.put_in_exile(entry["card_def"])
+    elif entry.get("goes_to") == "graveyard":
+        state.move_card(entry["card_def"], owner.graveyard)
+    elif entry.get("goes_to") == "library":
+        owner.library.append(entry["card"])  # the Omen card itself (Sagu Wildling), not the spell
+        shuffle_library(state, owner_idx)
+        # The generic stack-resolution log (resolve_top_of_stack) only logs
+        # "left the stack," not where it landed -- webapp's replay_engine
+        # parks that card in a pending_resolution bucket until a follow-up
+        # zone_move claims it (else it's eventually shown in the graveyard).
+        # from_zone=None is what that claim matches on; to_zone="library"
+        # isn't a rendered pool, so the card correctly just vanishes from
+        # view, same as any other hidden-zone card.
+        state.log_event("zone_move", card=entry["card"].name, from_zone=None, to_zone="library", reason="omen")

@@ -144,6 +144,19 @@ def test_expedition_map():
     assert g.hand_names() == ["Urza's Tower"]
 
 
+def test_expedition_map_may_find_nothing():  # D-64
+    """701.23b: searching for "a land card" -- a card of a stated quality -- the player may find nothing even with a
+    land there. That is still a search, so the library is still shuffled; a mandatory search has no decline."""
+    g = Game(me=seat(bf=["Expedition Map", "Island", "Island"], library=["Plains", "Lightning Bolt", "Urza's Tower"]),
+             phase=Phase.END)
+    g.activate("Activate Expedition Map (activate)")
+    g.resolve()
+    assert g.pending == "search_fetch" and "Find nothing (search)" in g.labels() and "Decline (search)" not in g.labels()
+    shuffles = g.spy_shuffles()
+    g.resolve("Find nothing (search)")
+    assert g.hand_names() == [] and shuffles == [3] and sorted(g.lib_names()) == ["Lightning Bolt", "Plains", "Urza's Tower"]
+
+
 # ---------------------------------------------------------------- Bonder's Ornament
 # "{T}: Add one mana of any color. / {4}, {T}: Each player who controls a permanent named Bonder's Ornament draws a
 #  card."  {3}.
@@ -180,6 +193,22 @@ def test_candy_trail():
     g.resolve()
     assert g.me.life_total == 23 and g.hand_names() == ["Plains"] and g.gy_names() == ["Candy Trail"]
     assert not Game(me=seat(bf=["Candy Trail", "Island"])).can("Activate Candy Trail (sac)")
+
+
+@XF("D-63")
+def test_scry_the_player_orders_the_cards_put_on_the_bottom():
+    """701.22a: scry puts the cards the player picks "on the bottom of your library in any order" -- the scrying
+    player's order. AUTHORIZED SIMPLIFICATION (D-63, owner 2026-12-24): the engine puts them there in a random order,
+    so this test, of the rule itself, fails until that changes."""
+    orders = set()
+    for first in ("Lightning Bolt", "Plains"):
+        g = Game(me=seat(bf=["Island"], hand=["Candy Trail"], library=["Lightning Bolt", "Plains", "Forest"]))
+        g.cast("Cast Candy Trail")
+        g.resolve("Dispose (scry/surveil)", "Dispose (scry/surveil)")
+        assert g.pending == "scry", "no choice of the order the two cards go to the bottom in"
+        g.resolve(f"Choose: {first}")
+        orders.add(tuple(g.lib_names()[-2:]))
+    assert orders == {("Lightning Bolt", "Plains"), ("Plains", "Lightning Bolt")}
 
 
 # ---------------------------------------------------------------- Barrels of Blasting Jelly

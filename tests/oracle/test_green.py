@@ -689,6 +689,17 @@ def test_masked_vandal_exiled_cards_are_in_exile():
     assert g.exile_names() == ["Guttersnipe"] and g.exile_names(1) == ["Chromatic Star"]
 
 
+def test_masked_vandal_exiling_experimental_synthesizer_triggers_its_leaves_ability():  # D-69
+    """603.6c: a "leaves the battlefield" ability triggers whatever zone the permanent goes to -- exiled, the
+    Synthesizer still exiles its controller's top card."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]),
+             opp=seat(bf=["Experimental Synthesizer"], library=["Forest", "Plains"]))
+    g.cast("Cast Masked Vandal")
+    g.resolve(g.opp_perm("Experimental Synthesizer"), g.gy_card("Guttersnipe"))
+    assert g.exile_names(1) == ["Experimental Synthesizer"] and g.lib_names(1) == ["Plains"]
+    assert [c.name for c, _until in g.state.players[1].impulse] == ["Forest"]  # exiled, playable this turn
+
+
 def test_masked_vandal_can_exile_an_artifact_creature_golem():
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]), opp=seat(bf=["Boulderbranch Golem"]))
     g.cast("Cast Masked Vandal")

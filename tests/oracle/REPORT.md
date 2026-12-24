@@ -2,14 +2,14 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-gets the next free id (D-69 onward) and a row under "Open deviations". Its tests are marked
+gets the next free id (D-71 onward) and a row under "Open deviations". Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
 output names the id. So does the test of an authorized deviation from 2026-12-24 on: it tests the real rule, and
 fails by design (owner, 2026-12-24); the older authorized ones' tests are skipped instead. When the engine is fixed,
 the row and the mark go. `-m "not deviation"` runs only the conformance tests, and is what the pre-push gate runs;
 `-m deviation` runs only the deviations.
 
-**Status (2026-12-24):** every card is covered, plus its tokens. 1411 passed, 7 skipped (the older authorized
+**Status (2026-12-24):** every card is covered, plus its tokens. 1416 passed, 7 skipped (the older authorized
 deviations below), 1 failed by design (the authorized D-63). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
 Nor has the authorized D-62: no card in the pool can show it.
 
@@ -61,9 +61,9 @@ fixed on the branch `cleanup-2026-12`:
 | D-60 | Impulse-exiled cards are face up in exile (406.3), but neither observation showed them, and once their window ended they were dropped from the game. They now stay in exile, and both players' observations show them as exile cards (parent repo, `rl.model.features`). Test: `test_red_other::test_reckless_impulse_cards_stay_in_exile_once_their_window_ends` |
 | D-61 | Grab the Prize's discard check asked for two other cards while the spell was being cast (`available_hand_counts` already leaves the cast card out then), so beside a Treasure or Lotus Petal no mana source could be tapped and the cast was stuck. Test: `test_red_other::test_grab_the_prize_with_one_other_card_may_be_paid_with_a_treasure` |
 
-D-63 to D-68 were found on 2026-12-24 in an audit of the engine's event sites, made to plan the memory experiment's
-public event record (parent repo, `docs/PLAN.md`). D-63 is authorized (above). The rest are fixed on the branch
-`rules-fixes`:
+D-63 to D-70 were found on 2026-12-24 in an audit of the engine's event sites, made to plan the memory experiment's
+public event record (parent repo, `docs/PLAN.md`); D-69 and D-70 while confirming the others. D-63 is authorized
+(above). The rest are fixed on the branch `rules-fixes`:
 
 | ID | Fix |
 |---|---|
@@ -72,3 +72,5 @@ public event record (parent repo, `docs/PLAN.md`). D-63 is authorized (above). T
 | D-66 | Rancor went straight from the battlefield to its owner's hand. Its return is a triggered ability ("When this Aura is put into a graveyard from the battlefield"): it now goes to the graveyard, and the trigger goes on the stack, where it can be answered. It returns the card that went there, or nothing if that card has left (400.7). Destroying a non-creature permanent now records its graveyard card too, for such a trigger. Test: `test_green::test_rancor_returns_by_a_trigger_that_uses_the_stack` |
 | D-67 | Delver of Secrets offered its reveal only when the top card was an instant or sorcery. "You may reveal that card" holds for any card; only an instant or sorcery revealed this way transforms it. The decision is now `may_reveal`, with the rows "Reveal top card" / "Don't reveal top card". Test: `test_blue::test_delver_may_reveal_a_land_and_does_not_transform` |
 | D-68 | A declined "you may search" still shuffled the library, and with nothing to find the player was not asked at all. Not searching is no search: no shuffle. The decline is now offered whenever the search is optional (`SEARCH_DECLINED`). Tests: `test_green::test_gatecreeper_vine_a_declined_search_does_not_shuffle`, `test_green::test_gatecreeper_vine_may_search_with_nothing_to_find`, `test_red_other::test_cleansing_wildfire_a_declined_search_does_not_shuffle` |
+| D-69 | A "leaves the battlefield" trigger fired only when the permanent went to a graveyard. Exiled (Masked Vandal) or put into a library (Deem Inferior), Mesmeric Fiend never returned its card, and Experimental Synthesizer and Sewer-veillance Cam never triggered. It now triggers whatever zone the permanent goes to (603.6c): `state_based.leave_battlefield`, which every route goes through, queues it (registry `ltb_any_zone`). A "dies" or "put into a graveyard" trigger still waits on a graveyard, a token's included (700.4). Tests: `test_green::test_masked_vandal_exiling_experimental_synthesizer_triggers_its_leaves_ability`, `test_black::test_mesmeric_fiend_put_into_a_library_still_returns_the_card`, `test_blue::test_sewer_cam_exiled_still_triggers`, `test_blue::test_deem_inferior_puts_rancor_into_the_library_where_it_stays` |
+| D-70 | Sewer-veillance Cam's "you may tap or untap target creature" let its controller choose no target, and always flipped the target. With a creature to target, one must be targeted (601.2c, 603.3d), and with none the trigger is removed from the stack. Whether to tap or untap it is chosen as it resolves (608.2d): the new decision `may_tap_or_untap`, with the rows "Toggle target (tap or untap)" / "Leave target as it is" (of tapping and untapping, one always changes nothing). Tests: `test_blue::test_sewer_cam_must_target_but_may_leave_the_target_as_it_is`, `test_blue::test_sewer_cam_with_no_creature_to_target_its_trigger_leaves_the_stack` |

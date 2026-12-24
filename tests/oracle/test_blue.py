@@ -397,6 +397,17 @@ def test_deem_inferior_bottom():
     assert g.lib_names(1) == ["Swamp", "Forest", "Guttersnipe"]
 
 
+def test_deem_inferior_puts_rancor_into_the_library_where_it_stays():  # D-69's other half
+    """Rancor returns only when "put into a graveyard from the battlefield"; put into a library, it stays there."""
+    g = Game(me=seat(bf=["Forest", "Llanowar Elves", "Island", "Mountain", "Mountain", "Mountain"],
+                     hand=["Rancor", "Deem Inferior"], library=["Swamp"]))
+    g.cast("Cast Rancor", g.perm("Llanowar Elves"))
+    g.resolve()
+    g.cast("Cast Deem Inferior", g.perm("Rancor"))
+    g.resolve("Tuck: bottom")
+    assert g.lib_names() == ["Swamp", "Rancor"] and "Rancor" not in g.hand_names() and g.stack_names() == []
+
+
 def test_deem_inferior_token_ceases_to_exist():
     """111.7/704.5d: a token put into a library ceases to exist."""
     g = Game(me=seat(bf=["Island", "Mountain", "Mountain", "Mountain"], hand=["Deem Inferior"]),
@@ -561,22 +572,52 @@ def test_sewer_cam_flash():
 def test_sewer_cam_etb_tap_target_creature():
     g = Game(me=seat(bf=["Island"], hand=["Sewer-veillance Cam"]), opp=seat(bf=["Guttersnipe"]))
     g.cast("Cast Sewer-veillance Cam")
-    g.resolve(g.opp_perm("Guttersnipe"))
+    g.resolve(g.opp_perm("Guttersnipe"), "Toggle target (tap or untap)")
     assert g.opp_perm("Guttersnipe").tapped
 
 
 def test_sewer_cam_etb_untap_my_creature():
     g = Game(me=seat(bf=["Island", ("Guttersnipe", {"tapped": True})], hand=["Sewer-veillance Cam"]))
     g.cast("Cast Sewer-veillance Cam")
-    g.resolve(g.perm("Guttersnipe"))
+    g.resolve(g.perm("Guttersnipe"), "Toggle target (tap or untap)")
     assert not g.perm("Guttersnipe").tapped
 
 
-def test_sewer_cam_etb_is_optional():
+def test_sewer_cam_must_target_but_may_leave_the_target_as_it_is():  # D-70
+    """"You may tap or untap target creature": with a creature to target, one is targeted as the trigger goes on the
+    stack (601.2c, 603.3d) -- "may" is no "up to one" -- and whether to tap or untap it is chosen as it resolves
+    (608.2d), where leaving it as it is stays open."""
     g = Game(me=seat(bf=["Island"], hand=["Sewer-veillance Cam"]), opp=seat(bf=["Guttersnipe"]))
     g.cast("Cast Sewer-veillance Cam")
-    g.resolve("Choose no target")
-    assert not g.opp_perm("Guttersnipe").tapped and g.perm("Sewer-veillance Cam") is not None
+    g.resolve()
+    assert g.pending == "choose_any_target" and not g.can("Choose no target")
+    g.pick(g.opp_perm("Guttersnipe"))
+    assert g.stack_names() == ["Sewer-veillance Cam"]  # the trigger waits on the stack, its target chosen
+    g.resolve()
+    assert g.pending == "may_tap_or_untap" and {"Toggle target (tap or untap)", "Leave target as it is"} <= set(g.labels())
+    g.resolve("Leave target as it is")
+    assert not g.opp_perm("Guttersnipe").tapped and g.stack_names() == []
+
+
+def test_sewer_cam_with_no_creature_to_target_its_trigger_leaves_the_stack():  # D-70
+    """603.3d: with no creature to target, the trigger is removed from the stack -- nothing waits there."""
+    g = Game(me=seat(bf=["Island"], hand=["Sewer-veillance Cam"]))
+    g.cast("Cast Sewer-veillance Cam")
+    g.pass_()
+    g.pass_()  # the Cam resolves; its trigger finds no creature
+    assert g.perm("Sewer-veillance Cam") is not None and g.pending is None and g.stack_names() == []
+
+
+def test_sewer_cam_exiled_still_triggers():  # D-69
+    """603.6c: "leaves the battlefield" is any zone -- exiled by Masked Vandal, the Cam's trigger still targets and may
+    tap a creature."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]),
+             opp=seat(bf=["Sewer-veillance Cam"]))
+    g.cast("Cast Masked Vandal")
+    g.resolve(g.opp_perm("Sewer-veillance Cam"), g.gy_card("Guttersnipe"))
+    assert g.exile_names(1) == ["Sewer-veillance Cam"] and g.pending == "choose_any_target"
+    g.resolve(g.perm("Masked Vandal"), "Toggle target (tap or untap)")
+    assert g.perm("Masked Vandal").tapped
 
 
 def test_sewer_cam_sac_draws_two_and_ltb_trigger():
@@ -585,6 +626,6 @@ def test_sewer_cam_sac_draws_two_and_ltb_trigger():
     assert g.can("Activate Sewer-veillance Cam (draw)")
     g.activate("Activate Sewer-veillance Cam (draw)")
     assert g.perm("Sewer-veillance Cam") is None
-    g.resolve(g.opp_perm("Guttersnipe"))
+    g.resolve(g.opp_perm("Guttersnipe"), "Toggle target (tap or untap)")
     assert sorted(g.hand_names()) == ["Forest", "Swamp"] and g.opp_perm("Guttersnipe").tapped
     assert not Game(me=seat(bf=["Sewer-veillance Cam", "Island", "Mountain", "Mountain"])).can("Activate Sewer-veillance Cam (draw)")

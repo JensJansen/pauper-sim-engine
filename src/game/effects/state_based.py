@@ -67,22 +67,29 @@ def _log_stat_changes(state, candidates, enchanting_by_target):
 
 def leave_battlefield(state, player, permanent):
     """Take `permanent` off `player`'s battlefield, every route (dies, exile,
-    bounce, sacrifice) -- first recording its last-known power, deathtouch
-    and lifelink (flags["last_known_*"]), which an ability resolving after
-    it left reads instead (608.2h: Boulderbranch Golem's "life equal to its
-    power", a Guttersnipe trigger's damage -- win_check.deal_damage)."""
+    bounce, sacrifice, a library) -- first recording its last-known power,
+    deathtouch and lifelink (flags["last_known_*"]), which an ability
+    resolving after it left reads instead (608.2h: Boulderbranch Golem's
+    "life equal to its power", a Guttersnipe trigger's damage --
+    win_check.deal_damage). Queues its "leaves the battlefield" trigger, if
+    it has one, whatever zone it goes to (603.6c; _queue_leave_triggers)."""
     permanent.flags["last_known_power"] = stats.permanent_power(state, permanent)
     permanent.flags["last_known_deathtouch"] = stats.has_keyword(state, permanent, "deathtouch")
     permanent.flags["last_known_lifelink"] = stats.has_keyword(state, permanent, "lifelink")
     permanent.flags.setdefault("owner_idx", stats.controller_idx(state, permanent))
     player.battlefield.remove(permanent)
+    _queue_leave_triggers(state, permanent, permanent.flags["owner_idx"], any_zone=True)
 
 
-def _queue_leave_triggers(state, permanent, owner_idx):
-    """Queue a leaves-the-battlefield triggered ability (Mesmeric Fiend's
-    exiled-card return) for a permanent that just left the battlefield,
-    for game.turn's priority round to put on the stack. No-op unless the
-    card's effect_id has an "ltb_trigger" spec.
+def _queue_leave_triggers(state, permanent, owner_idx, any_zone=False):
+    """Queue a leaves-the-battlefield triggered ability for a permanent that
+    just left the battlefield, for game.turn's priority round to put on the
+    stack. No-op unless the card's effect_id has an "ltb_trigger" spec of
+    the kind asked for: any_zone=True (leave_battlefield, every route) a
+    "leaves the battlefield" trigger, marked "ltb_any_zone" (Mesmeric
+    Fiend's exiled-card return); any_zone=False (the graveyard routes) one
+    that waits on a graveyard -- "dies", "is put into a graveyard from the
+    battlefield" (Rancor's return) -- a token included (700.4).
 
     Appends to owner_idx's own trigger_queue directly, not the
     state.trigger_queue active-player proxy: state-based death checks scan
@@ -90,12 +97,12 @@ def _queue_leave_triggers(state, permanent, owner_idx):
     permanent's owner can be the non-active player -- writing through the
     proxy would misfile the trigger into the active player's own queue.
 
-    Called wherever a permanent is put into a graveyard from the
-    battlefield: a creature's death (below), destroy_permanent,
-    sacrifice_to_graveyard, and an orphaned Aura (orphan_unattached_auras:
-    Rancor's return)."""
+    Called by leave_battlefield, and wherever a permanent is put into a
+    graveyard from the battlefield: a creature's death (below),
+    destroy_permanent, sacrifice_to_graveyard, and an orphaned Aura
+    (orphan_unattached_auras: Rancor's return)."""
     spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {})
-    if spec.get("ltb_trigger") is not None:
+    if spec.get("ltb_trigger") is not None and bool(spec.get("ltb_any_zone")) == any_zone:
         state.players[owner_idx].trigger_queue.append(
             {"type": "ltb", "card_def": permanent.card_def, "permanent": permanent})
 
@@ -185,8 +192,7 @@ def destroy_permanent(state, permanent):
         "destroy", permanent=(permanent.card_def.name, permanent.slot), owner_idx=owner_idx,
         to_zone=("ceases_to_exist" if permanent_is_token else "graveyard"),
     )
-    if not permanent_is_token:
-        _queue_leave_triggers(state, permanent, owner_idx)  # a "dies" trigger, if any
+    _queue_leave_triggers(state, permanent, owner_idx)  # a "dies" trigger, if any
     return True
 
 
@@ -219,8 +225,7 @@ def sacrifice_to_graveyard(state, permanent):
         "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
         to_zone=("ceases_to_exist" if departed_is_token else "graveyard"), reason="sacrifice",
     )
-    if not departed_is_token:
-        _queue_leave_triggers(state, permanent, owner_idx)
+    _queue_leave_triggers(state, permanent, owner_idx)
     fire_sacrifice_triggers(state, owner_idx, permanent.card_def)  # Gixian Infiltrator / Writhing Chrysalis
 
 

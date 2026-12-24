@@ -171,4 +171,9 @@ MUTATIONS = [
     (R, "    return pending is not None and pending[\"kind\"] == \"ponder\" and not pending[\"ordered\"]", "    return pending is not None and pending[\"kind\"] == \"ponder\"", "Shuffle (Ponder) still offered after a card was placed on top"),
     (R, "        return game.ponder_options(state)", "        return game.ponder_options(state)[:1]", "Ponder offers only its first card by name"),
     (R, "    return pending is not None and pending[\"kind\"] == \"may_reveal\"", "    return False", "may-reveal buttons never legal (caught: real games then reach an all-False mask)"),
+    (R, "    return pending is not None and pending[\"kind\"] == \"may_tap_or_untap\"\n", "    return False\n",
+     "Sewer-veillance Cam's tap-or-untap buttons never legal (D-70)"),
+    (R, "    return pending is not None and pending[\"kind\"] == \"search_fetch\"\n", "    return False\n",
+     "a search can never find nothing (D-64)"),
+    (R, " and bool(pending.get(\"optional\"))\n", "\n", "a search that must be made may be declined, skipping its shuffle (D-68)"),
 ]

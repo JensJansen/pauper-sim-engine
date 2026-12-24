@@ -654,6 +654,7 @@ RED_EFFECT_REGISTRY = {
         # ETB and LTB both impulse-exile the top card (playable until end of turn).
         "etb_trigger": lambda state, permanent: impulse_exile(state, 1, until_next_turn=False),
         "ltb_trigger": lambda state, permanent: impulse_exile(state, 1, until_next_turn=False),
+        "ltb_any_zone": True,  # "leaves the battlefield": whatever zone it goes to (603.6c)
         "activated_abilities": {
             "make_samurai": {
                 "cost_key": "sac_ability_cost",

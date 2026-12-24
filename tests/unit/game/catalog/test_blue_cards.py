@@ -37,13 +37,13 @@ from game.resolution import (
     choose_any_target_creature_options,
     choose_stack_target_options,
     execute_choose_any_target_creature,
-    execute_choose_any_target_decline,
     execute_choose_graveyard_card_option,
     execute_choose_stack_target_option,
     execute_choose_target_player_option,
     execute_discard_decline,
     execute_discard_option,
     execute_may_reveal,
+    execute_may_tap_or_untap,
     execute_ponder_option,
     execute_ponder_shuffle,
     execute_put_on_top_option,
@@ -428,7 +428,7 @@ def test_murmuring_mystic_bird_illusion_on_cast_not_land():
 
 
 def test_sewer_veillance_cam_toggle_and_sac_draw_two():
-    """Sewer-veillance Cam: ETB may toggle tap state of a target creature;
+    """Sewer-veillance Cam: ETB may tap or untap a target creature;
     {3}{U}, Sacrifice draws 2."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
@@ -438,19 +438,23 @@ def test_sewer_veillance_cam_toggle_and_sac_draw_two():
     state.players[1].battlefield = [opp]
     state.players[0].hand = [registry.CARD_DEFS["Sewer-veillance Cam"]]
     cast_permanent_from_hand(state, registry.CARD_DEFS["Sewer-veillance Cam"])
-    _drive(state)  # ETB opens the optional tap/untap target choice
+    _drive(state)  # ETB opens its (required) target choice
     assert state.pending_resolution["kind"] == "choose_any_target"
     execute_choose_any_target_creature(state, 1, "Opp", 1)
     _drive(state)
-    assert opp.tapped  # toggled untapped -> tapped
+    assert state.pending_resolution["kind"] == "may_tap_or_untap"  # the "may", as it resolves
+    execute_may_tap_or_untap(state, True)
+    _drive(state)
+    assert opp.tapped  # untapped -> tapped
     cam = next(p for p in state.players[0].battlefield if p.card_def.name == "Sewer-veillance Cam")
     state.players[0].library = [CardDef(f"d{i}", CardType.LAND, None, EffectId.ISLAND, basic=True) for i in range(3)]
     activate(state, sewer_cam_sac, cam)
     _drive(state)
-    if state.pending_resolution is not None and state.pending_resolution["kind"] == "choose_any_target":
-        execute_choose_any_target_decline(state)  # decline the LTB toggle
-        _drive(state)
-    assert len(state.players[0].hand) == 2  # drew 2
+    execute_choose_any_target_creature(state, 1, "Opp", 1)  # the LTB trigger's target
+    _drive(state)
+    execute_may_tap_or_untap(state, False)  # ... left as it is
+    _drive(state)
+    assert opp.tapped and len(state.players[0].hand) == 2  # drew 2
 
 
 def test_sewer_cam_untap_direction_discounts_mana_dork_tag():
@@ -469,7 +473,8 @@ def test_sewer_cam_untap_direction_discounts_mana_dork_tag():
     sewer_cam_tap_or_untap(state, cam.card_def)
     execute_choose_any_target_creature(state, 0, "Llanowar Elves", 1)
     resolve_top_of_stack(state)
-    assert not elves.tapped  # toggled tapped -> untapped
+    execute_may_tap_or_untap(state, True)
+    assert not elves.tapped  # tapped -> untapped
     untap_events = [e for e in state.event_log if e["kind"] == "tap_or_untap" and e["reason"] == "sewer_cam"]
     assert len(untap_events) == 1
     assert untap_events[0]["permanent"] == ["Llanowar Elves", 1]
@@ -494,7 +499,8 @@ def test_sewer_cam_tap_direction_never_discounts():
     sewer_cam_tap_or_untap(state, cam.card_def)
     execute_choose_any_target_creature(state, 0, "Llanowar Elves", 1)
     resolve_top_of_stack(state)
-    assert elves.tapped  # toggled untapped -> tapped
+    execute_may_tap_or_untap(state, True)
+    assert elves.tapped  # untapped -> tapped
     assert state.mana_pool_single_pip == {"G": 1}  # untouched
 
 
@@ -514,6 +520,7 @@ def test_sewer_veillance_cam_etb_target_chosen_at_promotion_not_resolution():
     execute_choose_any_target_creature(state, 1, "Opp", 1)
     assert len(state.stack) == 1  # target locked; the effect now waits on the stack
     resolve_top_of_stack(state)
+    execute_may_tap_or_untap(state, True)
     assert opp.tapped
 
 
@@ -531,6 +538,7 @@ def test_sewer_veillance_cam_ltb_target_chosen_at_promotion():
     assert state.pending_resolution["kind"] == "choose_any_target"
     execute_choose_any_target_creature(state, 0, "Bear", 1)
     resolve_top_of_stack(state)
+    execute_may_tap_or_untap(state, True)
     assert bear.tapped
 
 
@@ -825,15 +833,14 @@ def test_sewer_veillance_cam_sac_ability_via_action_table():
     _pay_cost_fully(state)
     assert cam not in state.battlefield  # sacrificed once the {3}{U} was actually paid
     _drive(state)
-    if state.pending_resolution is not None and state.pending_resolution["kind"] == "choose_any_target":
-        execute_choose_any_target_decline(state)  # decline the LTB toggle
-        _drive(state)
+    assert state.pending_resolution is None  # no creature to target: the LTB trigger leaves the stack (603.3d)
     assert len(state.hand) == 2
 
 
-def test_sewer_veillance_cam_etb_decline_no_toggle():
-    """Declining the ETB's optional toggle still resolves the ability doing
-    nothing, rather than skipping the stack."""
+def test_sewer_veillance_cam_etb_may_leave_its_target():
+    """The ETB's target is required while a creature can be targeted
+    (603.3d); its "may" is chosen as it resolves (608.2d), and declining
+    there leaves the target as it is."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
     opp = Permanent(CardDef("Opp", CardType.CREATURE, None, EffectId.FILLER, power=2, toughness=2))
@@ -843,11 +850,13 @@ def test_sewer_veillance_cam_etb_decline_no_toggle():
     state.players[0].hand = [registry.CARD_DEFS["Sewer-veillance Cam"]]
     cast_permanent_from_hand(state, registry.CARD_DEFS["Sewer-veillance Cam"])
     promote_triggers_to_stack(state)
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    execute_choose_any_target_decline(state)
-    assert len(state.stack) == 1  # the ability still resolves -- just doing nothing
+    assert state.pending_resolution["kind"] == "choose_any_target" and not state.pending_resolution["optional"]
+    execute_choose_any_target_creature(state, 1, "Opp", 1)
+    assert len(state.stack) == 1
     resolve_top_of_stack(state)
-    assert not opp.tapped  # untouched -- declined
+    assert state.pending_resolution["kind"] == "may_tap_or_untap"
+    execute_may_tap_or_untap(state, False)
+    assert not opp.tapped and state.stack == []  # untouched -- declined
 
 
 def test_utrom_monitor_affinity_reduces_cost_and_resolves_flying():

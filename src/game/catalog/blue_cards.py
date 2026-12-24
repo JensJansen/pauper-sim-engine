@@ -25,8 +25,8 @@ from ..mana import discount_departing_source
 from ..turn import Speed
 from ..resolution import (
     begin_choose_any_target, begin_choose_graveyard_card, begin_choose_stack_target, begin_choose_target_player,
-    begin_discard, begin_may_reveal, begin_pay_unless, begin_ponder, begin_put_on_top_from_hand, begin_search_fetch,
-    begin_tuck_to_library,
+    begin_discard, begin_may_reveal, begin_may_tap_or_untap, begin_pay_unless, begin_ponder, begin_put_on_top_from_hand,
+    begin_search_fetch, begin_tuck_to_library,
 )
 
 BLUE_CARD_CATALOG = {
@@ -205,30 +205,41 @@ def escape_sleep_of_the_dead(state, inst):
 
 def sewer_cam_tap_or_untap(state, source_card_def):
     """Sewer-veillance Cam ETB/LTB: you may tap or untap target creature.
-    Target chosen at promotion; toggles the target's tapped state
-    (equivalent to picking whichever direction is meaningful), fizzling if
-    the target's gone by resolution. Untapping also discounts any mana the
-    target could have produced (mana.discount_departing_source)."""
+    The target is chosen as the trigger goes on the stack, and must be
+    chosen while any creature can be targeted ("may" is no "up to one");
+    with none, the trigger is removed from the stack (603.3d). Whether to
+    tap or untap it is chosen as it resolves (608.2d, begin_may_tap_or_untap):
+    doing it flips the target's tapped state, since one of the two always
+    changes nothing. Fizzles if the target's gone by resolution. Untapping
+    also discounts any mana the target could have produced
+    (mana.discount_departing_source)."""
     idx = state.active_idx
 
     def _on_target(state, descriptor):
         captured = capture_any_target(state, descriptor)
+        if captured is None:
+            return  # no creature to target: removed from the stack (603.3d)
 
         def _resolve(st, cd):
-            if captured is None or not target_still_legal(st, captured):
+            if not target_still_legal(st, captured):
                 return
             perm = captured[1]
-            was_tapped = perm.tapped
-            if was_tapped:
-                discount_departing_source(st, perm, controller_idx(st, perm))
-            set_tapped(st, perm, not was_tapped, reason="sewer_cam")
 
-        push_to_stack(state, source_card_def, _resolve, reserves_hand_card=False, is_spell=False,
-                      targets=() if captured is None else (captured,))
+            def _decided(st, do_it):
+                if not do_it:
+                    return
+                was_tapped = perm.tapped
+                if was_tapped:
+                    discount_departing_source(st, perm, controller_idx(st, perm))
+                set_tapped(st, perm, not was_tapped, reason="sewer_cam")
+
+            begin_may_tap_or_untap(st, _decided)
+
+        push_to_stack(state, source_card_def, _resolve, reserves_hand_card=False, is_spell=False, targets=(captured,))
 
     begin_choose_any_target(
         state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, idx),
-        _on_target, allow_players=False, optional=True,  # "you MAY"
+        _on_target, allow_players=False,
     )
 
 
@@ -498,10 +509,11 @@ BLUE_EFFECT_REGISTRY = {
         "etb_targets": True,  # target creature chosen at promotion
         "ltb_trigger": lambda state, permanent: sewer_cam_tap_or_untap(state, permanent.card_def),
         "ltb_targets": True,
+        "ltb_any_zone": True,  # "leaves the battlefield": whatever zone it goes to (603.6c)
         "activated_abilities": {
             "draw": {"cost_key": "sac_ability_cost", "taps": False, "resolve": lambda state, permanent: sewer_cam_sac(state, permanent)},
         },
-        "pending_kinds": {"choose_any_target"},
+        "pending_kinds": {"choose_any_target", "may_tap_or_untap"},
     },
     EffectId.BIRD_ILLUSION_TOKEN: {"keywords": {"flying"}},  # 1/1 flyer made by Murmuring Mystic
     EffectId.MURMURING_MYSTIC: {

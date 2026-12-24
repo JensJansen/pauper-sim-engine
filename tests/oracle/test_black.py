@@ -279,6 +279,20 @@ def test_mesmeric_fiend_card_is_in_exile_meanwhile():
     assert g.exile_names(1) == ["Counterspell"]
 
 
+def test_mesmeric_fiend_put_into_a_library_still_returns_the_card():  # D-69
+    """603.6c: its leaves ability triggers whatever zone it goes to, not only on death -- tucked by Deem Inferior, the
+    Fiend still returns the card it exiled."""
+    g = Game(me=seat(bf=["Swamp", "Mountain", "Island", "Mountain", "Mountain", "Mountain"],
+                     hand=["Mesmeric Fiend", "Deem Inferior"]),
+             opp=seat(hand=["Counterspell"]))
+    g.cast("Cast Mesmeric Fiend", taps=["Tap Swamp", "Tap Mountain"])
+    g.resolve(next(c for c in g.opp.hand if c.name == "Counterspell"))
+    assert g.exile_names(1) == ["Counterspell"]
+    g.cast("Cast Deem Inferior", g.perm("Mesmeric Fiend"))
+    g.resolve("Tuck: bottom")
+    assert g.hand_names(1) == ["Counterspell"] and g.exile_names(1) == [] and g.lib_names()[-1] == "Mesmeric Fiend"
+
+
 def test_mesmeric_fiend_leaving_before_its_etb_resolves_exiles_forever():
     """The classic ordering: kill it in response to the ETB -- the leaves trigger resolves first (nothing to return),
     then the ETB exiles a card that never comes back."""

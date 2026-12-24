@@ -2,7 +2,7 @@
 dispatch (search_fetch/discard/scry/ponder/...), exact-(name, slot)
 permanent targeting (own and cross-player), pool-mana spending, and every
 small universal decision row (pay_unless, tuck_position, may_reveal/
-copy/cast, choose_room, target player/any-target, madness, discard-or-
+copy/cast/tap_or_untap, choose_room, target player/any-target, madness, discard-or-
 sacrifice, and each kind's optional Decline). Each just answers one
 pending_resolution kind; none is cast/combat/mana specific. legal(state)/
 execute(state) factory pairs (or bare functions) build_action_table wires
@@ -288,6 +288,14 @@ def _may_reveal_legal(state):
 
 
 _may_reveal_legal._pending_gate = frozenset({"may_reveal"})
+
+
+def _may_tap_or_untap_legal(state):
+    pending = state.pending_resolution
+    return pending is not None and pending["kind"] == "may_tap_or_untap"
+
+
+_may_tap_or_untap_legal._pending_gate = frozenset({"may_tap_or_untap"})
 
 
 def _may_copy_legal(state):
@@ -589,6 +597,7 @@ __all__ = [
     '_pay_unless_decline_legal',
     '_pay_unless_decline_execute',
     '_may_reveal_legal',
+    '_may_tap_or_untap_legal',
     '_may_copy_legal',
     '_may_cast_legal',
     '_choose_room_legal',

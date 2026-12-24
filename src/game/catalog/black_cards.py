@@ -570,6 +570,7 @@ BLACK_EFFECT_REGISTRY = {
         "etb_trigger": lambda state, permanent: mesmeric_fiend_etb(state, permanent),
         "etb_targets": True,  # target opponent captured at promotion; only legal candidate
         "ltb_trigger": lambda state, permanent: mesmeric_fiend_ltb(state, permanent),
+        "ltb_any_zone": True,  # "leaves the battlefield": whatever zone it goes to (603.6c)
         "pending_kinds": {"choose_graveyard_card"},
     },
     EffectId.DREAD_RETURN: {

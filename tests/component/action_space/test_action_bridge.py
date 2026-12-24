@@ -698,11 +698,11 @@ def test_universal_cross_player_decision_rows():
     # answering seat with no row and an all-False mask -- they are
     # unconditional in every deck's table.
     #
-    # Not here (deliberately): Reveal top card/Cast(may)/Cast(madness)/Keep(select
-    # to hand)/Decline(discard or sacrifice)/Decline(Ancient Stirrings)/
-    # Decline(Malevolent Rumble)/Add mana -- each confirmed self-only (single
-    # call site, always the deciding player's own card) -- see
-    # test_self_only_decision_rows_gated_per_deck below.
+    # Not here (deliberately): Reveal top card/Toggle target (tap or untap)/
+    # Cast(may)/Cast(madness)/Keep(select to hand)/Decline(discard or
+    # sacrifice)/Decline(Ancient Stirrings)/Decline(Malevolent Rumble)/Add
+    # mana -- each confirmed self-only (single call site, always the deciding
+    # player's own card) -- see test_self_only_decision_rows_gated_per_deck below.
     universal_decision_rows = (
         "Pay (unless)", "Don't pay (unless)",
         "Tuck: 2nd from top", "Tuck: bottom",
@@ -735,6 +735,7 @@ def test_self_only_decision_rows_gated_per_deck():
     # per-deck list, so this stays correct if the roster ever changes.
     self_only_rows = {
         "may_reveal": ("Reveal top card", "Don't reveal top card"),
+        "may_tap_or_untap": ("Toggle target (tap or untap)", "Leave target as it is"),
         "may_cast": ("Cast (may)", "Decline (may)"),
         "choose_a_color": tuple(f"Choose color: {c}" for c in game.COLORS),
         "choose_card_type": ("Choose type: creature", "Choose type: land"),

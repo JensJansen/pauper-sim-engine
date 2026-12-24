@@ -53,8 +53,8 @@ tests/component/action_space/test_action_table_order.py:
      passed; the league passes none
  13. Spend <color> from pool
  14. The decision buttons: Keep/Dispose (scry/surveil), the Decline rows,
-     Find nothing (search), Shuffle (Ponder), Pay/Don't pay (unless), Tuck, Reveal top card, Copy,
-     Cast (may)/(madness), select-to-hand, discard-or-sacrifice, then
+     Find nothing (search), Shuffle (Ponder), Pay/Don't pay (unless), Tuck, Reveal top card,
+     Toggle target (tap or untap), Copy, Cast (may)/(madness), select-to-hand, discard-or-sacrifice, then
      Target: / Target any: / Choose no target, Enter room: <room>,
      Choose color: <color> and Choose type: <type>. Most are universal (an opponent's card can pose the
      question); the self-only ones are gated on the deck's own pending kinds.
@@ -182,6 +182,7 @@ from ._actions_resolution import (
     _may_cast_legal,
     _may_copy_legal,
     _may_reveal_legal,
+    _may_tap_or_untap_legal,
     _pass_execute,
     _pass_legal,
     _pay_unless_decline_execute,
@@ -216,7 +217,7 @@ def _deck_context(decklist, registry, token_card_defs):
     qty_by_name and choosable_names (see the comments on each)."""
     distinct_names = sorted({name for name, *_rest in decklist})
     # This decklist's own derived kinds. Used below for kinds confirmed self-only
-    # (impulse, discard_or_sacrifice, may_reveal, may_cast, madness_decision,
+    # (impulse, discard_or_sacrifice, may_reveal, may_tap_or_untap, may_cast, madness_decision,
     # ancient_stirrings, malevolent_rumble, select_to_hand, choose_a_color, choose_card_type),
     # so those rows don't inflate a deck's table for a card it doesn't run.
     # Confirmed-cross-player kinds (pay_unless, tuck_position, may_copy,
@@ -667,7 +668,7 @@ def _pending_decision_rows(own_pending_kinds):
     #
     # Gated below on own_pending_kinds instead (confirmed self-only: each has
     # exactly one call site, always the deciding player's own card):
-    # may_reveal, may_cast, choose_a_color, choose_card_type, ancient_stirrings/
+    # may_reveal, may_tap_or_untap, may_cast, choose_a_color, choose_card_type, ancient_stirrings/
     # malevolent_rumble/select_to_hand, madness_decision (always triggers off
     # your own discarded card), and discard_or_sacrifice (the caster's own
     # optional cost, never posed to an opponent, same as `impulse` above).
@@ -690,6 +691,11 @@ def _pending_decision_rows(own_pending_kinds):
     if "may_reveal" in own_pending_kinds:
         actions.append(("Reveal top card", _may_reveal_legal, lambda state: game.execute_may_reveal(state, True)))
         actions.append(("Don't reveal top card", _may_reveal_legal, lambda state: game.execute_may_reveal(state, False)))
+    # Self-only (Sewer-veillance Cam's own trigger -- only its controller ever
+    # faces this) -- see this block's own header comment.
+    if "may_tap_or_untap" in own_pending_kinds:
+        actions.append(("Toggle target (tap or untap)", _may_tap_or_untap_legal, lambda state: game.execute_may_tap_or_untap(state, True)))
+        actions.append(("Leave target as it is", _may_tap_or_untap_legal, lambda state: game.execute_may_tap_or_untap(state, False)))
     actions.append(("Copy spell", _may_copy_legal, lambda state: game.execute_may_copy(state, True)))
     actions.append(("Don't copy spell", _may_copy_legal, lambda state: game.execute_may_copy(state, False)))
     # Self-only (Cascade's may-cast of the hit is always the CASCADING

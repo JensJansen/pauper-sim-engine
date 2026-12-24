@@ -100,6 +100,20 @@ def execute_may_cast(state, do_cast):
     complete_resolution(state, do_cast)
 
 
+def begin_may_tap_or_untap(state, on_complete):
+    """Sewer-veillance Cam's "you may tap or untap target creature", chosen
+    as the ability resolves (608.2d), its target chosen already. Two drl_env
+    actions -- "Toggle target (tap or untap)" (of tapping and untapping, one
+    always changes nothing, so this is the one that changes it) / "Leave
+    target as it is" -- neither starting "Tap", which reads as a mana
+    source's row. on_complete(state, do_it: bool)."""
+    begin_resolution(state, "may_tap_or_untap", on_complete)
+
+
+def execute_may_tap_or_untap(state, do_it):
+    complete_resolution(state, do_it)
+
+
 def begin_choose_a_color(state, on_complete):
     """"Choose a color" (Utopia Sprawl's "as this Aura enters"): the deciding
     player picks one of the five colors -- never colorless. "Choose color:

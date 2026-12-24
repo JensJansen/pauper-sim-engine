@@ -413,6 +413,8 @@ def _pending_labels(state, me, pend):
         out |= {"Tuck: 2nd from top", "Tuck: bottom"}
     if kind == "may_reveal":
         out |= {"Reveal top card", "Don't reveal top card"}
+    if kind == "may_tap_or_untap":
+        out |= {"Toggle target (tap or untap)", "Leave target as it is"}
     if kind == "may_copy":
         out |= {"Copy spell", "Don't copy spell"}
     if kind == "may_cast":

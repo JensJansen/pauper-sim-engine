@@ -315,6 +315,8 @@ class PlayerState:
                 # state-based check (704.5b), so two players decking in one effect (Bonder's Ornament) is no
                 # draw (104.4a): the first to draw loses. Only the draw loses, never an empty library by
                 # itself -- owner, 2026-12-23: "instant loss whenever you draw from an empty library".
+                # More than authorized: this engine's law (owner, 2026-12-24: "treat this deviation as law
+                # ... simply consider it factual"). No test of the real rule; not to be revisited (REPORT I-05).
                 self.decked_out = True
                 raise DeckedOut()
             self.hand.append(self.library.pop(0))

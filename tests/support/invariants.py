@@ -105,7 +105,7 @@ def check(state, base):
         for a in pl.attackers:
             if id(a) not in bf_ids:
                 add("combat", f"{who}: attacker {a!r} is not on the battlefield")
-        for attacker, blockers in pl.blocked_by.items():
+        for blockers in pl.blocked_by.values():
             for b in blockers:
                 if not any(id(b) == id(q) for o in state.players for q in o.battlefield):
                     add("combat", f"{who}: blocker {b!r} is not on any battlefield")

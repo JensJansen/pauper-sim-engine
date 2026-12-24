@@ -13,8 +13,6 @@ A disagreement is either explained by a FINDING (see FINDINGS below: a known eng
 rules, awaiting the owner) or it is a failure. Findings are not hidden: this file lists them, counts them, and fails when
 one stops occurring (so a fix cannot leave a stale entry behind) or a new one appears.
 """
-import pytest
-
 from support import action_oracle as O
 
 # Open questions for the owner. Status is "open" until the owner either authorizes the behaviour (then it moves to

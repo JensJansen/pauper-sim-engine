@@ -8,7 +8,6 @@ same game iff their traces are equal; the first differing decision is where they
 `pool_pairs()` lists the ordered deck pairs in the order the corpus indexes them (`pi` seeds the game, so a pair must be
 paired with its own index)."""
 import hashlib
-import random
 from dataclasses import dataclass, field
 
 from support import action_corpus as AC

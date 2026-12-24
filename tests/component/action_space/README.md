@@ -3,7 +3,8 @@
 **Contract.** The set of actions the policy can pick must be exactly the set of actions the engine allows: every legal
 engine action is representable, nothing illegal is offered, no decision is ever left without an action, computing "what is
 legal" changes nothing, and the fixed table's row order never silently changes (a policy head has one logit per row, so
-reordering rows scrambles every saved checkpoint). The full plan, with the layers still to build, is in `PLAN.md`.
+reordering rows scrambles every saved checkpoint). The layers not built yet are listed at the end; their design is
+`git show 2d37f86:tests/component/action_space/PLAN.md`.
 
 | File | What it establishes |
 |---|---|
@@ -46,7 +47,7 @@ A1 ~35 s; A3 ~1 min; A5 see below; A6 ~20 s). Knobs: `ACTION_CORPUS_GAMES`, `ACT
 the oracle does not judge yet (expected to survive); none are open. The oracle judges every table family except the
 combat buttons (A6 judges those), the mana sub-decision rows (`Produce`, `Filter`, extra taps), which A5 covers.
 
-**Not built yet (see `PLAN.md`).** The per-card scenario matrix with a coverage gate (L7: includes the impulse-deadline
+**Not built yet.** The per-card scenario matrix with a coverage gate (L7: includes the impulse-deadline
 mutation); metamorphic invariance (L8); pointer bridge vs the legacy
-full table (L9); adversarial-policy liveness fuzz (L10); rollout/update mask consistency (L11); scripted winning lines (L13);
+full table (L9); adversarial-policy liveness fuzz (L10); rollout/update mask consistency (L11); per-family legal-action counts on fixed positions (L12); scripted winning lines (L13);
 a test that every `AUTHORIZED SIMPLIFICATION` marker in `src/` has an entry in the oracle's ledger.

@@ -40,7 +40,6 @@ src/
                              pointer_legal_mask / execute_pointer_choice / any_pointer_legal / pointer_kind,
                              pointer_identities (what a pointer can address), TOKEN_DEFS.
 tests/                     unit/ + component/ + support/ + data/ -- see tests/README.md.
-docs/                      SAC_FIZZLE_HYPOTHESES.md (record of the sac-cost crash hypotheses).
 ```
 
 The only things this repo knows about its consumer are in comments: the policy repo's `rl.model.*` modules index the

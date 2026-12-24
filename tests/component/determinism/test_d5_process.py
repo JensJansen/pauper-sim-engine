@@ -8,8 +8,6 @@ import os
 import subprocess
 import sys
 
-import pytest
-
 from support.paths import REPO, SRC
 
 CHILD = r"""
@@ -28,7 +26,7 @@ print(h.hexdigest())
 
 def _run(hash_seed):
     env = {**os.environ, "PYTHONHASHSEED": str(hash_seed), "ENGINE_SRC": str(SRC), "ENGINE_TESTS": str(REPO / "tests")}
-    out = subprocess.run([sys.executable, "-I", "-c", CHILD], env=env, capture_output=True, text=True, timeout=300)
+    out = subprocess.run([sys.executable, "-I", "-c", CHILD], env=env, capture_output=True, text=True, timeout=300, check=False)
     assert out.returncode == 0, out.stderr[-2000:]
     return out.stdout.strip()
 

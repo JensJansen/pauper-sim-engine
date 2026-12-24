@@ -143,7 +143,7 @@ def orphan_unattached_auras(state):
                      and id(p.flags["enchanting"]) not in on_bf]:
             permanent = aura.flags["enchanting"]
             spec = registry.EFFECT_REGISTRY.get(aura.card_def.effect_id, {})
-            event = dict(aura=(aura.card_def.name, aura.slot), target=(permanent.card_def.name, permanent.slot))
+            event = {"aura": (aura.card_def.name, aura.slot), "target": (permanent.card_def.name, permanent.slot)}
             if spec.get("becomes_creature_when_orphaned", False):
                 aura.flags.pop("enchanting", None)
                 aura.type_override = None

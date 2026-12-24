@@ -106,7 +106,7 @@ def test_grab_the_prize_needs_a_card_to_discard():
 def _grab(discard):
     g = Game(me=seat(bf=["Mountain", "Island"], hand=["Grab the Prize", discard], library=["Swamp", "Forest"]))
     g.cast("Cast Grab the Prize")
-    g.resolve(f"Choose: {discard}")  # engine asks for the discard on resolution (see D-11); harmless if asked earlier
+    g.resolve(f"Choose: {discard}")  # the discard is chosen while casting (D-11): cast() leaves it open, resolve() answers it
     return g
 
 

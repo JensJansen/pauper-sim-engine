@@ -20,6 +20,7 @@ from drl_env import _actions_mana
 from drl_env import action_bridge as AB
 from support.pool import TOKEN_DEFS
 from support import action_corpus as AC
+from support.cache import cached
 from support.fingerprint import state_fingerprint
 from support.paths import SRC
 
@@ -49,6 +50,10 @@ def _row_by_row(state, table):
 
 @pytest.fixture(scope="module")
 def purity_run():
+    return cached("purity_run", _purity_run, extra=[__file__], key=EVERY)
+
+
+def _purity_run():
     prev = os.getcwd()
     os.chdir(SRC)
     fails = {"mutates": [], "unstable": [], "copy_differs": [], "sweep_vs_rows": [], "variant_differs": []}

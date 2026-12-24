@@ -26,6 +26,7 @@ import game
 from support import agents as A
 from drl_env import action_bridge as AB
 from support import action_corpus as AC
+from support.cache import cached
 from support.fingerprint import state_fingerprint
 from support.fork import fork_state, is_fork_safe
 from support.paths import SRC
@@ -70,6 +71,10 @@ def _post_condition(label, ptr_kind, chosen, before, f, seat):
 
 @pytest.fixture(scope="module")
 def branch_run():
+    return cached("branch_run", _branch_run, extra=[__file__], key=EVERY)
+
+
+def _branch_run():
     prev = os.getcwd()
     os.chdir(SRC)
     fails = {k: [] for k in ("exception", "noop", "dead_end", "post_condition", "post_oracle", "fork_mask", "fork_fidelity")}

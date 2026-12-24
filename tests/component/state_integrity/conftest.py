@@ -1,6 +1,7 @@
 """Fixtures for the state-integrity suite. The corpus is the same real self-play the action-space suite uses (every ordered
 deck pair, uniform-random legal actions, `support.action_corpus.play_games`); `support.invariants.check` runs on the LIVE
-state at every decision. Knob: INTEGRITY_GAMES (games per ordered pair, default 3; scaled like the action-space corpus)."""
+state at every decision, and the result is cached on disk like the action-space corpus (support.cache.cached). Knob:
+INTEGRITY_GAMES (games per ordered pair, default 3; scaled like the action-space corpus)."""
 import os
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -11,6 +12,7 @@ import game
 
 from support import action_corpus as AC
 from support import invariants as I
+from support.cache import cached
 from support.fixtures import _cwd_in_src  # noqa: F401
 from support.paths import SRC
 
@@ -83,9 +85,14 @@ def build_integrity_corpus(games_per_pair=3):
 
 @pytest.fixture(scope="session")
 def integrity_corpus():
-    prev = os.getcwd()
-    os.chdir(SRC)
-    try:
-        return build_integrity_corpus(int(os.environ.get("INTEGRITY_GAMES", "3")))
-    finally:
-        os.chdir(prev)
+    games = int(os.environ.get("INTEGRITY_GAMES", "3"))
+
+    def build():
+        prev = os.getcwd()
+        os.chdir(SRC)
+        try:
+            return build_integrity_corpus(games)
+        finally:
+            os.chdir(prev)
+
+    return cached("integrity_corpus", build, extra=[__file__], key=games)

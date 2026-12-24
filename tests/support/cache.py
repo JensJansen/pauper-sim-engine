@@ -7,7 +7,7 @@ tests quietly verify old code. So the key is a hash of every Python file under s
 from (tests/data), and any extra files the fixture names."""
 import hashlib
 
-from support.paths import REPO
+from support.paths import CACHE_DIR, REPO
 
 
 def source_hash(repo=REPO, extra=()):
@@ -22,3 +22,26 @@ def source_hash(repo=REPO, extra=()):
     for p in files:
         h.update(p.relative_to(repo).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
     return h.hexdigest()
+
+
+def cached(name, build, extra=(), key=""):
+    """build(), pickled under tests/.cache/<name>_<hash>.pkl so a rerun on the same code loads it instead: the hash is
+    source_hash over tests/support/*.py and `extra` (the caller's own module, a path or __file__), plus `key` (its
+    knobs). A new build deletes the older pickles of `name`. ACTION_CORPUS_NOCACHE=1 builds afresh and leaves the cache
+    alone (the mutation sweeps set it)."""
+    import os
+    import pickle
+    if os.environ.get("ACTION_CORPUS_NOCACHE"):
+        return build()
+    support = sorted((REPO / "tests" / "support").glob("*.py"))
+    digest = hashlib.sha256(f"{source_hash(extra=[*support, *extra])}|{key}".encode()).hexdigest()[:16]
+    path = CACHE_DIR / f"{name}_{digest}.pkl"
+    if path.exists():
+        return pickle.loads(path.read_bytes())
+    out = build()
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(pickle.dumps(out))
+    for stale in path.parent.glob(f"{name}_*.pkl"):  # one live pickle per name; keys change with every source edit
+        if stale != path:
+            stale.unlink()
+    return out

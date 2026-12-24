@@ -2,7 +2,7 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-gets the next free id (D-73 onward) and a row under "Open deviations", or under "Unauthorized deviations" once the
+gets the next free id (D-75 onward) and a row under "Open deviations", or under "Unauthorized deviations" once the
 owner puts it in that class (CLAUDE.md). Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
 output names the id. So does the test of an authorized deviation: it tests the real rule, and fails by design (owner,
@@ -12,7 +12,9 @@ output names the id. So does the test of an authorized deviation: it tests the r
 **Status (2026-12-24):** every card is covered, plus its tokens. 1416 passed, 8 failed by design (the
 authorized D-41, D-63 and D-71 below). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
 Nor have the authorized D-51 and D-62: no card in the pool can show them. Nor will I-05: it is the engine's law. The
-unauthorized D-72's test lives in pauper_sim, whose encoder it concerns.
+unauthorized D-72's test lives in pauper_sim, whose encoder it concerns. Since that run: the unauthorized D-74's test
+was added, failing by design; the authorized D-73 has no test of the real rule yet, since the one case in the pool
+found to show it, combat damage with a lifelink blocker, the owner ruled a separate deviation (D-74).
 
 ## Open deviations
 
@@ -30,6 +32,7 @@ CLAUDE.md). Each is marked
 | ID | What | Where |
 |---|---|---|
 | D-72 | When Lead the Stampede shows its caster the top five cards, the agent's input leaves them out. Its Keep and Bottom actions name no card, so the agent can tell only whether the card on offer is a creature (Keep is legal only then), never which one, though a player sees every card they look at. Found 2026-12-24 in the survey of who sees what. Owner, 2026-12-24: an unauthorized deviation. | pauper_sim's encoder, `src/rl/model/features.py::build_token_set`: its "revealed" groups cover scry, surveil, Ponder and tuck, not `select_to_hand`. The comment is there. The test `tests/unit/rl/model/test_features.py::test_lead_the_stampede_shows_its_caster_the_cards` (pauper_sim) fails by design |
+| D-74 | A combat damage step is one simultaneous event (510.2), and a lifelink source's damage gains its controller life as part of it (702.15b), so the defending player loses only if the whole event leaves them at 0 or less (704.5a). The engine applies the defender's damage in parts (the unblocked total, then each blocked pair's trample overflow) with the end-of-game check after each, so a lifelink blocker's gain from later in the same event comes after the defender has already lost. In the four-deck league, dmir_terror's Unexpected Fangs on a blocker reaches it. Found 2026-12-24 while giving the game-end simplification its id (D-73). Owner, 2026-12-24: an unauthorized deviation, not part of D-73. | `game/effects/combat.py::combat_damage_step`; the comment is there. The test `test_black::test_a_fangs_lifelink_blocker_gains_its_life_in_the_same_combat_damage_event` fails by design |
 
 ## Authorized deviations the suite accommodates
 
@@ -43,6 +46,7 @@ Each is marked `AUTHORIZED SIMPLIFICATION` at the code that implements it.
 | D-62 | A target that becomes illegal other than by leaving the battlefield (gains hexproof or shroud, stops being a creature) still counts as legal on resolution, where 608.2b re-checks every targeting requirement. No card in the pool can do that to a target, so no game can see it. Found 2026-12-24 while planning D-59. Owner, 2026-12-24: authorized until such a card joins the pool. | `casting.target_still_legal`; `stats.can_be_targeted` notes it |
 | I-05 | A player who draws from an empty library loses at once, mid-effect, not at the next state-based check (704.5b). Two players decking in one effect is not the draw 104.4a would make it: the first to draw loses. Owner, 2026-12-23. **Owner, 2026-12-24: more than authorized, this is the engine's law, taken as fact: it gets no test of the real rule and is not to be revisited.** In the pool, only a Bonder's Ornament mirror with both libraries empty tells the two rules apart, and it plays by this one. | `PlayerState.draw` |
 | D-71 | Hybrid costs played as one colour: Slippery Bogle {G/U} as {G}, Abandon Attachments {1}{U/R} as {1}{U}, Burning-Tree Emissary {R/G}{R/G} as {R}{R}. Owner, 2026-07-31; the id given 2026-12-24, when its tests stopped skipping. Burning-Tree Emissary also adds {R}{R}, not {R}{G} (2026-08-02). | the catalog files; `test_characteristics.AUTHORIZED`: 6 tests, failing by design |
+| D-73 | The game ends as soon as the effect that took a life total to 0 has finished resolving, not at the next state-based check (704.5a), so a life total cannot recover above 0 first; the first player to reach 0 loses unless the same effect also takes the other player to 0 (a draw, 104.4a). Owner, 2026-11-16; the id given 2026-12-24. Not part of it: combat damage reaching the check in parts (D-74). | `win_check._check_end_of_game`; `tests/unit/game/test_game_end.py` pins the engine's behavior; no test of the real rule yet (see Status) |
 
 ## History
 

@@ -75,11 +75,17 @@ Self-contained, no ML dependency.
   stops). One effect taking both players to 0 is a draw (`state.winner` None,
   `state.is_draw` True).
 
-> **AUTHORIZED SIMPLIFICATION** (owner-approved 2026-11-16). The game ends as
+> **AUTHORIZED SIMPLIFICATION, D-73** (owner-approved 2026-11-16). The game ends as
 > soon as the effect that took a life total to 0 has finished resolving, not
 > at the next state-based-action check (704.5a), so a life total cannot
 > recover above 0 first; the first player to reach 0 loses unless the same
 > effect also takes the other player to 0 (a draw, 104.4a).
+>
+> **UNAUTHORIZED DEVIATION, D-74** (recorded 2026-12-24, fixed between
+> experiments): a combat damage step is one simultaneous event (510.2, with
+> lifelink's gain part of it, 702.15b), but the engine checks the defender's
+> life after each part of it, so a lifelink blocker's gain from the same step
+> comes after the defender has already lost (`tests/oracle/REPORT.md`).
 
 ### Mana: cast then pay
 

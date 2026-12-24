@@ -1,7 +1,7 @@
 """The game ends the moment a life total reaches 0 -- no further decision is ever requested, no further stack item
 resolves, no further phase runs.
 
-AUTHORIZED SIMPLIFICATION (owner, 2026-11-16): real Magic ends the game at the next state-based-action check
+AUTHORIZED SIMPLIFICATION (D-73; owner, 2026-11-16): real Magic ends the game at the next state-based-action check
 (704.5a); here the game ends as soon as the effect that took a life total to 0 has finished resolving. The effect
 in progress completes (so a single effect that takes BOTH players to 0 is a draw, 104.4a), then nothing else
 happens. A draw is state.winner None with state.is_draw True (turn_won is set, as for any decided game)."""

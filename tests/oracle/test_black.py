@@ -3,6 +3,7 @@ resources and a legal target / not castable without / the result. A test marked 
 engine deviates (REPORT.md)."""
 import pytest
 
+from game.effects.combat import combat_damage_step
 from game.turn import Phase
 from oracle.harness import Game, seat
 
@@ -96,6 +97,28 @@ def test_unexpected_fangs_counters_and_lifelink_in_combat_damage_sense():
     assert gs.counters.get("+1/+1") == 1 and gs.counters.get("lifelink") == 1
     assert g.power(gs) == 3 and g.toughness(gs) == 3 and g.has_kw(gs, "lifelink")
     assert not Game(me=seat(bf=["Swamp", "Island"], hand=["Unexpected Fangs"])).can("Cast Unexpected Fangs")
+
+
+@XF("D-74")
+def test_a_fangs_lifelink_blocker_gains_its_life_in_the_same_combat_damage_event():
+    """D-74, an unauthorized deviation (REPORT.md). Combat damage is dealt simultaneously (510.2), and a lifelink
+    source's damage gains its controller life as part of that event (702.15b), so the defender loses only if the life
+    total the whole event leaves is 0 or less at the next state-based check (704.5a). At 2 life, I block one of two
+    attacking 2/2 Guttersnipes with my own, 3/3 with lifelink from Unexpected Fangs: 2 - 2 + 3 = 3, and I am still in
+    the game. The engine applies the unblocked 2 first and ends the game there. Fails by design until it is fixed."""
+    g = Game(me=seat(bf=["Swamp", "Island", "Guttersnipe"], hand=["Unexpected Fangs"]),
+             opp=seat(bf=["Guttersnipe", "Guttersnipe"]), life=(2, 20))
+    mine = g.perm("Guttersnipe")
+    g.cast("Cast Unexpected Fangs", mine)
+    g.resolve()
+    assert g.has_kw(mine, "lifelink") and g.power(mine) == 3
+    unblocked, blocked = g.opp_perm("Guttersnipe"), g.opp_perm("Guttersnipe", n=1)
+    g.state.active_idx = g.state.turn_player_idx = 1  # the opponent's combat; I defend
+    g.state.attackers = [unblocked, blocked]
+    g.state.blocked_by = {blocked: [mine]}
+    combat_damage_step(g.state)
+    assert g.me.life_total == 3
+    assert g.state.turn_won is None and g.state.winner is None, "D-74: the defender survives the event as a whole"
 
 
 # ---------------------------------------------------------------- Toxin Analysis

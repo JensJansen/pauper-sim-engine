@@ -348,6 +348,11 @@ def combat_damage_step(state):
             "combat_damage", source=[(p.card_def.name, p.slot) for p in unblocked], target="opponent",
             amount=unblocked_total,
         )
+    # UNAUTHORIZED DEVIATION (D-74): a combat damage step is one simultaneous event (510.2), and a lifelink source's
+    # damage gains its controller life as part of it (702.15b), so the defending player's life total should be judged
+    # once, after the whole event (704.5a). Here it is applied in parts -- this unblocked total, then each blocked
+    # pair's trample overflow -- with the end-of-game check after each, so a lifelink blocker's gain from later in the
+    # same event (Unexpected Fangs' counter) comes after the defender has already lost -- recorded 2026-12-24.
     deal_damage_to_opponent(state, unblocked_total)
     damage_dealt_to_defender += unblocked_total
     if lifelink_total:

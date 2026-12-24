@@ -18,12 +18,15 @@ def _check_end_of_game(state):
     a draw -- the one case where a decided game is revisited. Otherwise a
     no-op once the game has ended.
 
-    AUTHORIZED SIMPLIFICATION (owner, 2026-11-16): real Magic ends the game
-    at the next state-based-action check (704.5a), and a player could in
-    principle recover above 0 before it; here the game is over the moment an
-    effect leaves a life total at 0 or less, and the first life total to
-    get there loses (the other player wins) unless the same effect also
-    takes the other player to 0 or less (draw)."""
+    AUTHORIZED SIMPLIFICATION (D-73; owner, 2026-11-16, the id given
+    2026-12-24): real Magic ends the game at the next state-based-action
+    check (704.5a), and a player could in principle recover above 0 before
+    it; here the game is over the moment an effect leaves a life total at 0
+    or less, and the first life total to get there loses (the other player
+    wins) unless the same effect also takes the other player to 0 or less
+    (draw). Not part of it: a combat damage step reaching this check in
+    parts, before a lifelink blocker's gain from the same simultaneous event
+    (D-74, an unauthorized deviation, at game.effects.combat.combat_damage_step)."""
     if len(state.players) > 1 and all(p.life_total <= 0 for p in state.players):
         if state.turn_won is None:
             state.turn_won = state.turn_number

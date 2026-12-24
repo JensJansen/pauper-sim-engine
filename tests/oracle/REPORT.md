@@ -23,12 +23,13 @@ unauthorized D-72's test lives in pauper_sim, whose encoder it concerns.
 ## Unauthorized deviations
 
 Known and highly unimpactful, but left in place because fixing them would make the active agents' training stale. All
-are fixed together, at a point the owner chooses (the owner's definition, 2026-12-24, in CLAUDE.md). Each is marked
+are fixed together between experiments, at a point the owner chooses (the owner's definition and timing, 2026-12-24, in
+CLAUDE.md). Each is marked
 `UNAUTHORIZED DEVIATION` at its code.
 
 | ID | What | Where |
 |---|---|---|
-| D-72 | When Lead the Stampede shows its caster the top five cards, the agent's input leaves them out. Its Keep and Bottom actions name no card, so the agent can tell only whether the card on offer is a creature (Keep is legal only then), never which one, though a player sees every card they look at. Found 2026-12-24 in the survey of who sees what. Owner, 2026-12-24: an unauthorized deviation. | pauper_sim's encoder, `src/rl/model/features.py::build_token_set`: its "revealed" groups cover scry, surveil, Ponder and tuck, not `select_to_hand`. The comment goes in once the baseline runs, which import the encoder, finish. The test `tests/unit/rl/model/test_features.py::test_lead_the_stampede_shows_its_caster_the_cards` (pauper_sim) fails by design |
+| D-72 | When Lead the Stampede shows its caster the top five cards, the agent's input leaves them out. Its Keep and Bottom actions name no card, so the agent can tell only whether the card on offer is a creature (Keep is legal only then), never which one, though a player sees every card they look at. Found 2026-12-24 in the survey of who sees what. Owner, 2026-12-24: an unauthorized deviation. | pauper_sim's encoder, `src/rl/model/features.py::build_token_set`: its "revealed" groups cover scry, surveil, Ponder and tuck, not `select_to_hand`. The comment is there. The test `tests/unit/rl/model/test_features.py::test_lead_the_stampede_shows_its_caster_the_cards` (pauper_sim) fails by design |
 
 ## Authorized deviations the suite accommodates
 

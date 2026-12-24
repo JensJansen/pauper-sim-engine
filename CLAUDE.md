@@ -4,6 +4,11 @@ This repository is the rules engine of the pauper_sim project, developed as a gi
 (`pauper-sim`, mounted at `engine/`). Everything in this file applies to work done here, whether launched from this
 repository or from the parent repo.
 
+## BRANCH CLEANUP (standing instruction)
+
+When merging a branch, delete the merged branch afterward: locally (`git branch -d <branch>`) and on the remote if it
+was pushed (`git push origin --delete <branch>`).
+
 ## RULES FAITHFULNESS MANDATE (standing instruction — highest priority for game behavior)
 
 Every game-rules decision in this engine MUST be **totally faithful to the real

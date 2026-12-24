@@ -8,15 +8,14 @@ output names the id. When the engine is fixed, the row and the mark go. `-m "not
 tests; `-m deviation` runs only the deviations.
 
 **Status (2026-12-24):** every card is covered, plus its tokens. 1402 passed, 7 skipped (the authorized deviations
-below), 0 failed. The open D-50 and D-62 have no tests yet: nothing in the engine can show D-50 until revealed-card memory exists,
-and no card in the pool can show D-62.
+below), 0 failed. The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
+Nor has the authorized D-62: no card in the pool can show it.
 
 ## Open deviations
 
 | ID | What | Rule | Engine | Tests |
 |---|---|---|---|---|
 | D-50 | Land Grant's two reveals show the opponent nothing: the hand revealed for the alternative cost, and the Forest card found. | 701.20a: a revealed card is shown to all players. | the reveals are no-ops, and the observation keeps no memory of a revealed card. Found 2026-12-23 in the comment review. **Owner, 2026-12-24: build revealed-card memory**; then, the same day, tabled for a longer discussion of what the opponent should still believe after a card leaves a hand face down, and whether known library positions count too. The same gap likely covers the other tutors that reveal the card they find, and cards put into a hand from a public zone. | none yet |
-| D-62 | A target that becomes illegal other than by leaving the battlefield (gains hexproof or shroud, stops being a creature) still counts as legal on resolution. No card in the pool can do that to a target, so no game can see it. | 608.2b: on resolution each target is checked against the targeting requirements again. | `casting.target_still_legal` checks only that the captured permanent is still on a battlefield. Found 2026-12-24 while planning D-59; owner question pending. | none yet |
 
 ## Authorized deviations the suite accommodates
 
@@ -26,6 +25,7 @@ Each is marked `AUTHORIZED SIMPLIFICATION` at the code that implements it.
 |---|---|---|
 | D-41 | Mana abilities are legal while a non-payment resolution decision is pending in the active player's main phase (605.3a allows them only with priority or during a payment). Owner, 2026-12-23. | `drl_env/_actions_mana.py::_mana_timing_legal`; the test `test_white_multi::test_no_mana_abilities_during_a_resolution_decision` is skipped |
 | D-51 | Cast Down may target a legendary creature: supertypes aren't modeled, so "nonlegendary" isn't checked. No legendary card is in the pool, so no game can see it. Owner, 2026-12-24: authorized until a legendary card joins the pool. | `black_cards.cast_cast_down` |
+| D-62 | A target that becomes illegal other than by leaving the battlefield (gains hexproof or shroud, stops being a creature) still counts as legal on resolution, where 608.2b re-checks every targeting requirement. No card in the pool can do that to a target, so no game can see it. Found 2026-12-24 while planning D-59. Owner, 2026-12-24: authorized until such a card joins the pool. | `casting.target_still_legal`; `stats.can_be_targeted` notes it |
 | I-05 | A player who draws from an empty library loses at once, mid-effect, not at the next state-based check (704.5b). Two players decking in one effect is not the draw 104.4a would make it: the first to draw loses. Owner, 2026-12-23. | `PlayerState.draw` |
 | — | Hybrid costs played as one colour: Slippery Bogle {G/U} as {G}, Abandon Attachments {1}{U/R} as {1}{U}, Burning-Tree Emissary {R/G}{R/G} as {R}{R}. Owner, 2026-07-31. Burning-Tree Emissary also adds {R}{R}, not {R}{G} (2026-08-02). | the catalog files; `test_characteristics.AUTHORIZED` (6 skipped tests) |
 

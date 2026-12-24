@@ -152,6 +152,10 @@ def target_still_legal(state, captured):
     if captured is None or captured[0] == "player":
         return True
     perm = captured[1]
+    # AUTHORIZED SIMPLIFICATION: 608.2b re-checks every targeting requirement on resolution; here only that the
+    # creature is still on a battlefield. A target that turned illegal another way (gained hexproof or shroud, stopped
+    # being a creature) would still be affected -- approved by the owner 2026-12-24 while no card in the pool can do
+    # that to a target; revisit when one joins (D-62, see stats.can_be_targeted).
     return any(perm in player.battlefield for player in state.players)
 
 

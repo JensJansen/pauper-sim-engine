@@ -228,7 +228,14 @@ def can_be_targeted(state, permanent, by_player_idx):
     any spell/ability. Hexproof: can't be targeted by an opponent of its
     controller (its own controller still can). `by_player_idx` is the
     player choosing the target. Every targeted effect's candidate predicate
-    ANDs this in, so the restriction is enforced once, uniformly."""
+    ANDs this in, so the restriction is enforced once, uniformly.
+
+    Only when the target is chosen: on resolution, casting.target_still_legal
+    does not ask again, so a creature that gained hexproof or shroud after it
+    was targeted would still be affected (608.2b says it shouldn't). No card
+    in the pool can cause that: hexproof here is printed, or Throne of the
+    Dead Three's, which a creature has from the moment it enters. Authorized
+    by the owner 2026-12-24 until such a card joins the pool (D-62)."""
     kws = creature_keywords(state, permanent)
     if "shroud" in kws:
         return False

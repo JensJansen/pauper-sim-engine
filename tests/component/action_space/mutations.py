@@ -48,7 +48,7 @@ MUTATIONS = [
     (GM, '    if state.cast_in_flight is not None and pending["kind"] not in PAYMENT_PENDING_KINDS:\n        return True\n', "",
      "mana abilities offered while a spell's targets are being chosen (601.2c comes before the payment)"),
     # --- casting ---
-    (C, "        if not payable_keeping_extra_cost(state, _effective_cast_cost(state, card_def), extra_legal):\n            return False\n        return extra_legal is None or extra_legal(state)",
+    (C, "        if not payable_keeping_extra_cost(state, _effective_cast_cost(state, card_def), cast_cost_legal(name)):\n            return False\n        return extra_legal is None or extra_legal(state)",
      "        return extra_legal is None or extra_legal(state)", "a spell is offered without checking it can be paid for"),
     (C, "        if _hand_count_available(state, name) <= 0:\n            return False\n        card_def = game.CARD_DEFS[name]\n        if not payable_keeping_extra_cost(state, _effective_cast_cost",
      "        card_def = game.CARD_DEFS[name]\n        if not payable_keeping_extra_cost(state, _effective_cast_cost", "a spell is offered with no copy in hand"),
@@ -138,8 +138,8 @@ MUTATIONS = [
     ("game/effects/combat.py", "        and (not permanent.summoning_sick or stats.has_haste(state, permanent))\n    )", "    )",
      "a summoning-sick creature without haste may attack"),
     ("game/effects/combat.py", "        and permanent not in state.attackers\n", "", "a creature may be declared as an attacker twice"),
-    ("game/effects/combat.py", "    return stats.has_keyword(state, blocker, \"flying\") or stats.has_keyword(state, blocker, \"reach\")",
-     "    return stats.has_keyword(state, blocker, \"flying\")", "reach no longer lets a creature block a flier"),
+    ("game/effects/combat.py", "        return blocker_flies or stats.has_keyword(state, blocker, \"reach\")",
+     "        return blocker_flies", "reach no longer lets a creature block a flier"),
     ("game/effects/combat.py", "    if not (permanent.card_type == CardType.CREATURE and not permanent.tapped\n            and permanent not in _blocked_by_creatures(state.opponent.blocked_by)):",
      "    if not (permanent.card_type == CardType.CREATURE\n            and permanent not in _blocked_by_creatures(state.opponent.blocked_by)):", "a tapped creature may block"),
     ("game/effects/combat.py", "    if not (permanent.card_type == CardType.CREATURE and not permanent.tapped\n            and permanent not in _blocked_by_creatures(state.opponent.blocked_by)):",
@@ -162,6 +162,8 @@ MUTATIONS = [
     ("drl_env/_actions_common.py", "    for held_back in unusable_for_extra_cost(state, extra_legal):\n        if not held_back:",
      "    for held_back in [[]]:\n        if not held_back:",
      "a cast that needs its only fodder for mana is offered (announcement-time half of the sac-cost fizzle)"),
+    ("drl_env/_actions_common.py", "    return spec.get(\"cost_legal\")\n", "    return spec.get(\"legal\" if key == \"flashback\" else \"extra_legal\")\n",
+     "a target gate holds back the spell's own target as a mana source (D-48 back)"),
     # --- decision buttons and "Choose: X" (judged by the oracle's _pending_labels) ---
     (R, "    return pending is not None and pending[\"kind\"] == \"ancient_stirrings\" and pending[\"ordered\"] is None\n\n\n_decline_legal._pending_gate",
      "    return False\n\n\n_decline_legal._pending_gate", "Ancient Stirrings' Decline button never legal"),

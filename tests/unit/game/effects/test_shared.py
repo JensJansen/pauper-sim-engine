@@ -1,7 +1,7 @@
 """Shared card-mechanic helpers reused by multiple color catalogs (shared.py)."""
 import pytest
 
-from game import registry
+from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.catalog.colorless_cards import (
     _lotus_petal_on_tap, _treasure_on_tap, activate_candy_trail_sac, activate_expedition_map,
@@ -11,6 +11,7 @@ from game.catalog.red_cards import activate_melded_moxite_sac, activate_reckless
 from game.effects.shared import any_creature_on_battlefield, discard_from_hand_to_graveyard, find_to_hand
 from game.effects.tokens import activate_map_sac
 from game.state import GameState, Permanent
+from support.fixtures import activate
 
 
 def _make_state():
@@ -99,6 +100,11 @@ def test_every_sacrifice_site_fires_gixian_trigger(name, fn):
     sacrificed = Permanent(CardDef(f"Sacrificed ({name})", CardType.ARTIFACT, {"generic": 1}, EffectId.FILLER))
     sacrificed.slot = 1
     state.battlefield = [gix, sacrificed]
-    fn(state, sacrificed)
+    if name.startswith("activate_"):  # an activated ability pays its sacrifice inside game.begin_activation
+        activate(state, fn, sacrificed)
+        if state.pending_resolution is not None:  # Map's target comes before the sacrifice (602.2b)
+            resolution.execute_choose_permanent_option(state, gix.card_def.name, gix.slot)
+    else:
+        fn(state, sacrificed)
     queued = [e for e in state.trigger_queue if e["type"] == "on_sacrifice"]
     assert queued and queued[0]["permanent"] is gix, f"{name} never called fire_sacrifice_triggers"

@@ -4,7 +4,7 @@ Builds on casting.enters_battlefield -- a token entering is as real as any
 permanent; only its creation (no prior hand/library removal) differs."""
 
 from . import casting
-from .stack import push_ability_to_stack
+from .stack import add_cast_cost, push_ability_to_stack
 from .state_based import is_token, sacrifice_to_graveyard
 from .win_check import gain_life
 from .. import resolution
@@ -29,30 +29,24 @@ def create_token(state, card_def, tapped=False):
 
 
 def activate_blood_sac(state, permanent):
-    """Blood's {1}, {T}, Discard a card, Sacrifice this token: Draw a
-    card. The {1} mana and untapped precondition are handled generically
-    by drl_env's cost_key-based activated-ability wiring, and the registry's
-    extra_legal needs a card to discard (a cost); this only covers
-    what's specific to Blood: sacrifice (a token, ceases to exist), then
-    discard (reusing resolution.begin_discard, which makes Madness-
-    awareness automatic), then draw.
+    """Blood's {1}, {T}, Discard a card, Sacrifice this token: Draw a card. Activated by drl_env's cost_key wiring
+    (game.begin_activation; the registry's extra_legal needs a card to discard). The sacrifice (the token ceases to
+    exist) and the discard (resolution.begin_discard, so a Madness card goes to exile with its trigger) are paid after
+    the {1} (601.2g-h); only the draw is the effect, on the stack."""
+    def _pay(s, done):
+        sacrifice_to_graveyard(s, permanent)  # dies-trigger queued (Gixian Infiltrator)
+        resolution.begin_discard(s, 1, optional=False, on_complete=lambda s2, _cards: done(s2))
 
-    Sacrifice and discard are both costs, paid immediately; only the draw
-    is the ability's effect, so it goes on the stack once both costs are
-    paid."""
-    sacrifice_to_graveyard(state, permanent)  # dies-trigger queued (Gixian Infiltrator)
-    resolution.begin_discard(
-        state, 1, optional=False,
-        on_complete=lambda s, _cards: push_ability_to_stack(s, permanent.card_def, lambda st: st.draw(1)),
-    )
+    add_cast_cost(state, _pay)
+    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1))
 
 
 def activate_clue_sac(state, permanent):
     """Clue's "{2}, Sacrifice this artifact: Draw a card" (Investigate makes
-    one). The {2} mana + untapped precondition come from drl_env's cost_key
-    wiring. Sacrifice a token (ceases to exist), then the draw is the
+    one). The {2} comes from drl_env's cost_key wiring (game.begin_activation).
+    Sacrifice a token (ceases to exist) after the {2}, then the draw is the
     effect and goes on the stack."""
-    sacrifice_to_graveyard(state, permanent)  # dies-trigger queued (Gixian Infiltrator)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # dies-trigger queued (Gixian Infiltrator)
     push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1))
 
 
@@ -60,7 +54,7 @@ def activate_food_sac(state, permanent):
     """Food's "{2}, {T}, Sacrifice this token: You gain 3 life" (Generous
     Ent's ETB makes one). Sacrifice a token (ceases to exist), then the
     gain-3 is the effect and goes on the stack."""
-    sacrifice_to_graveyard(state, permanent)  # dies-trigger queued (Gixian Infiltrator)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # dies-trigger queued (Gixian Infiltrator)
     push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3))
 
 
@@ -83,14 +77,13 @@ SKELETON_TOKEN_CARD_DEF = CardDef("Skeleton", CardType.CREATURE, None, EffectId.
 
 def activate_map_sac(state, permanent):
     """{1}, {T}, Sacrifice this token: a target creature you control
-    explores. Sacrifice the Map as a cost, choose the target at activation
-    (hexproof-aware; the registry's extra_legal needs one to exist), and the
-    explore waits on the stack, fizzling if the target has left."""
-    sacrifice_to_graveyard(state, permanent)  # dies-trigger queued (Gixian Infiltrator)
+    explores. The target is chosen first (602.2b; hexproof-aware, and the
+    registry's extra_legal needs one to exist), then the {1}, {T} and the
+    sacrifice are paid, and the explore waits on the stack, fizzling if the
+    target has left."""
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # dies-trigger (Gixian Infiltrator)
 
     def _on_chosen(state, choice):
-        if choice is None:
-            return
         name, slot = choice
         captured = next((p for p in state.battlefield if p.card_def.name == name and p.slot == slot), None)
 

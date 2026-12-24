@@ -72,7 +72,7 @@ BLUE_CARD_CATALOG = {
 # reachable as the card_def a transformed Delver Permanent swaps to
 # (execute_may_transform). Same EffectId as the front face so registry
 # lookups still resolve. A DFC reverts to its front face in every zone but
-# the battlefield (state_based._departing_card_def).
+# the battlefield (state_based.departing_card_def).
 INSECTILE_ABERRATION_CARD_DEF = CardDef(
     "Insectile Aberration", CardType.CREATURE, {"U": 1}, EffectId.DELVER_OF_SECRETS, power=3, toughness=2,
     subtypes=("Human", "Insect"),
@@ -234,7 +234,7 @@ def sewer_cam_tap_or_untap(state, source_card_def):
 def sewer_cam_sac(state, permanent):
     """{3}{U}, Sacrifice this artifact: Draw two cards. Sacrificing also fires
     its own LTB (tap/untap)."""
-    sacrifice_to_graveyard(state, permanent)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))
     push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(2))
 
 
@@ -415,6 +415,7 @@ BLUE_EFFECT_REGISTRY = {
         "flashback": {
             "cost": {"generic": 1, "U": 1},
             "legal": lambda state: state.life_total >= 3,  # can pay the "Pay 3 life" additional cost
+            "cost_legal": lambda state: state.life_total >= 3,
             "resolve": lambda state, card_def: flashback_deep_analysis(state, card_def),
         },
         "pending_kinds": {"choose_target_player"},

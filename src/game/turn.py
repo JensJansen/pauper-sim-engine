@@ -374,8 +374,9 @@ def _run_priority_round_gen(state):
     (refizzle_if_now_targetless), and any newly-queued triggers are
     promoted onto the stack (704.3's ordering: SBAs, then triggers, then
     priority) -- EXCEPT while state.casting_depth > 0, i.e. a spell/
-    ability is still mid-cast/mid-activation (game.mana.begin_pay_cost
-    opened, game.effects.stack.push_to_stack not yet reached; see
+    ability is still mid-cast/mid-activation (game.effects.stack.begin_cast
+    / begin_activation or game.mana.begin_pay_cost opened,
+    game.effects.stack.push_to_stack not yet reached; see
     casting_depth's own docstring on GameState). 601.2f-601.2i/602.2 pay a
     single spell/ability's total cost -- mana AND any additional cost's own
     choices, like which permanent to sacrifice -- as one atomic action with

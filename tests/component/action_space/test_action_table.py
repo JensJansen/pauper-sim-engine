@@ -498,7 +498,7 @@ def test_mana_ability_options_cache_no_stale_leak():
 
 def test_saruli_caretaker_two_stage_mana_subdecision():
     # Saruli Caretaker's extra cost -- tap another untapped creature -- is a
-    # cost choice (602.5g), decided first ("Tap Saruli Caretaker", gate-free,
+    # cost choice (601.2h), decided first ("Tap Saruli Caretaker", gate-free,
     # opens the mana_subdecision), then the tap-target (driven directly via
     # game.execute_mana_subdecision_target, same call the pointer dispatch
     # makes), then the color (shared "Produce <color>" buttons, gated via

@@ -210,8 +210,9 @@ def begin_pay_cost(state, cost, on_complete, counts_as_cast=True, reserved=()):
     Pass False for a cost that is not a cast and never reaches push_to_stack,
     which would leak the counter otherwise: paying for an outcome of
     something ALREADY on the stack (handlers_casting.pay_unless_pay --
-    Ward/Spell Pierce), cycling, activated abilities (Map's explore, ...)
-    and Plot (drl_env._actions_cast / _actions_cast_altzone).
+    Ward/Spell Pierce) and Plot (drl_env._actions_cast_altzone), and the
+    payment inside a cast or activation already counted by
+    game.effects.stack.begin_cast / begin_activation (pay_cast_cost_then).
 
     reserved: permanents whose {T} is also part of this cost (Tocasia's Dig
     Site's "{3}, {T}"), so none of them taps for mana while it is paid; the
@@ -691,8 +692,9 @@ def mid_cast(state):
     doesn't (it's also a resolution-time choice, e.g. Relic of Progenitus, where
     mana abilities are legal), so delve's exile stamps `mid_cast` on its own
     pending instead (resolution.begin_exile_n_from_graveyard); and a spell begun
-    with game.effects.stack.begin_cast is mid-cast through its target pick and its
-    non-mana costs, everywhere but its own mana payment."""
+    with game.effects.stack.begin_cast, or an ability begun with begin_activation, is
+    mid-cast through its target pick and its non-mana costs, everywhere but its own
+    mana payment."""
     pending = state.pending_resolution
     if pending is None:
         return False

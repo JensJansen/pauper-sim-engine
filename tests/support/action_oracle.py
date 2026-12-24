@@ -485,7 +485,7 @@ def _cast_spec_labels(state, name, spec_owner_name=None):
     cast = spec.get("cast")
     if cast is not None:
         speed = default_speed(card_def, cast)
-        if (timing_ok(state, speed) and can_afford_keeping(state, effective_cost(state, card_def), cast.get("extra_legal"))
+        if (timing_ok(state, speed) and can_afford_keeping(state, effective_cost(state, card_def), cast.get("cost_legal"))
                 and (cast.get("extra_legal") is None or cast["extra_legal"](state))):
             out.add(f"Cast {name}")
     modes = spec.get("cast_modes")
@@ -563,7 +563,7 @@ def _graveyard_labels(state, me, name):
         if gy is None or not timing_ok(state, default_speed(card_def, gy)):
             continue
         cost = gy.get("cost")
-        if cost is not None and not can_afford_keeping(state, cost, gy["legal"]):
+        if cost is not None and not can_afford_keeping(state, cost, gy.get("cost_legal")):
             continue
         if gy["legal"](state):
             out.add(f"{label} {name}")
@@ -631,6 +631,9 @@ def _battlefield_ability_labels(state, me):
                 ok = any(payable(_pool_symbols(me), _all_sources(state, skip={p} if spec["taps"] else set()),
                                  p.card_def.extra[spec["cost_key"]]) for p in eligible)
                 ok = ok and (spec.get("extra_legal") is None or spec["extra_legal"](state))
+                cost_legal = spec.get("cost_legal")  # a sacrifice's fodder, kept through the mana (Makeshift Munitions)
+                if cost_legal is not None and not spec["taps"]:
+                    ok = ok and cost_legal(state) and can_afford_keeping(state, perms[0].card_def.extra[spec["cost_key"]], cost_legal)
             else:
                 ok = any(spec["legal"](state, p) for p in eligible)
             if ok:

@@ -59,6 +59,7 @@ from game.resolution import (
 )
 from game.state import CardInstance, GameState, Permanent, PlayerState
 from game.turn import Phase, reset_once_each_turn
+from support.fixtures import activate
 
 
 def _malevolent_rumble_cast():
@@ -357,7 +358,7 @@ def test_food_token_sac_ability():
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)
     food = next(p for p in state.battlefield if p.card_def.name == "Food")
-    activate_food_sac(state, food)
+    activate(state, activate_food_sac, food)
     assert not any(p.card_def.name == "Food" for p in state.battlefield)  # ceased to exist
     assert state.graveyard == [] and state.life_total == 20  # no GY trip; gain still on the stack
     resolve_top_of_stack(state)
@@ -722,7 +723,7 @@ def test_timberwatch_elf_pump():
     target = Permanent(CardDef("Beater", CardType.CREATURE, None, EffectId.FILLER, power=2, toughness=2))
     target.slot = 1
     state.battlefield = [tw, target, Permanent(registry.CARD_DEFS["Llanowar Elves"])]  # 2 Elves
-    timberwatch_elf_activate(state, tw)
+    activate(state, timberwatch_elf_activate, tw)
     execute_choose_any_target_creature(state, 0, "Beater", 1)
     resolve_top_of_stack(state)
     assert permanent_power(state, target) == 4 and permanent_toughness(state, target) == 4  # +2/+2
@@ -742,8 +743,8 @@ def test_rancor_castable_when_only_the_opponent_controls_a_creature():
 
 
 def test_quirion_ranger_untap_lets_player_choose_which_forest():
-    """Quirion Ranger: returning a Forest to pay its cost is a player choice among untapped Forests; the
-    resulting untap logs a tap_or_untap event with owner_idx."""
+    """Quirion Ranger: the target first (602.2b), then which Forest returns to pay the cost is a player choice;
+    the resulting untap logs a tap_or_untap event with owner_idx."""
     state = GameState(on_the_play=True, event_log=[])
     ranger = Permanent(registry.CARD_DEFS["Quirion Ranger"])
     ranger.slot = 1
@@ -755,13 +756,13 @@ def test_quirion_ranger_untap_lets_player_choose_which_forest():
     target.slot = 1
     target.tapped = True
     state.battlefield = [ranger, keep, bounce, target]
-    quirion_ranger_untap_resolve(state, ranger)
+    activate(state, quirion_ranger_untap_resolve, ranger)
+    assert state.pending_resolution["kind"] == "choose_any_target"
+    execute_choose_any_target_creature(state, 0, "Beater", 1)
     assert state.pending_resolution["kind"] == "choose_permanent"
     execute_choose_permanent_option(state, "Forest", 2)  # explicitly bounce slot 2, keep slot 1
     assert bounce not in state.battlefield and keep in state.battlefield
     assert [c.name for c in state.hand] == ["Forest"]
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    execute_choose_any_target_creature(state, 0, "Beater", 1)
     resolve_top_of_stack(state)
     assert not target.tapped
     untap_events = [e for e in state.event_log if e["kind"] == "tap_or_untap"]
@@ -786,9 +787,9 @@ def test_quirion_ranger_untapping_a_mana_dork_discounts_its_tag():
     activate_mana_source(state, elves)  # float+tag {G} before it gets untapped
     assert state.mana_pool_single_pip == {"G": 1}
 
-    quirion_ranger_untap_resolve(state, ranger)
-    execute_choose_permanent_option(state, "Forest", 1)
+    activate(state, quirion_ranger_untap_resolve, ranger)
     execute_choose_any_target_creature(state, 0, "Llanowar Elves", 1)
+    execute_choose_permanent_option(state, "Forest", 1)
     resolve_top_of_stack(state)
     assert not elves.tapped
     assert state.mana_pool_single_pip == {}  # the tag is excused

@@ -113,10 +113,13 @@ cost — a sacrifice, life, an exile from the graveyard (601.2h; a card records
 it with `add_cast_cost`) — and only then does the spell go on the stack and
 count as cast (601.2i, "whenever you cast" triggers). Mana comes before a
 sacrifice, so the land that tapped for Crop Rotation may be the one it
-sacrifices.
+sacrifices. An activated ability follows the same order (602.2b,
+`game.effects.stack.begin_activation`): the copy, then its targets, then the
+mana, then its non-mana cost (`add_cast_cost`), and only then the stack â€” so
+Makeshift Munitions may sacrifice its own target, and then fizzles (608.2b).
 
-Mana abilities are illegal for the whole of an in-flight cast outside its own
-mana payment (no player receives priority during 601.2).
+Mana abilities are illegal for the whole of an in-flight cast or activation
+outside its own mana payment (no player receives priority during 601.2).
 
 > **AUTHORIZED SIMPLIFICATION** (owner-approved 2026-08-17). Speculative
 > floating — a mana ability activated with no payment open — is restricted

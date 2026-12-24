@@ -233,14 +233,15 @@ def test_every_activated_ability_declares_whether_its_cost_taps(cd, ability, spe
 
 
 def _drive_activation(cd, ability, spec):
-    """Activate `cd`'s ability with ample mana and report whether paying its cost tapped the permanent (or removed it)."""
+    """Activate `cd`'s ability with ample mana and report whether paying its cost tapped the permanent (or removed it).
+    The resolve picks the targets and the cost is paid at the push (602.2b), so every decision is answered until the
+    activation is done."""
     seen = {}
     real = spec["resolve"]
 
     def spy(state, permanent):
+        seen["permanent"] = permanent
         real(state, permanent)
-        seen["tapped"] = permanent.tapped or permanent not in state.players[1].battlefield
-        seen["gone"] = permanent not in state.players[1].battlefield
 
     spec["resolve"] = spy
     try:
@@ -266,8 +267,8 @@ def _drive_activation(cd, ability, spec):
         if idx is None or not _mask(state, table)[idx]:
             return None
         table[idx][2](state)
-        for _ in range(40):  # answer whatever the cost asks (spend mana, pick a permanent, ...) until the resolve ran
-            if "tapped" in seen or state.pending_resolution is None:
+        for _ in range(40):  # answer whatever it asks (a target, mana, a permanent, ...) until it is on the stack
+            if state.pending_resolution is None and state.mana_subdecision is None:
                 break
             mask = _mask(state, table)
             ids = list(state.players[1].battlefield)
@@ -280,7 +281,11 @@ def _drive_activation(cd, ability, spec):
             if not legal:
                 break
             table[legal[0]][2](state)
-        return seen.get("tapped"), seen.get("gone")
+        p = seen.get("permanent")
+        if p is None:
+            return None
+        gone = p not in state.players[1].battlefield
+        return p.tapped or gone, gone
     finally:
         spec["resolve"] = real
 

@@ -124,3 +124,37 @@ def test_a_graveyard_ability_payment_is_not_left_counting_as_a_cast():
                 game.execute_pool_spend(st, sym)
     assert st.casting_depth == 0
     assert "casting_depth" not in _ids(st, I.baseline(st))
+
+
+def _row(st, label):
+    import drl_env
+    names = sorted({p.card_def.name for pl in st.players for p in pl.battlefield} | {c.name for c in st.players[0].hand})
+    table = drl_env.build_action_table([(n, 1) for n in names], game.EFFECT_REGISTRY)
+    return next(row for row in table if row[0] == label)
+
+
+def test_an_activation_counts_as_casting_until_its_push():
+    """D-47: an ability counts as being activated (no state-based action may run, 704.3) from its target pick through
+    its cost, and stops counting once it is on the stack (602.2b)."""
+    st = _state(["Timberwatch Elf"])
+    _label, legal, execute = _row(st, "Activate Timberwatch Elf (pump)")
+    assert legal(st)
+    execute(st)
+    assert st.pending_resolution["kind"] == "choose_any_target" and st.casting_depth == 1
+    game.resolution.complete_resolution(st, ("creature", 0, "Timberwatch Elf", 1))
+    assert st.pending_resolution is None and len(st.stack) == 1 and st.casting_depth == 0
+    assert st.cast_in_flight is None and st.players[0].battlefield[0].tapped  # its {T}, paid after the target
+    assert "casting_depth" not in _ids(st, I.baseline(st))
+
+
+def test_cycling_counts_as_casting_while_it_pays():
+    """Cycling is an activated ability: casting_depth is 1 while its mana is paid and 0 once its resolve pushes it."""
+    st = _state(["Swamp"])
+    st.players[0].hand.append(game.CARD_DEFS["Ash Barrens"])
+    _label, legal, execute = _row(st, "Forestcycle Ash Barrens")
+    assert legal(st)
+    execute(st)
+    assert st.pending_resolution["kind"] == "pay_cost" and st.casting_depth == 1
+    game.activate_mana_source(st, st.players[0].battlefield[0])
+    game.execute_pool_spend(st, "B")
+    assert st.pending_resolution is None and len(st.stack) == 1 and st.casting_depth == 0

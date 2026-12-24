@@ -3,8 +3,8 @@ no-pending-resolution gate sentinel (used by _actions_cast,
 _actions_cast_altzone, _actions_combat, _actions_resolution) and
 _hand_count_available, shared by _actions_cast and _actions_cast_altzone.
 Lives here rather than in either of them to avoid a cast <-> cast_altzone
-import cycle. Also the checks a spell's non-mana precondition (its registry `extra_legal`) puts on its mana payment;
-game.effects.stack.begin_cast stamps it on the open payment as pending["extra_legal"]."""
+import cycle. Also the checks a spell's or ability's non-mana COST precondition (its registry `cost_legal`) puts on its
+mana payment; game.effects.stack.begin_cast / begin_activation stamp it on the open payment as pending["extra_legal"]."""
 import itertools
 
 import game
@@ -61,11 +61,14 @@ def taps_away(state, permanent):
     return game.mana._mana_tap_removes_self(state, permanent)
 
 
-def cast_extra_legal(name, key="cast"):
-    """The non-mana precondition of casting `name` (its registry `extra_legal`; for key="flashback" the ability's `legal`),
-    or None. Looked up at cast time, not captured by the row's closures, so the action table's row structure is unchanged."""
+def cast_cost_legal(name, key="cast"):
+    """The precondition of the non-mana COST of casting `name` (its registry spec's `cost_legal`; key="flashback" for the
+    flashback form), or None: the part of castability a mana source may not break while being tapped (a Lotus Petal that
+    is the only sacrifice fodder). Never a target gate (D-48): the target is locked before the payment and may be
+    paid with, the spell then failing on resolution (601.2g-h, 608.2b). Looked up at cast time, not captured by the
+    row's closures, so the action table's row structure is unchanged."""
     spec = game.EFFECT_REGISTRY.get(game.CARD_DEFS[name].effect_id, {}).get(key) or {}
-    return spec.get("legal" if key == "flashback" else "extra_legal")
+    return spec.get("cost_legal")
 
 
 def extra_cost_holds_without(state, extra_legal, gone):
@@ -119,7 +122,7 @@ def payable_keeping_extra_cost(state, cost, extra_legal):
 
 __all__ = [
     '_GATE_NO_PENDING',
-    'cast_extra_legal',
+    'cast_cost_legal',
     'taps_away',
     'extra_cost_holds_without',
     'payable_keeping_extra_cost',

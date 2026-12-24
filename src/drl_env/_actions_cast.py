@@ -9,7 +9,7 @@ import game
 
 from ._actions_cast_altzone import _with_chosen_copy
 from ._actions_common import (
-    _GATE_NO_PENDING, _hand_count_available, cast_extra_legal, distinct_copies, payable_keeping_extra_cost,
+    _GATE_NO_PENDING, _hand_count_available, cast_cost_legal, distinct_copies, payable_keeping_extra_cost,
 )
 
 # Shared button-count caps for choose_cast_mode/choose_cast_x/
@@ -79,7 +79,7 @@ def _cast_legal(name, extra_legal, speed):
         if _hand_count_available(state, name) <= 0:
             return False
         card_def = game.CARD_DEFS[name]
-        if not payable_keeping_extra_cost(state, _effective_cast_cost(state, card_def), extra_legal):
+        if not payable_keeping_extra_cost(state, _effective_cast_cost(state, card_def), cast_cost_legal(name)):
             return False
         return extra_legal is None or extra_legal(state)
     legal._pending_gate = _GATE_NO_PENDING
@@ -92,7 +92,7 @@ def _cast_execute(name, resolve):
         # Nothing to choose before paying: push_to_stack pays at once, and the
         # spell is cast (on_cast_trigger, 601.2i) only once it's on the stack.
         game.begin_cast(state, card_def, _effective_cast_cost(state, card_def),
-                        lambda s: game.push_to_stack(s, card_def, resolve), cast_extra_legal(name))
+                        lambda s: game.push_to_stack(s, card_def, resolve), cast_cost_legal(name))
     return execute
 
 
@@ -106,7 +106,7 @@ def _precast_choice_execute(name, resolve):
     def execute(state):
         card_def = game.CARD_DEFS[name]
         game.begin_cast(state, card_def, _effective_cast_cost(state, card_def), lambda s: resolve(s, card_def),
-                        cast_extra_legal(name))
+                        cast_cost_legal(name))
     return execute
 
 
@@ -432,12 +432,15 @@ def _with_chosen_copy_on_battlefield(state, copies, proceed):
     game.begin_choose_permanent(state, lambda p: p in eligible, _picked)
 
 
-def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True):
+def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True, cost_legal=None):
     """extra_legal (optional): an additional state-only predicate beyond "an eligible copy exists and its cost_key cost
     is payable" -- e.g. an ability requiring a legal target (602.2b/601.2c). `taps`: the ability's cost includes {T}
     (the registry's "taps" key), so only an untapped, non-summoning-sick copy is eligible, and its own mana doesn't
     count toward the rest of the cost (it can't tap twice: Tocasia's Dig Site's "{3}, {T}"); an ability without {T}
-    (Clue, Reckless Lackey, Relic's draw, ...) works on a tapped copy."""
+    (Clue, Reckless Lackey, Relic's draw, ...) works on a tapped copy. cost_legal (optional, the registry's
+    "cost_legal"): the non-mana cost's precondition (Makeshift Munitions' fodder); the mana must be payable without
+    the sources it can't spare (payable_keeping_extra_cost: a Lotus Petal that is the only fodder).
+    # ponytail: cost_legal is honored for abilities without {T} only; no {T} ability has a sacrifice-another cost."""
     def legal(state):
         if state.pending_resolution is not None:
             return False
@@ -450,26 +453,30 @@ def _activate_legal(name, cost_key, speed, extra_legal=None, taps=True):
         if taps:
             if not any(game.can_pay(game.units_after(state, tapped=[p]), cost) for p in distinct_copies(state, copies)):
                 return False
-        elif game.plan_payment(state, cost) is None:
+        elif (cost_legal is not None and not cost_legal(state)) or not payable_keeping_extra_cost(state, cost, cost_legal):
             return False
         return extra_legal is None or extra_legal(state)
     legal._pending_gate = _GATE_NO_PENDING
     return legal
 
 
-def _activate_execute(name, cost_key, resolve, taps=True):
-    # Pays the cost before resolve opens any target pick: the open deviation D-47 (tests/oracle/REPORT.md); 602.2b puts
-    # the targets first.
+def _activate_execute(name, cost_key, resolve, taps=True, cost_legal=None):
+    """Activate in 602.2b's order (game.begin_activation): the copy is chosen (602.2a) and resolve makes the ability's
+    choices (targets, 601.2c) first; the mana is paid when resolve reaches push_to_stack, then the non-mana cost resolve
+    recorded with game.add_cast_cost. A {T} ability's copy is reserved, so it doesn't tap for that mana."""
     def execute(state):
-        def _proceed(state, p):
-            # A {T} ability: p pays {T} too (its resolve taps it), so it is reserved from tapping for mana meanwhile.
-            game.begin_pay_cost(state, p.card_def.extra[cost_key], on_complete=lambda s: resolve(s, p), counts_as_cast=False,
-                                reserved=(p,) if taps else ())
         copies = _activation_copies(state, name, taps)
+        cost = copies[0].card_def.extra[cost_key]
         if taps:  # only a copy whose own mana isn't needed for the rest of the cost
-            cost = copies[0].card_def.extra[cost_key]
             copies = [p for p in copies if game.can_pay(game.units_after(state, tapped=[p]), cost)]
-        _with_chosen_copy_on_battlefield(state, copies, _proceed)
+
+        def _proceed(state, p):
+            if taps:
+                state.cast_in_flight["reserved"] = (p,)
+            resolve(state, p)
+
+        game.begin_activation(state, cost, lambda s: _with_chosen_copy_on_battlefield(s, copies, _proceed),
+                              cost_legal=cost_legal)
     return execute
 
 
@@ -486,17 +493,19 @@ def _forestcycle_legal(name, cost_key):
 
 
 def _forestcycle_execute(name, cost_key, resolve):
+    """Cycling is an activated ability: it counts as casting while its cost is paid (no state-based action mid-
+    activation, 704.3), and resolve's push_to_stack ends it."""
     def execute(state):
         card_def = game.CARD_DEFS[name]
-        game.begin_pay_cost(state, card_def.extra[cost_key], on_complete=lambda s: resolve(s, card_def), counts_as_cast=False)
+        game.begin_pay_cost(state, card_def.extra[cost_key], on_complete=lambda s: resolve(s, card_def))
     return execute
 
 
 def _graveyard_ability_legal(name, cost_key):
     """Graveyard activated ability (e.g. Bramble Wurm's exile-for-life). Same
-    shape as _forestcycle_legal but sourced from state.graveyard; unlike
-    Flashback it resolves directly, no push_to_stack. No speed gate --
-    activated abilities default to "any time"."""
+    shape as _forestcycle_legal but sourced from state.graveyard; an
+    ability, not a cast (resolve pushes it with push_ability_to_stack). No
+    speed gate -- activated abilities default to "any time"."""
     def legal(state):
         if state.pending_resolution is not None:
             return False
@@ -516,7 +525,7 @@ def _graveyard_ability_execute(name, cost_key, resolve):
         cost = game.CARD_DEFS[name].extra[cost_key]
 
         def _proceed(state, inst):
-            # Copy chosen, then cost paid (602.2/601.2a order), then resolve.
+            # Copy chosen (602.2a); no target, so the mana is paid, then resolve pays the exile and pushes (601.2g-h).
             game.begin_pay_cost(state, cost, on_complete=lambda s, inst=inst: resolve(s, inst))
 
         _with_chosen_copy(state, name, _proceed)
@@ -537,9 +546,10 @@ def _activate_no_cost_legal(name, ability_legal, speed, taps=False):
 
 
 def _activate_no_cost_execute(name, resolve, ability_legal=None, taps=False):
+    """Like _activate_execute with no mana: resolve records the non-mana cost (game.add_cast_cost) after its choices."""
     def execute(state):
-        _with_chosen_copy_on_battlefield(
-            state, _activation_copies(state, name, taps, ability_legal), lambda s, p: resolve(s, p))
+        copies = _activation_copies(state, name, taps, ability_legal)
+        game.begin_activation(state, {}, lambda s: _with_chosen_copy_on_battlefield(s, copies, resolve))
     return execute
 
 

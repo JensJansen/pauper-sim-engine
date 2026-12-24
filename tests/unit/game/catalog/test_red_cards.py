@@ -2,12 +2,13 @@
 
 import drl_env
 from game import registry, resolution
+from support.fixtures import activate
 from game.cards import CardDef, CardType, EffectId
 from game.catalog.red_cards import (
     _fireblast_alt_extra_legal,
     _goblin_bushwhacker_kicked,
     _grab_the_prize_extra_legal,
-    _makeshift_munitions_legal,
+    _makeshift_munitions_fodder,
     activate_melded_moxite_sac,
     activate_reckless_lackey_sac,
     cast_breath_weapon,
@@ -41,7 +42,7 @@ from game.effects.stack import begin_cast, on_cast_trigger, resolve_top_of_stack
 from game.effects.state_based import sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power
 from game.effects.triggers import promote_triggers_to_stack
-from game.mana import activate_mana_source, begin_pay_cost, execute_pool_spend, pool_spend_options
+from game.mana import activate_mana_source, execute_pool_spend, pool_spend_options
 from game.state import GameState, Permanent, PlayerState
 from game.turn import Phase, untap_step
 
@@ -470,7 +471,7 @@ def test_reckless_lackey_sac_draws_and_makes_treasure():
     state.battlefield = [lackey]
     state.library = [CardDef("Top", CardType.LAND, None, EffectId.MOUNTAIN)]
     assert has_keyword(state, lackey, "first_strike") and has_keyword(state, lackey, "haste")
-    activate_reckless_lackey_sac(state, lackey)
+    activate(state, activate_reckless_lackey_sac, lackey)
     assert lackey not in state.battlefield and any(c.name == "Reckless Lackey" for c in state.graveyard)
     resolve_top_of_stack(state)
     assert len(state.hand) == 1 and any(p.card_def.name == "Treasure" for p in state.battlefield)
@@ -491,7 +492,7 @@ def test_reckless_lackey_sac_mid_combat_removes_it_from_combat():
     declare_attacker(state, lackey)
     assert lackey in state.attackers
 
-    activate_reckless_lackey_sac(state, lackey)
+    activate(state, activate_reckless_lackey_sac, lackey)
     assert lackey not in state.attackers, "506.4: a sacrificed attacker leaves combat"
 
     combat_damage_step(state)
@@ -562,7 +563,7 @@ def test_experimental_synthesizer_impulse_and_samurai():
     _drive_stack(state)
     assert len(state.impulse) == 1
     es = next(p for p in state.battlefield if p.card_def.name == "Experimental Synthesizer")
-    experimental_synthesizer_sac(state, es)
+    activate(state, experimental_synthesizer_sac, es)
     _drive_stack(state)
     assert any(p.card_def.name == "Samurai" for p in state.battlefield) and len(state.impulse) == 2
     samurai = next(p for p in state.battlefield if p.card_def.name == "Samurai")
@@ -827,7 +828,7 @@ def test_melded_moxite_sac_pays_three_and_creates_tapped_robot():
         activate_mana_source(state, m)
     assert state.mana_pool.get("R", 0) == 3
 
-    begin_pay_cost(state, mm.card_def.extra["sac_ability_cost"], on_complete=lambda s: activate_melded_moxite_sac(s, mm))
+    activate(state, activate_melded_moxite_sac, mm, mm.card_def.extra["sac_ability_cost"])
     assert state.pending_resolution["kind"] == "pay_cost" and state.pending_resolution["remaining"] == {"generic": 3}
     guard = 0
     while state.pending_resolution is not None:
@@ -1048,9 +1049,9 @@ def test_krark_clan_shaman_illegal_with_no_artifact():
     assert ability["legal"](state, krark) is False
 
 
-def test_makeshift_munitions_activate_pays_one_sacrifices_and_deals_damage():
-    """Makeshift Munitions' ability pays {1}, sacrifices an artifact or
-    creature, then deals 1 damage to a chosen target."""
+def test_makeshift_munitions_activate_targets_pays_one_sacrifices_and_deals_damage():
+    """Makeshift Munitions' ability locks its target (602.2b), pays {1}, then sacrifices an
+    artifact or creature (601.2g-h), then deals 1 damage on resolution."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = 0
     mm = Permanent(registry.CARD_DEFS["Makeshift Munitions"])
@@ -1060,9 +1061,11 @@ def test_makeshift_munitions_activate_pays_one_sacrifices_and_deals_damage():
     state.players[0].battlefield = [mm, creature, mountain]
     activate_mana_source(state, mountain)
     assert state.mana_pool.get("R", 0) == 1
-    assert _makeshift_munitions_legal(state, mm)
+    assert _makeshift_munitions_fodder(state)
 
-    makeshift_munitions_activate(state, mm)
+    activate(state, makeshift_munitions_activate, mm, {"generic": 1})
+    assert state.pending_resolution["kind"] == "choose_any_target"
+    resolution.execute_choose_any_target_player(state, 1)
     assert state.pending_resolution["kind"] == "pay_cost"
     guard = 0
     while state.pending_resolution is not None and state.pending_resolution["kind"] == "pay_cost":
@@ -1072,8 +1075,7 @@ def test_makeshift_munitions_activate_pays_one_sacrifices_and_deals_damage():
     assert state.pending_resolution["kind"] == "choose_permanent"  # which artifact/creature pays
     resolution.execute_choose_permanent_option(state, "Fodder", 1)
     assert creature not in state.players[0].battlefield
-    assert state.pending_resolution["kind"] == "choose_any_target"
-    resolution.execute_choose_any_target_player(state, 1)
+    assert state.pending_resolution is None and state.casting_depth == 0 and len(state.stack) == 1
     resolve_top_of_stack(state)
     assert state.players[1].life_total == 19
 

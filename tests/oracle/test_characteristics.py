@@ -34,7 +34,7 @@ KNOWN = {
 
 # Creature/land subtypes some card in the pool reads (Rally's Humans, Breath Weapon's Dragons, the Elf counters,
 # Writhing Chrysalis' Eldrazi, Fireblast/Lava Dart's Mountains, Snuff Out's Swamp, the Forest/Island cyclers and
-# fetchers, Gatecreeper Vine's Gate, Tron). Subtypes nothing reads are checked separately (test_unread_subtypes).
+# fetchers, Gatecreeper Vine's Gate). Subtypes nothing reads are checked separately (test_unread_subtypes).
 READ_SUBTYPES = {"Human", "Dragon", "Elf", "Eldrazi", "Mountain", "Swamp", "Forest", "Island", "Gate"}
 EVERGREEN = {"flying", "reach", "trample", "haste", "first strike", "hexproof", "defender", "deathtouch", "lifelink",
              "vigilance", "menace", "indestructible"}

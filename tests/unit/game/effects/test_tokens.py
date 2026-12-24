@@ -13,6 +13,7 @@ from game.effects.tokens import (
 )
 from game.effects.triggers import promote_triggers_to_stack
 from game.state import GameState, Permanent
+from support.fixtures import activate
 
 
 def test_create_token_and_blood_sac():
@@ -30,7 +31,7 @@ def test_create_token_and_blood_sac():
         state.library = [CardDef("Library Card", CardType.SORCERY, {}, None)]
 
         drawn_before = len(state.hand)
-        activate_blood_sac(state, blood)
+        activate(state, activate_blood_sac, blood)
         assert state.pending_resolution["kind"] == "discard"
         assert resolution.discard_options(state) == ["Fake Madness Card"]
         resolution.execute_discard_option(state, "Fake Madness Card")
@@ -60,7 +61,7 @@ def test_blood_sac_triggers_gixian_infiltrator():
     blood = next(p for p in state.battlefield if p.card_def.name == "Blood")
     state.hand = [CardDef("Filler", CardType.SORCERY, {}, None)]
     state.library = [CardDef("Library Card", CardType.SORCERY, {}, None)]
-    activate_blood_sac(state, blood)
+    activate(state, activate_blood_sac, blood)
     resolution.execute_discard_option(state, "Filler")
     assert gix.counters.get("+1/+1") is None  # not applied yet -- still just queued
     promote_triggers_to_stack(state)

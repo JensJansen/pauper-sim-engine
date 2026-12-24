@@ -34,6 +34,7 @@ from game.effects.triggers import promote_triggers_to_stack
 from game.mana import COLORS, Filter, activate_mana_source, can_pay, execute_pool_spend, plan_payment, pool_spend_options
 from game.state import GameState, Permanent, PlayerState
 from game.turn import Phase
+from support.fixtures import activate
 
 
 def _resolve_etb(state):
@@ -73,19 +74,20 @@ def test_ash_barrens_basic_landcycling():
 
 
 def test_barrels_of_blasting_jelly_blast_deals_5_to_target_creature():
-    """{5}, {T}, Sacrifice: deals 5 damage to target creature. The
-    sacrifice is a cost paid immediately; the damage waits on the stack
-    and fizzles if the target is gone by resolution."""
+    """{5}, {T}, Sacrifice: deals 5 damage to target creature. The target
+    is chosen first, then the sacrifice is paid (602.2b); the damage waits on
+    the stack and fizzles if the target is gone by resolution."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     barrels = Permanent(registry.CARD_DEFS["Barrels of Blasting Jelly"])
     victim = Permanent(CardDef("Victim", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=6))
     victim.slot = 1
     state.players[0].battlefield = [barrels]
     state.players[1].battlefield = [victim]
-    activate_barrels_of_blasting_jelly_burn(state, barrels)
-    assert barrels not in state.players[0].battlefield  # sacrificed -- a cost, paid immediately
+    activate(state, activate_barrels_of_blasting_jelly_burn, barrels)
     assert state.pending_resolution["kind"] == "choose_any_target"
+    assert barrels in state.players[0].battlefield
     resolution.execute_choose_any_target_creature(state, 1, "Victim", 1)
+    assert barrels not in state.players[0].battlefield  # sacrificed -- the cost, paid after the target
     resolve_top_of_stack(state)
     assert victim.damage_marked == 5
 
@@ -108,7 +110,7 @@ def test_candy_trail_sac_gain_life_and_draw():
     ))
     state.battlefield = [candy_trail]
     state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    activate_candy_trail_sac(state, candy_trail)
+    activate(state, activate_candy_trail_sac, candy_trail)
     assert state.battlefield == []  # sacrificed -- a cost, paid immediately on activation
     # gain+draw are the effect, on the stack -- not applied immediately
     assert len(state.stack) == 1 and state.life_total == 20 and state.hand == []
@@ -138,15 +140,16 @@ def test_relic_of_progenitus_exile_targeting_yourself():
     Also checks the {T} cost is logged as a tap_or_untap event."""
     state, relic = _relic_of_progenitus_state()
     state.event_log = []
-    activate_relic_of_progenitus_exile(state, relic)
-    assert relic.tapped  # {T} -- a cost, paid immediately on activation
+    activate(state, activate_relic_of_progenitus_exile, relic)
+    assert state.pending_resolution["kind"] == "choose_target_player"  # the target first (602.2b)
+    assert not relic.tapped
+    resolution.execute_choose_target_player_option(state, 0)  # explicitly target yourself
+    assert relic.tapped  # {T} -- the cost, paid after the target
     tap_events = [e for e in state.event_log if e["kind"] == "tap_or_untap"]
     assert len(tap_events) == 1
     assert tap_events[0]["permanent"] == ["Relic of Progenitus", 1]
     assert tap_events[0]["now_tapped"] is True
     assert tap_events[0]["owner_idx"] == state.active_idx
-    assert state.pending_resolution["kind"] == "choose_target_player"  # target chosen at activation
-    resolution.execute_choose_target_player_option(state, 0)  # explicitly target yourself
     # The effect (the targeted player exiles a graveyard card) is now on the
     # stack -- it opens the graveyard-card choice only once it resolves.
     assert state.pending_resolution is None and len(state.stack) == 1
@@ -165,7 +168,7 @@ def test_relic_of_progenitus_draw_exiles_all_graveyards_and_draws():
     state, relic = _relic_of_progenitus_state()
     state.graveyard = [CardDef("Breath Weapon", CardType.INSTANT, {"generic": 2, "R": 1}, EffectId.BREATH_WEAPON)]
     state.library = [CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    activate_relic_of_progenitus_draw(state, relic)
+    activate(state, activate_relic_of_progenitus_draw, relic)
     assert state.battlefield == []  # exile-self -- a cost, paid immediately
     # "exile ALL graveyards" + draw are the effect -- on the stack now.
     assert len(state.stack) == 1 and [c.name for c in state.graveyard] == ["Breath Weapon"]
@@ -185,7 +188,7 @@ def test_relic_of_progenitus_exile_targeting_a_real_opponent():
     state.players[0].battlefield = [relic]
     state.players[0].graveyard = [CardDef("Mine", CardType.CREATURE, None, EffectId.FILLER)]
     state.players[1].graveyard = [CardDef("Theirs", CardType.CREATURE, None, EffectId.FILLER)]
-    activate_relic_of_progenitus_exile(state, relic)
+    activate(state, activate_relic_of_progenitus_exile, relic)
     resolution.execute_choose_target_player_option(state, 1)  # target the opponent (locked at activation)
     resolve_top_of_stack(state)  # effect resolves -> the TARGETED player picks the card
     assert state.active_idx == 1  # active_idx flipped to the targeted player for their choice
@@ -516,7 +519,7 @@ def test_twisted_landscape_sacrifice_fetch_basic_tapped():
         CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True, subtypes=("Forest",)),
         CardDef("Island", CardType.LAND, None, EffectId.ISLAND, basic=True, subtypes=("Island",)),  # ineligible
     ]
-    activate_twisted_landscape_fetch(state, twisted)
+    activate(state, activate_twisted_landscape_fetch, twisted)
     assert twisted not in state.battlefield  # sacrificed -- a cost, paid immediately
     assert state.graveyard[-1].name == "Twisted Landscape"
     assert len(state.stack) == 1  # the search is the EFFECT, on the stack
@@ -564,7 +567,7 @@ def test_nihil_spellbomb_sac_exiles_graveyard_then_dies_may_pay_b_draw():
     state.players[0].battlefield = [nihil]
     state.players[0].library = [CardDef("d", CardType.LAND, None, EffectId.SWAMP, basic=True)]
     state.players[0].mana_pool = {"B": 1}
-    nihil_spellbomb_sac(state, nihil)
+    activate(state, nihil_spellbomb_sac, nihil)
     resolution.execute_choose_target_player_option(state, 1)
     _drive(state)
     assert state.players[1].graveyard == []  # exiled
@@ -605,7 +608,7 @@ def test_lembas_dies_shuffles_itself_into_library():
     lembas = Permanent(registry.CARD_DEFS["Lembas"])
     lembas.slot = 1
     state.battlefield = [lembas]
-    lembas_sac(state, lembas)
+    activate(state, lembas_sac, lembas)
     _drive(state)
     assert registry.CARD_DEFS["Lembas"] in state.library and not any(c.name == "Lembas" for c in state.graveyard)
     assert state.life_total == 23  # the sac ability's own +3 life
@@ -620,7 +623,7 @@ def test_lembas_dies_does_not_shuffle_a_different_same_named_graveyard_copy():
     lembas2 = Permanent(registry.CARD_DEFS["Lembas"])
     lembas2.slot = 1
     state.battlefield = [lembas2]
-    lembas_sac(state, lembas2)
+    activate(state, lembas_sac, lembas2)
     _drive(state)
     assert registry.CARD_DEFS["Lembas"] in state.library
     assert other_lembas_in_gy in state.graveyard  # untouched -- the OTHER copy stayed put
@@ -702,7 +705,7 @@ def test_tocasia_dig_site_surveil_ability():
     dig_site = Permanent(registry.CARD_DEFS["Tocasia's Dig Site"])
     state.battlefield = [dig_site]
     state.library = [CardDef("Top Card", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    activate_tocasia_dig_site_surveil(state, dig_site)
+    activate(state, activate_tocasia_dig_site_surveil, dig_site)
     assert dig_site.tapped  # {T} -- a cost, paid now
     tap_events = [e for e in state.event_log if e["kind"] == "tap_or_untap"]
     assert len(tap_events) == 1
@@ -769,7 +772,7 @@ def test_bonders_ornament_draw_ability():
     ornament = Permanent(registry.CARD_DEFS["Bonder's Ornament"])
     state.battlefield = [ornament]
     state.library = [CardDef("Drawn", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    activate_bonders_ornament_draw(state, ornament)
+    activate(state, activate_bonders_ornament_draw, ornament)
     assert ornament.tapped  # {T} -- a cost, paid immediately
     tap_events = [e for e in state.event_log if e["kind"] == "tap_or_untap"]
     assert len(tap_events) == 1
@@ -836,7 +839,7 @@ def test_clue_token_sac_pay_and_draw():
     clue = Permanent(CLUE_TOKEN_CARD_DEF)
     state.battlefield = [clue]
     state.library = [CardDef("Drawn", CardType.LAND, None, EffectId.FOREST, basic=True)]
-    activate_clue_sac(state, clue)
+    activate(state, activate_clue_sac, clue)
     assert clue not in state.battlefield
     assert not any(c.name == "Clue" for c in state.graveyard)  # a TOKEN -- ceases to exist, never a graveyard trip
     assert len(state.stack) == 1 and state.hand == []
@@ -854,7 +857,7 @@ def test_expedition_map_activate_completes_the_search_to_hand():
         CardDef("Nonland", CardType.ARTIFACT, {"generic": 1}, EffectId.FILLER),
         CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True),
     ]
-    activate_expedition_map(state, emap)
+    activate(state, activate_expedition_map, emap)
     assert emap not in state.battlefield  # sacrificed -- a cost, paid immediately
     assert state.graveyard[-1].name == "Expedition Map"
     assert len(state.stack) == 1  # the search is the effect, on the stack
@@ -928,12 +931,12 @@ def test_map_token_own_wiring_creature_choice_cost_and_sorcery_speed_gate():
     assert legal(state)  # and still legal once it IS floating
 
     execute(state)
+    assert resolution.choose_permanent_options(state) == [("My Creature", 1)]  # the target first (602.2b) -- only the creature offered
+    resolution.execute_choose_permanent_option(state, "My Creature", 1)
     assert state.pending_resolution["kind"] == "pay_cost"
     execute_pool_spend(state, pool_spend_options(state)[0])  # pay the {1}
-    assert map_token not in state.battlefield  # sacrificed -- a cost
+    assert map_token not in state.battlefield  # sacrificed -- the cost, after the mana
     assert not any(c.name == "Map" for c in state.graveyard)  # a TOKEN -- ceases, never a graveyard trip
-    assert resolution.choose_permanent_options(state) == [("My Creature", 1)]  # the creature-choice step -- only the creature offered
-    resolution.execute_choose_permanent_option(state, "My Creature", 1)
     assert len(state.stack) == 1  # explore is the effect, on the stack
     resolve_top_of_stack(state)
     assert [c.name for c in state.hand] == ["Fetched Land"]  # explore actually ran, against the chosen creature

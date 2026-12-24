@@ -1,6 +1,7 @@
 """601.2 casting order (D-43): targets are chosen (601.2c) before the total cost is paid -- mana first (601.2g), then
 any non-mana cost such as a sacrifice, life or a graveyard exile (601.2h) -- and the spell becomes cast only after
-that (601.2i: "whenever you cast" triggers). No mana ability may be activated while the targets are being chosen."""
+that (601.2i: "whenever you cast" triggers). No mana ability may be activated while the targets are being chosen.
+An activated ability follows the same order (602.2b, D-47)."""
 import pytest
 
 from oracle.harness import Game, seat
@@ -127,3 +128,60 @@ def test_crop_rotation_mana_before_the_sacrifice():
     g.pick(g.perm("Forest"))
     g.resolve("Choose: Island")
     assert g.perm("Island") is not None and g.perm("Forest") is None
+
+
+# --- activated abilities (D-47): 602.2b runs 601.2b-h, so an ability's targets come before any of its cost ---
+
+ACTIVATED = [
+    ("Activate Blood Fountain (return)", {"me": seat(bf=["Blood Fountain"] + ["Swamp"] * 4, gy=["Llanowar Elves"])}),
+    ("Activate Barrels of Blasting Jelly (blast)",
+     {"me": seat(bf=["Barrels of Blasting Jelly"] + ["Mountain"] * 5), "opp": seat(bf=["Llanowar Elves"])}),
+    ("Activate Relic of Progenitus (exile)", {"me": seat(bf=["Relic of Progenitus"]), "opp": seat(gy=["Lightning Bolt"])}),
+    ("Activate Nihil Spellbomb (sac)", {"me": seat(bf=["Nihil Spellbomb"]), "opp": seat(gy=["Lightning Bolt"])}),
+    ("Activate Timberwatch Elf (pump)", {"me": seat(bf=["Timberwatch Elf"])}),
+    ("Activate Quirion Ranger (untap)", {"me": seat(bf=["Quirion Ranger", "Forest"])}),
+    ("Activate Makeshift Munitions (ping)", {"me": seat(bf=["Makeshift Munitions", "Mountain", "Llanowar Elves"])}),
+]
+
+
+@pytest.mark.parametrize("label,setup", ACTIVATED, ids=[a[0][len("Activate "):] for a in ACTIVATED])
+def test_an_abilitys_target_is_chosen_before_any_of_its_cost(label, setup):
+    g = Game(**setup)
+    on_bf = len(g.me.battlefield)
+    g.do(label)
+    _choosing_targets_unpaid(g)
+    assert len(g.me.battlefield) == on_bf  # nothing sacrificed or returned yet
+    g.choose((g.targets() or [x for x in g.labels() if x.startswith("Target")])[0])
+    while g.pending is not None:  # then the mana, then the non-mana cost
+        if g.paying():
+            g.pay()
+        else:
+            g.pick(g.targets()[0])
+    assert g.stack_names()[0] == label[len("Activate "):label.index(" (")]
+
+
+def test_makeshift_munitions_may_sacrifice_its_own_target_and_then_does_nothing():
+    """The target is locked before the sacrifice, so the creature sacrificed may be the target (608.2b)."""
+    g = Game(me=seat(bf=["Makeshift Munitions", "Mountain", "Llanowar Elves"]))
+    g.do("Activate Makeshift Munitions (ping)")
+    g.pick(g.perm("Llanowar Elves"))
+    g.pay()
+    assert g.pending == "choose_permanent"
+    g.pick(g.perm("Llanowar Elves"))
+    assert g.perm("Llanowar Elves") is None and g.stack_names() == ["Makeshift Munitions"]
+    g.resolve()
+    assert g.gy_names() == ["Llanowar Elves"] and g.opp.life_total == 20 and g.me.life_total == 20
+
+
+def test_makeshift_munitions_holds_back_a_mana_source_that_is_the_only_fodder():
+    """The sacrifice comes after the mana (601.2g-h): a Lotus Petal that is the only artifact or creature cannot also
+    tap for the {1}, or the cost could not be finished."""
+    assert not Game(me=seat(bf=["Makeshift Munitions", "Lotus Petal"])).can("Activate Makeshift Munitions (ping)")
+    g = Game(me=seat(bf=["Makeshift Munitions", "Lotus Petal", "Mountain"]))
+    g.do("Activate Makeshift Munitions (ping)")
+    g.choose("Target any: opponent")
+    assert g.paying() and not any(x.startswith("Tap Lotus Petal") for x in g.labels()), g.labels()
+    g.pay()
+    g.pick(g.perm("Lotus Petal"))
+    g.resolve()
+    assert g.opp.life_total == 19 and g.perm("Lotus Petal") is None

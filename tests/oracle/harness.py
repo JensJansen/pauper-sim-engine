@@ -8,7 +8,7 @@ own. Nothing here re-implements a rule.
 
     g = Game(me=seat(bf=["Mountain"], hand=["Lightning Bolt"]), opp=seat(bf=["Kitchen Imp"]))
     assert g.can("Cast Lightning Bolt")
-    g.cast("Cast Lightning Bolt", g.opp_perm("Kitchen Imp"))   # pays, then answers the target pick
+    g.cast("Cast Lightning Bolt", g.opp_perm("Kitchen Imp"))   # answers the target pick, then pays (601.2c before 601.2g)
     g.resolve()
     assert g.opp_perm("Kitchen Imp") is None
 
@@ -178,8 +178,8 @@ class Game:
                 raise AssertionError(f"payment stuck: legal={legal}")
 
     def cast(self, label, *choices, taps=None):
-        """Take `label`, pay its cost, then answer each further pending decision with `choices` in order. Stops when
-        the choices run out (a still-open decision is left for the test to inspect)."""
+        """Take `label`, then answer each pending decision with `choices` in order, paying whenever a payment opens
+        (targets come before the payment, 601.2c / 601.2g). Stops when the choices run out (a still-open decision is left for the test to inspect)."""
         self.do(label)
         queue = list(choices)
         guard = 0

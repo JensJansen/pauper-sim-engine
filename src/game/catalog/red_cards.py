@@ -20,7 +20,7 @@ from ..effects.tokens import (
     BLOOD_TOKEN_CARD_DEF, HUMAN_SOLDIER_TOKEN_CARD_DEF, ROBOT_TOKEN_CARD_DEF, SAMURAI_TOKEN_CARD_DEF,
     TREASURE_TOKEN_CARD_DEF, create_token,
 )
-from ..mana import begin_pay_cost, float_mana, plan_payment
+from ..mana import float_mana
 from ..turn import Speed
 from ..effects.win_check import deal_damage, deal_damage_to_opponent, deal_damage_to_player
 
@@ -88,7 +88,7 @@ RED_CARD_CATALOG = {
 
     # --- G8: sac outlets / artifact engines (grixis / jund / mono_red) ---
     "Krark-Clan Shaman": CardDef("Krark-Clan Shaman", CardType.CREATURE, {"R": 1}, EffectId.KRARK_CLAN_SHAMAN, power=1, toughness=1, subtypes=("Goblin", "Shaman")),
-    "Makeshift Munitions": CardDef("Makeshift Munitions", CardType.ENCHANTMENT, {"generic": 1, "R": 1}, EffectId.MAKESHIFT_MUNITIONS),
+    "Makeshift Munitions": CardDef("Makeshift Munitions", CardType.ENCHANTMENT, {"generic": 1, "R": 1}, EffectId.MAKESHIFT_MUNITIONS, ability_cost={"generic": 1}),
     "Experimental Synthesizer": CardDef("Experimental Synthesizer", CardType.ARTIFACT, {"R": 1}, EffectId.EXPERIMENTAL_SYNTHESIZER, sac_ability_cost={"generic": 2, "R": 1}),
     "Clockwork Percussionist": CardDef("Clockwork Percussionist", CardType.CREATURE, {"R": 1}, EffectId.CLOCKWORK_PERCUSSIONIST, power=1, toughness=1, artifact=True, subtypes=("Monkey", "Toy")),
 }
@@ -114,30 +114,25 @@ def krark_clan_shaman_activate(state, permanent):
     resolution.begin_sacrifice(state, lambda p: is_artifact(p.card_def), 1, _on_sac)
 
 
-def _makeshift_munitions_legal(state, permanent):
-    # {1} affordable AND an artifact or creature to sacrifice.
-    if plan_payment(state, {"generic": 1}) is None:
-        return False
+def _makeshift_munitions_fodder(state):
+    """Something to sacrifice: an artifact or creature you control (the precondition of the non-mana cost)."""
     return any(p.card_type == CardType.CREATURE or is_artifact(p.card_def) for p in state.battlefield)
 
 
 def makeshift_munitions_activate(state, permanent):
-    """{1}, Sacrifice an artifact or creature: deal 1 damage to any target.
-    Mana is paid, then the sacrifice, then the damage locks its target and
-    resolves on the stack (602.2b puts the target first: the open D-47)."""
-    def _after_pay(st):
-        def _on_sac(st2, _ok):
-            _burn_choose_target_and_push(st2, permanent.card_def, 1, lambda s, c: None, reserves_hand_card=False, is_spell=False)
-        resolution.begin_sacrifice(st, lambda p: p.card_type == CardType.CREATURE or is_artifact(p.card_def), 1, _on_sac)
-
-    begin_pay_cost(state, {"generic": 1}, on_complete=_after_pay)
+    """{1}, Sacrifice an artifact or creature: deal 1 damage to any target. The target is chosen first (602.2b,
+    601.2c), then the {1} is paid, then the sacrifice (601.2g-h): the sacrificed creature may be the target, and the
+    ability then fizzles (608.2b). The {1} comes from drl_env's cost_key wiring (game.begin_activation)."""
+    add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
+        s, lambda p: p.card_type == CardType.CREATURE or is_artifact(p.card_def), 1, on_complete=lambda st, _ok: done(st)))
+    _burn_choose_target_and_push(state, permanent.card_def, 1, lambda s, c: None, reserves_hand_card=False, is_spell=False)
 
 
 def experimental_synthesizer_sac(state, permanent):
     """{2}{R}, Sacrifice this artifact: create a 2/2 white Samurai with
     vigilance. sacrifice_to_graveyard also fires the card's own ltb_trigger
     (impulse-exile)."""
-    sacrifice_to_graveyard(state, permanent)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))
     push_ability_to_stack(state, permanent.card_def, lambda st: create_token(st, SAMURAI_TOKEN_CARD_DEF))
 
 
@@ -168,7 +163,7 @@ def activate_reckless_lackey_sac(state, permanent):
     token. No {T} in the cost, so this stays legal after Reckless Lackey has
     already attacked or blocked; sacrifice_to_graveyard also removes it from
     state.attackers/blocked_by."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (Gixian Infiltrator)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
 
     def _effect(st):
         st.draw(1)
@@ -423,8 +418,9 @@ def cast_faithless_looting(state, card_def):
 
 
 def flashback_faithless_looting(state, inst):
-    """Flashback cost is {2}{R}, already paid by the generic flashback cost
-    path before this resolve runs, so it pushes onto the stack immediately.
+    """Flashback cost is {2}{R}: drl_env's flashback path begins the cast with
+    it, this resolve pushes at once, and that push pays the mana (601.2g)
+    before the spell goes on the stack.
 
     inst: the exact graveyard CardInstance being flashed back -- see
     black_cards.flashback_dread_return."""
@@ -496,10 +492,10 @@ def melded_moxite_etb(state):
 
 def activate_melded_moxite_sac(state, permanent):
     """{3}, Sacrifice this artifact: create a tapped 2/2 colorless Robot
-    token. Sacrifice is the cost, paid now; the token creation is the effect,
+    token. Sacrifice is the cost, paid after the {3} (601.2g-h); the token creation is the effect,
     resolving on the stack. Melded Moxite is a real card, so it goes to the
-    graveyard (701.17), unlike a token which would cease to exist."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (Gixian Infiltrator)
+    graveyard (701.21), unlike a token which would cease to exist."""
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
     push_ability_to_stack(state, permanent.card_def, lambda st: create_token(st, ROBOT_TOKEN_CARD_DEF, tapped=True))
 
 
@@ -640,8 +636,8 @@ RED_EFFECT_REGISTRY = {
     EffectId.MAKESHIFT_MUNITIONS: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
         "activated_abilities": {
-            "ping": {  # {1} + sacrifice -- paid inside the resolve, so legal/resolve path
-                "legal": lambda state, permanent: _makeshift_munitions_legal(state, permanent),
+            "ping": {  # {1}, Sacrifice an artifact or creature; cost_legal keeps a fodder through the {1}
+                "cost_key": "ability_cost", "cost_legal": lambda state: _makeshift_munitions_fodder(state),
                 "taps": False, "resolve": lambda state, permanent: makeshift_munitions_activate(state, permanent),
             },
         },
@@ -724,6 +720,7 @@ RED_EFFECT_REGISTRY = {
         "cast": {
             "resolve": lambda state, card_def: cast_grab_the_prize(state, card_def),
             "extra_legal": lambda state: _grab_the_prize_extra_legal(state),
+            "cost_legal": lambda state: _grab_the_prize_extra_legal(state),
             "precast_choice": True,  # pushes itself: the discard is a cost, paid as it's cast
         },
         "pending_kinds": {"discard"},
@@ -744,8 +741,8 @@ RED_EFFECT_REGISTRY = {
         "on_cast": lambda state, permanent: guttersnipe_on_cast(state, permanent),
     },
     EffectId.FIREBLAST: {
-        # alt_cast chooses its own target after the sacrifice cost, so it
-        # needs no precast_choice flag, just the pending kind.
+        # alt_cast chooses its target first (601.2c) and records the two-
+        # Mountain sacrifice with add_cast_cost, paid at push_to_stack (601.2h).
         "cast": {"resolve": lambda state, card_def: cast_fireblast(state, card_def), "precast_choice": True},
         "alt_cast": {
             "extra_legal": lambda state: _fireblast_alt_extra_legal(state),
@@ -757,6 +754,7 @@ RED_EFFECT_REGISTRY = {
         "cast": {"resolve": lambda state, card_def: cast_lava_dart(state, card_def), "precast_choice": True},
         "flashback": {
             "legal": lambda state: any(_is_mountain(p) for p in state.battlefield),
+            "cost_legal": lambda state: any(_is_mountain(p) for p in state.battlefield),
             "resolve": lambda state, card_def: flashback_lava_dart(state, card_def),
         },
         "pending_kinds": {"choose_permanent", "choose_any_target"},

@@ -15,7 +15,7 @@ from ..effects.shared import (
     find_and_remove_by_name, find_to_hand,
  shuffle_library, set_tapped, tap_for_cost,
 )
-from ..effects.stack import push_ability_to_stack, push_to_stack
+from ..effects.stack import add_cast_cost, push_ability_to_stack, push_to_stack
 from ..effects.state_based import check_state_based_actions, leave_battlefield, sacrifice_to_graveyard
 from ..effects.stats import can_be_targeted, controller_idx, enchantment_count, has_keyword, permanent_power, permanent_toughness
 from ..effects.tokens import (
@@ -134,8 +134,9 @@ def wellwisher_activate(state, permanent):
 
 def timberwatch_elf_activate(state, permanent):
     """{T}: Target creature gets +X/+X until end of turn, X = # Elves on the
-    battlefield (counted at resolution). Target locked at activation."""
-    tap_for_cost(state, permanent)
+    battlefield (counted at resolution). Target locked at activation; the
+    {T} is paid after it (602.2b)."""
+    add_cast_cost(state, lambda s, done: (tap_for_cost(s, permanent), done(s)))
     idx = state.active_idx
 
     def _on_target(state, descriptor):
@@ -253,7 +254,7 @@ def cast_nyxborn_hydra_bestow(x):
     state-based death, and "another creature" checks treat it as NOT a
     creature while attached) and X +1/+1 counters, which pt_bonus/
     toughness_bonus read back dynamically to size the bonus. Falling off is
-    handled by state_based._destroy_creature's becomes_creature_when_orphaned
+    handled by state_based.orphan_unattached_auras' becomes_creature_when_orphaned
     branch, not here.
 
     no_target_fallback (702.103e): if there's no legal creature to enchant
@@ -282,15 +283,16 @@ def cast_land_grant(state, card_def):
 
 def cast_land_grant_alt(state, card_def):
     """Free alt-cost path: nothing to pay, so pushes itself to the stack
-    immediately (drl_env._alt_cast_execute calls this synchronously) --
-    same treatment as Faithless Looting's free Flashback."""
+    immediately (drl_env._alt_cast_execute begins the cast with an empty
+    cost, as for Snuff Out's alternative cost)."""
     push_to_stack(state, card_def, cast_land_grant)
 
 
 def land_grant_alt_cost_legal(state):
     """Free alt-cost ("reveal your hand" instead of paying) is legal only
-    with no land cards in hand. Revealing has no simulator-visible effect
-    (no opponent to show it to)."""
+    with no land cards in hand. Revealing shows the opponent nothing: the
+    observation keeps no memory of revealed cards (open deviation D-50,
+    tests/oracle/REPORT.md)."""
     return not any(c.card_type == CardType.LAND for c in state.hand)
 
 
@@ -304,61 +306,61 @@ def quirion_ranger_untap_legal(state, permanent):
 
 
 def quirion_ranger_untap_resolve(state, permanent):
-    """"Return a Forest you control to hand: untap target creature." Which
-    Forest pays the cost is the player's own choice among every eligible one
-    (602.5g) -- Forests stop being fungible once one carries something like
-    Utopia Sprawl. Once the chosen Forest is bounced (the cost, paid via
-    resolution.begin_choose_permanent), the untap is an activated ability
-    on the stack: its target (any creature, either battlefield,
-    hexproof-aware; chosen after the cost, the open D-47) is locked at activation and fizzles if that creature
-    has left the battlefield by then (608.2b) or is illegal. If the target
-    was tapped, also discounts whatever mana it could have produced
+    """"Return a Forest you control to its owner's hand: Untap target creature." The target (any creature, either
+    battlefield, hexproof-aware) is chosen first (602.2b, 601.2c); then the cost: which Forest returns is the player's
+    own choice among every eligible one (601.2h) -- Forests stop being fungible once one carries something like
+    Utopia Sprawl. The untap is an activated ability on the stack and fizzles if its target has left the battlefield
+    by then (608.2b) or is illegal. If the target was tapped, also discounts whatever mana it could have produced
     (mana.discount_departing_source)."""
     permanent.flags["used_this_turn"] = True
 
-    def _on_forest_chosen(state, choice):
-        name, slot = choice
-        forest = next(p for p in state.battlefield if p.card_def.name == name and p.slot == slot)
-        leave_battlefield(state, state.players[state.active_idx], forest)
-        state.hand.append(forest.card_def)
-        state.log_event(
-            "zone_move", permanent=(forest.card_def.name, forest.slot), from_zone="battlefield", to_zone="hand",
-            reason="quirion_ranger_bounce",
-        )
+    def _pay(state, done):
+        def _on_forest_chosen(state, choice):
+            name, slot = choice
+            forest = next(p for p in state.battlefield if p.card_def.name == name and p.slot == slot)
+            leave_battlefield(state, state.players[state.active_idx], forest)
+            state.hand.append(forest.card_def)
+            state.log_event(
+                "zone_move", permanent=(forest.card_def.name, forest.slot), from_zone="battlefield", to_zone="hand",
+                reason="quirion_ranger_bounce",
+            )
+            done(state)
 
-        def _on_target(state, target_descriptor):
-            captured = capture_any_target(state, target_descriptor)
+        resolution.begin_choose_permanent(state, lambda p: _is_forest_card(p.card_def), _on_forest_chosen)
 
-            def _resolve(state, card_def):
-                if captured is None or not target_still_legal(state, captured):
-                    where = (captured[1].card_def.name, captured[1].slot) if captured is not None else None
-                    _log_target_fizzle(state, card_def, where)
-                    return
-                target = captured[1]
-                was_tapped = target.tapped
-                if was_tapped:
-                    # Free untap -- excuse any floating mana this source could have produced.
-                    discount_departing_source(state, target, controller_idx(state, target))
-                set_tapped(state, target, False, reason="quirion_ranger")
+    add_cast_cost(state, _pay)
 
-            push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,  # activated ability -- not a spell
-                          targets=() if captured is None else (captured,))
+    def _on_target(state, target_descriptor):
+        captured = capture_any_target(state, target_descriptor)
 
-        resolution.begin_choose_any_target(
-            state,
-            lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, state.active_idx),
-            _on_target,
-            allow_players=False,
-        )
+        def _resolve(state, card_def):
+            if captured is None or not target_still_legal(state, captured):
+                where = (captured[1].card_def.name, captured[1].slot) if captured is not None else None
+                _log_target_fizzle(state, card_def, where)
+                return
+            target = captured[1]
+            was_tapped = target.tapped
+            if was_tapped:
+                # Free untap -- excuse any floating mana this source could have produced.
+                discount_departing_source(state, target, controller_idx(state, target))
+            set_tapped(state, target, False, reason="quirion_ranger")
 
-    resolution.begin_choose_permanent(state, lambda p: _is_forest_card(p.card_def), _on_forest_chosen)
+        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,  # activated ability -- not a spell
+                      targets=() if captured is None else (captured,))
+
+    resolution.begin_choose_any_target(
+        state,
+        lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, state.active_idx),
+        _on_target,
+        allow_players=False,
+    )
 
 
 def cast_winding_way(state, card_def):
     """"Choose creature or land. Reveal the top four cards of your library.
     Put all cards of the chosen type revealed this way into your hand and
     the rest into your graveyard." The choice is no mode (700.2): it is made
-    on resolution (608.2c), so it sees whatever the top four are by then."""
+    on resolution (608.2d), so it sees whatever the top four are by then."""
     discard_from_hand_to_graveyard(state, card_def)
     resolution.begin_choose_card_type(state, _winding_way_reveal)
 
@@ -605,8 +607,8 @@ def cast_malevolent_rumble(state, card_def):
 
 def activate_bramble_wurm_gy(state, inst):
     """{2}{G}, exile this card from your graveyard: gain 5 life. Exiling
-    from the graveyard is a cost, paid now on activation; the life gain is
-    the effect and goes on the stack.
+    from the graveyard is a cost, paid after the {2}{G} (601.2g-h); the life
+    gain is the effect and goes on the stack.
 
     inst: the exact graveyard CardInstance this ability belongs to -- see
     black_cards.flashback_dread_return."""
@@ -633,9 +635,9 @@ def cast_ram_through(state, card_def):
 
     Both targets locked at cast, rechecked at resolution -- the spell
     fizzles if either has left the battlefield or become illegal by then
-    (608.2c). Damage is marked like combat damage and lethality resolved
-    via the shared state-based-action check; trample overflow uses the same
-    deal_damage_to_opponent path as combat."""
+    (608.2b). Damage goes through win_check.deal_damage (deathtouch, lifelink:
+    D-12), the overflow to the creature's controller included, and lethality
+    is resolved by the shared state-based-action check."""
     idx = state.active_idx
 
     def _on_source_chosen(state, source_descriptor):
@@ -701,7 +703,7 @@ def masked_vandal_etb(state, permanent):
 
     The target (opponent artifact/enchantment) is chosen and captured at
     trigger time; with no legal target the ability isn't put on the stack
-    (603.3c). At resolution: the "may exile" choice, and if taken, exile
+    (603.3d). At resolution: the "may exile" choice, and if taken, exile
     the captured target if still legal (else fizzle, 608.2b). Declining
     the graveyard exile is not itself a fizzle."""
     if len(state.players) < 2:
@@ -712,7 +714,7 @@ def masked_vandal_etb(state, permanent):
                 and can_be_targeted(state, p, state.active_idx))
 
     if not any(_targetable(p) for p in state.opponent.battlefield):
-        return  # no legal target -> not put on the stack (603.3c)
+        return  # no legal target -> not put on the stack (603.3d)
 
     def _on_target(state, choice):
         if choice is None:
@@ -770,10 +772,9 @@ def cast_pulse_of_murasa(state, card_def):
     """{2}{G}: return target creature or land card from a graveyard to its
     owner's hand; gain 6 life. Target chosen at cast from either player's
     graveyard, rechecked at resolution -- fizzles (no lifegain) if it's
-    since left (608.2c). The card returns to its owner's hand.
-
-    Same-named cards present in both graveyards resolve caster's-graveyard-
-    first (this engine's fungible-by-name convention)."""
+    since left (608.2b). The card returns to its owner's hand. The target is
+    the exact card chosen (begin_choose_graveyard_card), so same-named cards
+    are distinct choices."""
     def _on_chosen(state, chosen):
         def _resolve(state, card_def):
             discard_from_hand_to_graveyard(state, card_def)  # Pulse itself -> caster's graveyard
@@ -883,12 +884,12 @@ GREEN_EFFECT_REGISTRY = {
         # "mana_no_tap" entry here is correct and must stay that way. Do not
         # "fix" this again.
         #
-        # The untapped-creature half is an extra cost choice (602.5g), so the
-        # agent picks which. Two sequential steps (tap choice, then color
-        # choice) via a mana_subdecision (drl_env._mana_extra_choose_legal/
-        # _execute) -- separate from pending_resolution so it stays legal in
-        # any priority window, even mid-resolution of something else
-        # (605.1a/605.3b). See state.mana_subdecision's own docstring.
+        # The untapped-creature half is a cost choice made as the cost is paid
+        # (601.2h), so the agent picks which. Two sequential steps (tap choice,
+        # then color choice) via a mana_subdecision (drl_env._mana_extra_choose_legal/
+        # _execute) -- separate from pending_resolution, so it can run while a
+        # payment is open (605.3a) without clobbering it. See
+        # state.mana_subdecision's own docstring.
         "mana_extra_choose": lambda p: p.card_type == CardType.CREATURE,
     },
     EffectId.OVERGROWN_BATTLEMENT: {
@@ -946,7 +947,7 @@ GREEN_EFFECT_REGISTRY = {
         "pt_bonus": lambda state, aura: aura.counters.get("+1/+1", 0),
         "toughness_bonus": lambda state, aura: aura.counters.get("+1/+1", 0),
         # Bestow fall-off: stays on the battlefield and becomes a creature
-        # again, per state_based._destroy_creature's third branch.
+        # again, per state_based.orphan_unattached_auras' becomes_creature_when_orphaned branch.
         "becomes_creature_when_orphaned": True,
     },
     EffectId.QUIRION_RANGER: {
@@ -989,6 +990,7 @@ GREEN_EFFECT_REGISTRY = {
         "cast": {
             "resolve": lambda state, card_def: cast_crop_rotation(state, card_def),
             "extra_legal": lambda state: any(p.card_def.card_type == CardType.LAND for p in state.battlefield),
+            "cost_legal": lambda state: any(p.card_def.card_type == CardType.LAND for p in state.battlefield),
             # NOT targeted -- "sacrifice a land" is an additional cost, paid
             # alongside the {G} mana cost before the spell is fully cast.
             # Reuses precast_choice routing because it needs "resolve
@@ -1030,7 +1032,7 @@ GREEN_EFFECT_REGISTRY = {
     EffectId.RANCOR: {
         # Also grants trample and returns Rancor to hand instead of the
         # graveyard when it leaves the battlefield -- returns_to_hand_when_
-        # orphaned, see effects.state_based._destroy_creature.
+        # orphaned, see effects.state_based.orphan_unattached_auras.
         # +2/+0, power only -- no toughness_bonus (unlike the symmetric
         # +X/+X Auras: Ancestral Mask/Ethereal Armor/Cartouche of
         # Solidarity/Armadillo Cloak).
@@ -1060,7 +1062,9 @@ GREEN_EFFECT_REGISTRY = {
         # Enchant Forest, target chosen at cast; the color is chosen as it enters (choose_a_color).
         "cast": {
             "resolve": lambda state, card_def: cast_utopia_sprawl(state, card_def),
-            "extra_legal": lambda state: any(_is_forest_card(p.card_def) for p in state.battlefield),
+            # D-49: the target pick's own filter -- a Forest on either battlefield the caster can target (303.4a).
+            "extra_legal": lambda state: any(_is_forest_card(p.card_def) and can_be_targeted(state, p, state.active_idx)
+                                             for player in state.players for p in player.battlefield),
             "precast_choice": True,  # enchant target Forest -- chosen before the stack
         },
         "pending_kinds": {"choose_any_target", "choose_a_color"},  # Aura: any Forest, either side, hexproof/shroud aware

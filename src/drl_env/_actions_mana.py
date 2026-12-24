@@ -86,7 +86,8 @@ def _mana_timing_legal(state):
 
 def _tap_survives(state, source, color):
     """Would tapping `source` for `color` leave an open payment finishable (the strand rule)? True when none is open.
-    For a spell with a non-mana cost (pending["extra_legal"], stamped by game.effects.stack.pay_cast_cost_then) the
+    For a spell or ability with a non-mana cost (pending["extra_legal"]: its cost_legal, stamped by game.effects.stack.
+    pay_cast_cost_then) the
     sources that would break it if tapped too (a Lotus Petal that is the only sacrifice fodder) are held back."""
     produced = [frozenset({symbol}) for symbol in game.mana_output(source, state, color)]
     pending = state.pending_resolution
@@ -198,7 +199,7 @@ def _find_mana_extra_source(state, name):
 def _mana_extra_choose_legal(name):
     """Saruli-Caretaker-shaped mana ability whose additional cost is
     tapping another untapped creature (registry "mana_extra_choose") -- a
-    cost choice (602.5g), decided as the first stage of a
+    cost choice (601.2h), decided as the first stage of a
     mana_subdecision. No pending-resolution gate: a mana ability is legal
     in any priority window (605.1a/605.3b). Legal iff a source of this
     name is untapped/available and at least one other creature satisfies

@@ -4,9 +4,8 @@ COLORLESS_EFFECT_REGISTRY (EffectId -> spec). Cost/type/oracle text and
 power/toughness are from Scryfall.
 
 Rooftop Percher / Boulderbranch Golem / Maelstrom Colossus / Pinnacle
-Kill-Ship are cast at their real cost/stats, with each card's ETB
-life-gain wired for real; each one's other complicating clause is
-handled as follows:
+Kill-Ship are cast at their real cost/stats; each one's complicating
+clause is handled as follows:
 - Rooftop Percher: Changeling is every creature type (cards.
   has_creature_type). Its "exile up to two target cards from graveyards" IS
   implemented (rooftop_percher_etb) -- targets chosen from either
@@ -42,7 +41,7 @@ from ..effects.casting import (
     _log_target_fizzle, capture_any_target, cast_permanent_from_hand, enters_battlefield, has_creature_target,
     target_still_legal,
 )
-from ..effects.stack import begin_cast, push_ability_to_stack, push_to_stack
+from ..effects.stack import add_cast_cost, begin_cast, push_ability_to_stack, push_to_stack
 from ..effects.shared import (
     affinity_reduction, discard_from_hand_to_graveyard, find_and_remove_by_name, find_to_hand,
  shuffle_library, tap_for_cost,
@@ -133,7 +132,7 @@ def ichor_wellspring_draw(state, *_a):
 
 def nihil_spellbomb_sac(state, permanent):
     """{T}, Sacrifice: Exile target player's graveyard."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger
 
     def _on_player(state, idx):
         def _effect(st):
@@ -167,7 +166,7 @@ def lembas_etb(state):
 def lembas_sac(state, permanent):
     """{2}, {T}, Sacrifice: You gain 3 life. Sacrificing fires its dies-trigger
     (shuffle back into the library)."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (shuffle into library)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (shuffle into library)
     push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3))
 
 
@@ -191,7 +190,7 @@ def _twisted_landscape_fetch_eligible(card_def):
 def activate_twisted_landscape_fetch(state, permanent):
     """{T}, Sacrifice: search library for a basic Swamp, Mountain, or Forest,
     put it onto the battlefield tapped, then shuffle."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (Gixian Infiltrator)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
 
     def _effect(st):
         def _on_fetch(st, land_name):
@@ -214,13 +213,13 @@ def cycle_twisted_landscape(state, card_def):
 
 def activate_tocasia_dig_site_surveil(state, permanent):
     """{3}, T: Surveil 1."""
-    tap_for_cost(state, permanent)
+    add_cast_cost(state, lambda s, done: (tap_for_cost(s, permanent), done(s)))
     push_ability_to_stack(state, permanent.card_def, lambda st: surveil(st, 1))
 
 
 def activate_expedition_map(state, permanent):
     """{2}, T, Sacrifice: search library for a land (the model's choice)."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (Gixian Infiltrator)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
     push_ability_to_stack(state, permanent.card_def, lambda st: begin_search_fetch(st, lambda c: c.card_type == CardType.LAND, find_to_hand))
 
 
@@ -236,7 +235,7 @@ def activate_bonders_ornament_draw(state, permanent):
     """{4}, T: each player who controls a Bonder's Ornament draws a card,
     in APNAP order (101.4). On a deck-out active_idx stays on the player
     who decked, so the loss is attributed to them."""
-    tap_for_cost(state, permanent)
+    add_cast_cost(state, lambda s, done: (tap_for_cost(s, permanent), done(s)))
 
     def _effect(st):
         saved = st.active_idx
@@ -252,7 +251,7 @@ def activate_bonders_ornament_draw(state, permanent):
 
 def activate_candy_trail_sac(state, permanent):
     """{2}, T, Sacrifice: gain 3 life and draw a card."""
-    sacrifice_to_graveyard(state, permanent)  # queues the dies-trigger (Gixian Infiltrator)
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
 
     def _effect(state):
         gain_life(state, 3)
@@ -262,14 +261,18 @@ def activate_candy_trail_sac(state, permanent):
 
 
 def activate_relic_of_progenitus_draw(state, permanent):
-    """{1}, Exile this artifact: exile all graveyards, draw a card."""
-    owner = state.players[state.active_idx]
-    leave_battlefield(state, owner, permanent)  # exiled, not to the graveyard
-    owner.put_in_exile(permanent)
-    state.log_event(
-        "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
-        to_zone="exile", reason="activate_exile_self",
-    )
+    """{1}, Exile this artifact: exile all graveyards, draw a card. Exiling itself is the cost, paid after the {1}."""
+    def _exile_self(s, done):
+        owner = s.players[s.active_idx]
+        leave_battlefield(s, owner, permanent)  # exiled, not to the graveyard
+        owner.put_in_exile(permanent)
+        s.log_event(
+            "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
+            to_zone="exile", reason="activate_exile_self",
+        )
+        done(s)
+
+    add_cast_cost(state, _exile_self)
 
     def _effect(state):
         for player in state.players:
@@ -286,7 +289,7 @@ def activate_relic_of_progenitus_exile(state, permanent):
     """{T}: Target player exiles a card from their graveyard, chosen by that
     player, not the activator. Target locked at activation; active_idx
     flips to the targeted player for their forced choice, then restores."""
-    tap_for_cost(state, permanent)  # {T} -- a COST, paid now on activation
+    add_cast_cost(state, lambda s, done: (tap_for_cost(s, permanent), done(s)))  # {T}: a cost, paid after the target (602.2b)
 
     def _on_player_chosen(state, idx):
         def _effect(state):
@@ -391,10 +394,11 @@ def maelstrom_colossus_cascade(state):
         _bottom([c for c in exiled if c is not hit])
         state.hand.append(hit)
         resolve = cast_spec["resolve"]
+        cost_legal = cast_spec.get("cost_legal")  # inert while the cast is free, but the stamp is a cost precondition
         if cast_spec.get("precast_choice"):
-            begin_cast(state, hit, None, lambda s: resolve(s, hit), extra_legal)
+            begin_cast(state, hit, None, lambda s: resolve(s, hit), cost_legal)
         else:
-            begin_cast(state, hit, None, lambda s: push_to_stack(s, hit, resolve), extra_legal)
+            begin_cast(state, hit, None, lambda s: push_to_stack(s, hit, resolve), cost_legal)
 
     # The CASTER's own may-cast decision (Cascade is the caster's trigger -- no
     # active_idx flip). Two drl_env actions "Cast (may)" / "Decline (may)".
@@ -474,19 +478,21 @@ def _pinnacle_kill_ship_station_legal(state, permanent):
 
 
 def _pinnacle_kill_ship_station_resolve(state, permanent):
-    """Tap another creature you control; put that many charge counters on
-    this permanent. At 7+ charge counters, this becomes a 7/7 flying
-    creature (Permanent.type_override, flipped once, permanently)."""
+    """Tap another creature you control; put charge counters equal to its
+    power on this permanent: its power as the ability resolves, or as it
+    last existed on the battlefield if it has left, and none for a negative
+    power (Edge of Eternities release notes, station; D-52). At 7+ charge
+    counters, this becomes a 7/7 flying creature (Permanent.type_override,
+    flipped once, permanently)."""
     def _on_chosen(state, choice):
-        if choice is None:
-            return
         name, slot = choice
         tapped_creature = next(p for p in state.battlefield if p.card_def.name == name and p.slot == slot)
         tap_for_cost(state, tapped_creature, reason="pinnacle_kill_ship_station")  # a COST, paid now
-        gained = permanent_power(state, tapped_creature)  # snapshotted at cost-payment time
 
         def _effect(state):
-            permanent.counters["charge"] = permanent.counters.get("charge", 0) + gained
+            on_battlefield = any(tapped_creature is p for pl in state.players for p in pl.battlefield)
+            power = permanent_power(state, tapped_creature) if on_battlefield else tapped_creature.flags["last_known_power"]
+            permanent.counters["charge"] = permanent.counters.get("charge", 0) + max(power, 0)
             animate = registry.EFFECT_REGISTRY[EffectId.PINNACLE_KILL_SHIP]["animate"]
             if permanent.counters["charge"] >= animate["threshold"]:
                 permanent.type_override = CardType.CREATURE
@@ -519,8 +525,9 @@ def cast_boulderbranch_prototype(state, card_def):
 
 def activate_barrels_of_blasting_jelly_burn(state, permanent):
     """{5}, {T}, Sacrifice: deals 5 damage to target creature. Target chosen
-    at activation; fizzles if the target is gone by resolution."""
-    sacrifice_to_graveyard(state, permanent)
+    first (602.2b), then the {5} and the sacrifice are paid; fizzles if the
+    target is gone by resolution."""
+    add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))
     idx = state.active_idx
 
     def _on_target(state, target):
@@ -763,7 +770,7 @@ COLORLESS_EFFECT_REGISTRY = {
         "mana": ("fixed", "C"),
         "activated_abilities": {
             "fetch": {
-                "cost_key": "fetch_ability_cost",  # {} -- only {T} + sacrifice, both paid inside the resolve
+                "cost_key": "fetch_ability_cost",  # {}: no mana; the resolve's add_cast_cost sacrifices it (its {T} changes nothing)
                 "taps": True, "resolve": lambda state, permanent: activate_twisted_landscape_fetch(state, permanent),
             },
         },

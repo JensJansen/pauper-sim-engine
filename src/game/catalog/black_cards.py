@@ -3,8 +3,7 @@ BLACK_EFFECT_REGISTRY (EffectId -> spec), unioned into game.CARD_DEFS /
 EFFECT_REGISTRY by game/registry.py. Cost/type/oracle text and power/
 toughness are from Scryfall.
 
-"Each opponent" effects (End the Festivities, Voldaren Epicure) are
-non-targeted, via win_check.deal_damage_to_opponent. Cards with "target
+Cards with "target
 player"/"target opponent" (Vampire's Kiss, Alms of the Vein, Mesmeric
 Fiend, Balustrade Spy) capture a real target -- via
 begin_choose_target_player, or the opponent's index directly when only
@@ -77,6 +76,8 @@ def _destroy_on_resolve(state, permanent):
 
 def cast_cast_down(state, card_def):
     """{1}{B}: Destroy target nonlegendary creature."""
+    # AUTHORIZED SIMPLIFICATION: any creature is a legal target (supertypes aren't modeled, so "nonlegendary" isn't
+    # checked) -- approved by the owner 2026-12-24 while no legendary card is in the pool; revisit when one joins (D-51).
     cast_targeting_creature(state, card_def, _destroy_on_resolve)
 
 
@@ -388,11 +389,15 @@ def flashback_eviscerators_insight(state, inst):
 
 def blood_fountain_return(state, permanent):
     """{3}{B}, {T}, Sacrifice: Return up to two target creature cards from
-    your graveyard to your hand. Targets are chosen as the ability
-    activates, and return fizzles per-target if a target has since left
-    the graveyard."""
-    tap_for_cost(state, permanent)
-    sacrifice_to_graveyard(state, permanent)
+    your graveyard to your hand. Targets are chosen first (602.2b, 601.2c);
+    the {T} and the sacrifice are paid after the mana (601.2g-h). The return
+    fizzles per-target if a target has since left the graveyard."""
+    def _pay(s, done):
+        tap_for_cost(s, permanent)
+        sacrifice_to_graveyard(s, permanent)
+        done(s)
+
+    add_cast_cost(state, _pay)
 
     def _on_targets(state, chosen):
         captured = list(chosen)  # exact graveyard instances, locked at activation
@@ -475,6 +480,7 @@ BLACK_EFFECT_REGISTRY = {
         "cast": {
             "resolve": lambda state, card_def: cast_fanatical_offering(state, card_def),
             "extra_legal": lambda state: _has_sac_fodder(state),
+            "cost_legal": lambda state: _has_sac_fodder(state),
             "precast_choice": True,  # the sacrifice (additional cost) is paid as it's cast
         },
         "pending_kinds": {"choose_permanent"},
@@ -483,6 +489,7 @@ BLACK_EFFECT_REGISTRY = {
         "cast": {
             "resolve": lambda state, card_def: cast_reckoners_bargain(state, card_def),
             "extra_legal": lambda state: _has_sac_fodder(state),
+            "cost_legal": lambda state: _has_sac_fodder(state),
             "precast_choice": True,
         },
         "pending_kinds": {"choose_permanent"},
@@ -491,11 +498,13 @@ BLACK_EFFECT_REGISTRY = {
         "cast": {
             "resolve": lambda state, card_def: cast_eviscerators_insight(state, card_def),
             "extra_legal": lambda state: _has_sac_fodder(state),
+            "cost_legal": lambda state: _has_sac_fodder(state),
             "precast_choice": True,
         },
         "flashback": {
             "cost": {"generic": 4, "B": 1},
             "legal": lambda state: _has_sac_fodder(state),  # the sac additional cost must be payable
+            "cost_legal": lambda state: _has_sac_fodder(state),
             "resolve": lambda state, card_def: flashback_eviscerators_insight(state, card_def),
         },
         "pending_kinds": {"choose_permanent"},
@@ -573,6 +582,7 @@ BLACK_EFFECT_REGISTRY = {
             # 601.2c: a target (a creature card already in the graveyard) is needed before the sacrifice is paid.
             "legal": lambda state: (sum(1 for p in state.battlefield if p.card_type == CardType.CREATURE) >= 3
                                     and any(c.card_type == CardType.CREATURE for c in state.graveyard)),
+            "cost_legal": lambda state: sum(1 for p in state.battlefield if p.card_type == CardType.CREATURE) >= 3,
             "resolve": lambda state, card_def: flashback_dread_return(state, card_def),
         },
         "pending_kinds": {"choose_graveyard_card", "choose_permanent"},

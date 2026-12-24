@@ -446,18 +446,18 @@ def test_makeshift_munitions_cast_and_activate_availability():
 
 
 def test_makeshift_munitions_the_1_may_come_from_the_creature_sacrificed():
-    # 602.2b/601.2g: mana abilities are activated before costs are paid, so Llanowar Elves can tap for {G}, then be the
-    # creature sacrificed.
+    # 602.2b/601.2g: the target first, then mana abilities, then the costs are paid, so Llanowar Elves can tap for {G},
+    # then be the creature sacrificed.
     g = Game(me=seat(bf=["Makeshift Munitions", "Llanowar Elves"]))
     assert g.can("Activate Makeshift Munitions (ping)")
-    g.activate("Activate Makeshift Munitions (ping)", g.perm("Llanowar Elves"), "Target any: opponent")
+    g.activate("Activate Makeshift Munitions (ping)", "Target any: opponent", g.perm("Llanowar Elves"))
     g.resolve()
     assert g.opp.life_total == 19 and "Llanowar Elves" in g.gy_names()
 
 
 def test_makeshift_munitions_pings_any_target():
     g = Game(me=seat(bf=["Makeshift Munitions", "Island", "Chromatic Star"]), opp=seat(bf=["Llanowar Elves"]))
-    g.activate("Activate Makeshift Munitions (ping)", g.perm("Chromatic Star"), g.opp_perm("Llanowar Elves"))
+    g.activate("Activate Makeshift Munitions (ping)", g.opp_perm("Llanowar Elves"), g.perm("Chromatic Star"))
     g.resolve()
     assert g.opp_perm("Llanowar Elves") is None and g.perm("Chromatic Star") is None
     assert g.perm("Makeshift Munitions") is not None

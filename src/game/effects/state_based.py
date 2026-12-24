@@ -104,7 +104,8 @@ def _destroy_creature(state, permanent):
 
     A token ceases to exist -- never added to a graveyard.
 
-    Three orphan outcomes per registry flag: a Bestowed permanent
+    Its Auras are orphaned through orphan_unattached_auras, with three
+    outcomes per registry flag: a Bestowed permanent
     ("becomes_creature_when_orphaned") stays and reverts to a creature;
     Rancor ("returns_to_hand_when_orphaned") returns to hand; every other
     Aura goes to its controller's graveyard (the default)."""

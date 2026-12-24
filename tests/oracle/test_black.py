@@ -171,7 +171,8 @@ def test_alms_of_the_vein():
 
 
 def test_alms_of_the_vein_madness_at_instant_speed():
-    """Madness casts it when the madness trigger resolves, ignoring timing (702.35): here during my end step."""
+    """Madness casts it when the madness trigger resolves, ignoring timing (702.35). (This
+    test runs in main phase 1, so it does not exercise the timing exception.)"""
     g = Game(me=seat(bf=["Swamp", "Mountain"], hand=["Faithless Looting", "Alms of the Vein"], library=["Plains", "Plains"]))
     g.cast("Cast Faithless Looting", taps=["Tap Mountain"])
     g.resolve("Choose: Alms of the Vein", "Choose: Plains", "Cast (madness)")

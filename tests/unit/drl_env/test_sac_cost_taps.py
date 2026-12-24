@@ -85,3 +85,21 @@ def test_two_petals_as_the_only_fodder_cannot_both_be_tapped():
     game.activate_mana_source(state, petal, "B")
     assert not _actions_mana._mana_ability_legal("Lotus Petal", "B")(state)  # the last Petal is now the fodder
     assert game.payment_survives(state, game.available_mana_units(state))  # and the payment is still finishable
+
+
+def test_a_target_gate_does_not_hold_back_the_target_as_a_mana_source():
+    """D-48: only a non-mana COST's precondition (cost_legal) holds a self-removing source back. Ancestral Mask's only
+    legal target is an Eldrazi Spawn whose {C} the {2}{G} needs: the target is locked first (601.2c), sacrificing it for
+    the mana is then legal (601.2g-h), and the Aura fails on resolution (608.2b)."""
+    from game.effects.tokens import ELDRAZI_SPAWN_TOKEN_CARD_DEF
+    mask = "Ancestral Mask"
+    spawn = Permanent(ELDRAZI_SPAWN_TOKEN_CARD_DEF)
+    state = _state("Forest", "Forest", spawn)
+    state.hand = [game.CARD_DEFS[mask]]
+    spec = game.EFFECT_REGISTRY[game.CARD_DEFS[mask].effect_id]["cast"]
+    assert _actions_cast._cast_legal(mask, spec["extra_legal"], game.turn.Speed.SORCERY)(state)
+    _actions_cast._precast_choice_execute(mask, spec["resolve"])(state)
+    assert state.pending_resolution["kind"] == "choose_any_target"
+    game.resolution.complete_resolution(state, ("creature", 0, spawn.card_def.name, spawn.slot))
+    assert state.pending_resolution["kind"] == "pay_cost"
+    assert _actions_mana._mana_ability_legal("Eldrazi Spawn", None)(state)

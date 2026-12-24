@@ -35,8 +35,9 @@ def begin_cast(state, card, cost, then, extra_legal=None):
     """Start casting `card` in 601.2's order: `then(state)` runs first and makes the choices of 601.2b-c (targets,
     and anything the card's own resolve settles before the stack); the total cost -- `cost` in mana (601.2g) and any
     non-mana cost the resolve records with add_cast_cost (601.2h) -- is paid only when the spell's push_to_stack is
-    reached, which is also where it becomes cast (601.2i: on_cast_trigger). `extra_legal`: the spell's non-mana
-    precondition, stamped on the open payment like drl_env's cast rows (pending["extra_legal"]).
+    reached, which is also where it becomes cast (601.2i: on_cast_trigger). `extra_legal`: the precondition of the
+    spell's non-mana COST (its registry `cost_legal`), stamped on the open payment (pending["extra_legal"]) so a mana
+    source that cost still needs isn't tapped away. Never a target gate: a locked target may be paid with (608.2b).
 
     Counts as a cast from here (state.casting_depth), so no state-based actions run between the target pick and the
     payment, and game.mana.mid_cast() holds -- no mana ability -- until the payment opens (601.2g)."""
@@ -45,19 +46,37 @@ def begin_cast(state, card, cost, then, extra_legal=None):
     then(state)
 
 
+def begin_activation(state, cost, then, reserved=(), cost_legal=None):
+    """Start activating a non-mana ability in 602.2b's order, which is 601.2b-i's: `then(state)` runs first and makes
+    the choices of 601.2b-c (targets); the mana `cost` (601.2g) and the non-mana cost the ability records with
+    add_cast_cost (601.2h: {T}, a sacrifice, returning a Forest) are paid only when its push_to_stack is reached,
+    which is where it becomes activated. `reserved`: permanents whose {T} is part of the cost, so none of them taps
+    for the mana (begin_pay_cost). `cost_legal`: the non-mana cost's precondition (Makeshift Munitions' fodder),
+    stamped on the payment like a spell's extra_legal. Never a target gate: a locked target may still be paid with,
+    and the ability then fizzles (608.2b).
+
+    Counts as casting from here (state.casting_depth), exactly as begin_cast does."""
+    state.cast_in_flight = {"card": None, "cost": dict(cost or {}), "extra_legal": cost_legal, "paid": False,
+                            "ability": True, "reserved": tuple(reserved)}
+    state.casting_depth += 1
+    then(state)
+
+
 def add_cast_cost(state, pay):
-    """Record a non-mana cost of the spell being cast (601.2h: sacrifice, life, exile from graveyard):
-    `pay(state, done)` runs after its mana is paid and calls `done(state)` once paid; the spell then goes on the
-    stack. A no-op outside a cast begun with begin_cast."""
+    """Record the non-mana cost of the spell being cast or the ability being activated (601.2h: sacrifice, life, exile
+    from graveyard, {T}): `pay(state, done)` runs after its mana is paid and calls `done(state)` once paid; the spell
+    or ability then goes on the stack. One slot: an ability with several non-mana costs records one `pay` that pays
+    them all. A no-op outside begin_cast / begin_activation."""
     if state.cast_in_flight is not None:
         state.cast_in_flight["extra_cost"] = pay
 
 
 def pay_cast_cost_then(state, then):
-    """Pay the mana of the spell being cast now, if not yet paid, then run `then(state)` -- at once when there is no
-    cast in flight or it is already paid. Called by push_to_stack, and by the shared sacrifice-cost helpers
-    (resolution.begin_sacrifice, black_cards._sac_artifact_or_creature) so mana (601.2g) comes before a sacrifice
-    (601.2h): the land that tapped for Crop Rotation may then be the land it sacrifices."""
+    """Pay the mana of the spell being cast (or the ability being activated) now, if not yet paid, then run
+    `then(state)` -- at once when there is no cast in flight or it is already paid. Called by push_to_stack, and by
+    the shared sacrifice-cost helpers (resolution.begin_sacrifice, black_cards._sac_artifact_or_creature) so mana
+    (601.2g) comes before a sacrifice (601.2h): the land that tapped for Crop Rotation may then be the land it
+    sacrifices."""
     cast = state.cast_in_flight
     if cast is None or cast["paid"]:
         then(state)
@@ -67,7 +86,7 @@ def pay_cast_cost_then(state, then):
         then(state)
         return
     from .. import mana
-    mana.begin_pay_cost(state, cast["cost"], on_complete=then, counts_as_cast=False)
+    mana.begin_pay_cost(state, cast["cost"], on_complete=then, counts_as_cast=False, reserved=cast.get("reserved", ()))
     pending = state.pending_resolution
     if cast["extra_legal"] is not None and pending is not None and pending["kind"] == "pay_cost" and pending["on_complete"] is then:
         pending["extra_legal"] = cast["extra_legal"]
@@ -77,9 +96,11 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
                   is_copy=False, card=None):
     """Defer `resolve(state, card_def)` onto state.stack, giving both
     players a priority window before it resolves. Pushed only once the
-    spell's cost is fully paid: for a cast begun with begin_cast (targets
-    already chosen), reaching here opens the mana payment, then any
-    add_cast_cost cost, and only then pushes, calling on_cast_trigger.
+    cost is fully paid: for a cast begun with begin_cast or an activation
+    begun with begin_activation (targets already chosen), reaching here
+    opens the mana payment, then any add_cast_cost cost, and only then
+    pushes -- calling on_cast_trigger for a spell. A spell's push
+    completes only a cast, an ability's only an activation.
 
     targets: this entry's declared targets, a tuple of tagged descriptors
     (empty for a non-targeted push):
@@ -117,7 +138,7 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     two calls can't collide; the floor is just a backstop, not load-bearing
     for a real trigger call)."""
     cast = state.cast_in_flight
-    if is_spell and cast is not None:
+    if cast is not None and is_spell != cast.get("ability", False):
         def _again(s):
             push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy, card)
         if not cast["paid"]:
@@ -128,7 +149,8 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
             pay(state, _again)
             return
         state.cast_in_flight = None
-        on_cast_trigger(state, cast["card"])
+        if is_spell:
+            on_cast_trigger(state, cast["card"])
     if state.casting_depth > 0:
         state.casting_depth -= 1
     state.stack.append({
@@ -160,9 +182,10 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
 def push_ability_to_stack(state, source_card_def, effect):
     """Put a non-mana ability's effect on the stack (mana abilities alone
     skip the stack). `source_card_def` labels the entry; `effect(state)`
-    runs on resolution. Costs/targets are already paid/chosen. Never
-    reserves a hand card (source is on the battlefield); is_spell=False
-    (an ability isn't a legal counterspell target)."""
+    runs on resolution. Its targets are already chosen; inside an activation
+    (begin_activation) this pays the mana, then any add_cast_cost cost, then
+    pushes (push_to_stack). Never reserves a hand card; is_spell=False (an
+    ability isn't a legal counterspell target)."""
     push_to_stack(state, source_card_def, lambda st, cd: effect(st), reserves_hand_card=False, is_spell=False)
 
 

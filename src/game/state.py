@@ -436,18 +436,19 @@ class GameState:
         # A counter, not a bool: begin_pay_cost can be reentered before the
         # outer spell reaches the stack (e.g. a cost that itself triggers
         # another cost payment). Incremented by begin_pay_cost by default;
-        # its documented exceptions pay a cost without casting: game.resolution.
-        # handlers_casting.pay_unless_pay (Ward/Spell Pierce's "pay to avoid an
-        # outcome"), cycling, activated abilities and Plot -- none reaches
-        # push_to_stack, so they pass begin_pay_cost's counts_as_cast=False. Self-heals to 0 at the top of every fresh
+        # begin_cast and begin_activation count a whole cast or activation, so their own payment
+        # (pay_cast_cost_then) passes counts_as_cast=False, as do the costs paid without casting:
+        # game.resolution.handlers_casting.pay_unless_pay (Ward/Spell Pierce's "pay to avoid an
+        # outcome") and Plot -- neither reaches push_to_stack. Self-heals to 0 at the top of every fresh
         # _run_priority_round_gen (once per phase/step) as a blast-radius
         # bound against any uncaught exception or as-yet-undiscovered
         # begin_pay_cost path that skips push_to_stack.
         self.casting_depth = 0
 
-        # None, or the spell being cast through game.effects.stack.begin_cast: {"card", "cost", "extra_legal",
-        # "paid", optional "extra_cost"}. Set while its targets (601.2c) are chosen and its cost (601.2g-h) is paid;
-        # cleared by the push_to_stack that puts it on the stack. Reset with casting_depth at every fresh priority round.
+        # None, or the spell being cast through game.effects.stack.begin_cast, or the ability being activated through
+        # begin_activation: {"card" (None for an ability), "cost", "extra_legal", "paid", optional "extra_cost", and for
+        # an ability "ability": True and "reserved"}. Set while its targets (601.2c) are chosen and its cost (601.2g-h)
+        # is paid; cleared by the push_to_stack that puts it on the stack. Reset with casting_depth at every fresh priority round.
         self.cast_in_flight = None
 
         # None, or a dict describing an in-progress GATE-FREE mana ability's

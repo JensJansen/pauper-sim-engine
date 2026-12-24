@@ -132,7 +132,7 @@ def test_timberwatch_elf():
 def test_quirion_ranger_bounces_forest_untaps_creature_once_per_turn():
     g = Game(me=seat(bf=[("Quirion Ranger", {"sick": True}), ("Forest", T), ("Llanowar Elves", T)]))
     assert g.can("Activate Quirion Ranger (untap)")
-    g.activate("Activate Quirion Ranger (untap)", g.perm("Forest"), g.perm("Llanowar Elves"))
+    g.activate("Activate Quirion Ranger (untap)", g.perm("Llanowar Elves"), g.perm("Forest"))  # the target, then the cost
     assert g.perm("Forest") is None and g.hand_names() == ["Forest"]  # cost paid on activation
     g.resolve()
     assert not g.perm("Llanowar Elves").tapped
@@ -148,7 +148,7 @@ def test_quirion_ranger_can_return_a_nonbasic_forest():
 
 def test_quirion_ranger_once_each_turn_including_the_opponents():
     g = Game(me=seat(bf=["Quirion Ranger", "Forest", "Forest", ("Llanowar Elves", T)]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
-    g.activate("Activate Quirion Ranger (untap)", g.perm("Forest"), g.perm("Llanowar Elves"))
+    g.activate("Activate Quirion Ranger (untap)", g.perm("Llanowar Elves"), g.perm("Forest"))
     g.resolve()
     g.start_turn(1)
     g.give_turn_to(1)
@@ -251,6 +251,11 @@ def test_ancestral_mask_counts_an_unbestowed_nyxborn_hydra():
 # ---------------------------------------------------------------- Utopia Sprawl
 # "Enchant Forest / As this Aura enters, choose a color. / Whenever enchanted Forest is tapped for mana, its controller
 #  adds an additional one mana of the chosen color."  {G}.
+def test_utopia_sprawl_may_enchant_an_opponents_forest():
+    """303.4a: "Enchant Forest" targets any Forest, an opponent's too (D-49: only my own counted)."""
+    assert Game(me=seat(bf=["Lotus Petal"], hand=["Utopia Sprawl"]), opp=seat(bf=["Forest"])).can("Cast Utopia Sprawl")
+
+
 def test_utopia_sprawl_enchant_forest_and_bonus_mana():
     assert not Game(me=seat(bf=["Island"], hand=["Utopia Sprawl"]), extra_names=["Forest"]).can("Cast Utopia Sprawl")
     g = Game(me=seat(bf=["Forest", "Forest"], hand=["Utopia Sprawl"]))
@@ -411,7 +416,7 @@ def test_winding_way(mode, kept):
 
 def test_winding_way_choice_is_made_on_resolution_not_on_cast():
     """'Choose creature or land.' is not a modal spell (no bulleted modes, 700.2), so the choice is an instruction
-    followed on resolution (608.2c), after e.g. a Brainstorm in response has changed the top four."""
+    followed on resolution (608.2d), after e.g. a Brainstorm in response has changed the top four."""
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Winding Way"], library=["Guttersnipe", "Plains", "Swamp", "Island"]))
     g.do("Cast Winding Way")
     assert g.pending != "choose_cast_mode", f"choice asked at cast: {g.labels()}"
@@ -650,8 +655,8 @@ def test_masked_vandal_can_exile_an_artifact_creature_golem():
 # ---------------------------------------------------------------- Changeling (Masked Vandal, Rooftop Percher)
 # 702.73a: "Changeling: This object is every creature type." A characteristic-defining ability (604.3): it works in
 # every zone. The creature types any pool card reads: Elf (Priest of Titania / Wellwisher / Timberwatch Elf), Human
-# (Rally at the Hornburg), Dragon (Breath Weapon), Eldrazi (Writhing Chrysalis). Masked Vandal: D-42 (the Elf-only
-# narrowing is no longer authorized, owner 2026-12-23); Rooftop Percher: D-03 (no creature types at all).
+# (Rally at the Hornburg), Dragon (Breath Weapon), Eldrazi (Writhing Chrysalis). Both read through
+# cards.has_creature_type (fixed: D-42 for Masked Vandal, D-03 for Rooftop Percher).
 CHANGELING = ["Masked Vandal", "Rooftop Percher"]
 
 

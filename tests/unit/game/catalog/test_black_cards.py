@@ -38,6 +38,7 @@ from game.effects.triggers import promote_triggers_to_stack
 from game.mana import activate_mana_source, execute_pool_spend, mana_output, pool_spend_options
 from game.state import GameState, Permanent, PlayerState
 from game.turn import Phase, _run_priority_round_gen
+from support.fixtures import activate
 
 
 # --- Dread Return: target locked at cast; fizzles if the target leaves the
@@ -191,7 +192,7 @@ def test_balustrade_spy_etb_mills_target_players_library():
 
 def test_blood_fountain_returns_up_to_two_targets_with_partial_fizzle():
     """{3}{B}, {T}, Sacrifice: return up to two target creature cards from
-    the graveyard to hand, both targets locked at activation; if one leaves
+    the graveyard to hand, both targets locked first (602.2b); if one leaves
     the graveyard in response, the other still comes back. Also checks the
     {T} cost is logged, tapping before the sacrifice's zone_move."""
     state = GameState(on_the_play=True, event_log=[])
@@ -203,8 +204,12 @@ def test_blood_fountain_returns_up_to_two_targets_with_partial_fizzle():
     wolf = state.new_instance(CardDef("Wolf", CardType.CREATURE, {"G": 1}, EffectId.FILLER, power=2, toughness=2))
     state.battlefield = [fountain]
     state.graveyard = [bear, wolf]
-    blood_fountain_return(state, fountain)
-    assert state.battlefield == []  # sacrificed -- a cost, paid immediately on activation
+    activate(state, blood_fountain_return, fountain)
+    assert state.pending_resolution["kind"] == "choose_graveyard_card"  # the targets first
+    assert state.battlefield == [fountain]
+    resolution.execute_choose_graveyard_card_option(state, bear)
+    resolution.execute_choose_graveyard_card_option(state, wolf)
+    assert state.battlefield == []  # sacrificed -- the cost, paid after the targets
     tap_idx = next(i for i, e in enumerate(state.event_log) if e["kind"] == "tap_or_untap")
     sac_idx = next(i for i, e in enumerate(state.event_log) if e["kind"] == "zone_move" and e.get("from_zone") == "battlefield")
     assert tap_idx < sac_idx  # tapping first, THEN sacrificing
@@ -212,9 +217,6 @@ def test_blood_fountain_returns_up_to_two_targets_with_partial_fizzle():
     assert tap_event["permanent"] == ["Blood Fountain", 1]
     assert tap_event["now_tapped"] is True
     assert tap_event["owner_idx"] == state.active_idx
-    assert state.pending_resolution["kind"] == "choose_graveyard_card"
-    resolution.execute_choose_graveyard_card_option(state, bear)
-    resolution.execute_choose_graveyard_card_option(state, wolf)
     assert state.pending_resolution is None and len(state.stack) == 1
     state.graveyard.remove(bear)  # bear becomes an illegal target before resolution
     resolve_top_of_stack(state)
@@ -707,14 +709,14 @@ def test_blood_fountain_activate_via_action_table_pays_real_mana_cost():
     legal, execute = byname["Activate Blood Fountain (return)"]
     assert legal(state)
     execute(state)
+    assert state.pending_resolution["kind"] == "choose_graveyard_card"  # the targets first (602.2b)
+    resolution.execute_choose_graveyard_card_option(state, bear)  # only 1 eligible target -> selection auto-closed
     assert state.pending_resolution["kind"] == "pay_cost"
     assert state.pending_resolution["remaining"] == {"generic": 3, "B": 1}
     _pay_cost_fully(state)
 
-    assert fountain not in state.battlefield  # {T} + Sacrifice paid on resolve
-    assert state.pending_resolution["kind"] == "choose_graveyard_card"
-    resolution.execute_choose_graveyard_card_option(state, bear)
-    assert state.pending_resolution is None and len(state.stack) == 1  # only 1 eligible target -> selection auto-closed
+    assert fountain not in state.battlefield  # {T} + Sacrifice: the cost, paid after the mana
+    assert state.pending_resolution is None and len(state.stack) == 1
     resolve_top_of_stack(state)
     assert [c.name for c in state.hand] == ["Bear"]
 

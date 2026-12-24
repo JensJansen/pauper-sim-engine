@@ -8,7 +8,7 @@ card."""
 
 import game
 
-from ._actions_common import _GATE_NO_PENDING, _hand_count_available, cast_extra_legal, payable_keeping_extra_cost
+from ._actions_common import _GATE_NO_PENDING, _hand_count_available, cast_cost_legal, payable_keeping_extra_cost
 
 
 def _alt_cast_legal(name, extra_legal, speed):
@@ -46,8 +46,8 @@ def _flashback_legal(name, ability_legal, speed, cost=None):
     card's normal cast (Flashback follows the same timing as the card).
 
     cost (optional): a mana cost dict for a flashback with a mana
-    component (e.g. Deep Analysis' {1}{U}), checked via plan_payment like a
-    normal cast. Free/sacrifice-only flashbacks leave it None and pay
+    component (e.g. Deep Analysis' {1}{U}), checked like a normal cast:
+    payable without the sources its cost_legal still needs. Free/sacrifice-only flashbacks leave it None and pay
     entirely inside resolve. Non-mana additional costs (e.g. "pay 3 life")
     are gated by ability_legal instead."""
     def legal(state):
@@ -57,7 +57,7 @@ def _flashback_legal(name, ability_legal, speed, cost=None):
             return False
         if not any(c.name == name for c in state.graveyard):
             return False
-        if cost is not None and not payable_keeping_extra_cost(state, cost, ability_legal):
+        if cost is not None and not payable_keeping_extra_cost(state, cost, cast_cost_legal(name, "flashback")):
             return False
         return ability_legal(state)
     legal._pending_gate = _GATE_NO_PENDING
@@ -113,7 +113,7 @@ def _flashback_execute(name, resolve, cost=None):
         def _proceed(state, inst):
             # Copy chosen (601.2a), then resolve chooses the targets; its
             # push_to_stack pays the mana and any add_cast_cost cost (601.2c-h).
-            game.begin_cast(state, inst, cost, lambda s: resolve(s, inst), cast_extra_legal(name, "flashback"))
+            game.begin_cast(state, inst, cost, lambda s: resolve(s, inst), cast_cost_legal(name, "flashback"))
 
         _with_chosen_copy(state, name, _proceed)
     return execute

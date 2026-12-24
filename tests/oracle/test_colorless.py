@@ -96,7 +96,7 @@ def test_ash_barrens():
 ])
 def test_cycling_uses_the_stack(card, label, lands):
     """702.29a: cycling is an activated ability; the discard is its cost and the draw / search is its effect, which
-    goes on the stack (engine: the effect happens at once)."""
+    goes on the stack."""
     g = Game(me=seat(bf=lands, hand=[card], library=["Plains", "Forest"]))
     g.activate(label)
     assert g.gy_names() == [card] and len(g.stack_names()) == 1 and g.pending is None
@@ -515,14 +515,41 @@ def test_pinnacle_kill_ship_station_only_as_a_sorcery_and_needs_another_untapped
     assert not Game(me=seat(bf=["Pinnacle Kill-Ship"]), opp=seat(bf=["Bramble Wurm"])).can("Activate Pinnacle Kill-Ship (station)")
 
 
-def test_pinnacle_kill_ship_station_uses_power_when_the_creature_is_tapped():
-    """Owner, 2026-12-23: Station counts the tapped creature's power as it is tapped (the cost), so pumping it in
-    response doesn't change the counters."""
-    g = Game(me=seat(bf=["Pinnacle Kill-Ship", "Guttersnipe", "Timberwatch Elf"]))
+# Edge of Eternities release notes (D-52): "Use the tapped creature's power as the station ability resolves ... If that
+# creature isn't on the battlefield at that time, use its power as it last existed on the battlefield." / "If the tapped
+# creature has negative power, no charge counters are put onto or removed from the permanent with station."
+def _station_on_the_stack(g, creature):
     g.do("Activate Pinnacle Kill-Ship (station)")
-    g.choose(next(lab for lab in g.labels() if "Guttersnipe" in lab))
+    g.choose(next(lab for lab in g.labels() if creature in lab))
     assert g.stack_names() == ["Pinnacle Kill-Ship"]
+
+
+def test_pinnacle_kill_ship_station_uses_the_power_as_it_resolves():
+    g = Game(me=seat(bf=["Pinnacle Kill-Ship", "Guttersnipe", "Timberwatch Elf"]))
+    _station_on_the_stack(g, "Guttersnipe")
     gs = g.perm("Guttersnipe")
     g.activate("Activate Timberwatch Elf (pump)", gs)
     g.resolve()
-    assert g.power(gs) == 3 and g.perm("Pinnacle Kill-Ship").counters.get("charge") == 2
+    assert g.power(gs) == 3 and g.perm("Pinnacle Kill-Ship").counters.get("charge") == 3
+
+
+def test_pinnacle_kill_ship_station_uses_last_known_power_if_the_creature_left():
+    g = Game(me=seat(bf=["Pinnacle Kill-Ship", "Guttersnipe", "Timberwatch Elf", "Mountain"], hand=["Lightning Bolt"]))
+    _station_on_the_stack(g, "Guttersnipe")
+    g.activate("Activate Timberwatch Elf (pump)", g.perm("Guttersnipe"))
+    g.pass_()
+    g.pass_()  # both pass: only the pump resolves, so the Guttersnipe is 3/3
+    assert g.stack_names() == ["Pinnacle Kill-Ship"] and g.power(g.perm("Guttersnipe")) == 3
+    g.cast("Cast Lightning Bolt", g.perm("Guttersnipe"))
+    g.resolve()
+    assert g.perm("Guttersnipe") is None and g.perm("Pinnacle Kill-Ship").counters.get("charge") == 3
+
+
+def test_pinnacle_kill_ship_station_adds_nothing_for_a_negative_power():
+    g = Game(me=seat(bf=["Pinnacle Kill-Ship", "Guttersnipe", "Island", "Swamp"], hand=["Agony Warp"]),
+             opp=seat(bf=["Bramble Wurm"]))
+    g.perm("Pinnacle Kill-Ship").counters["charge"] = 4
+    _station_on_the_stack(g, "Guttersnipe")
+    g.cast("Cast Agony Warp", g.perm("Guttersnipe"), g.opp_perm("Bramble Wurm"))  # -3/-0 on the 2/2 Guttersnipe
+    g.resolve()
+    assert g.power(g.perm("Guttersnipe")) == -1 and g.perm("Pinnacle Kill-Ship").counters.get("charge") == 4

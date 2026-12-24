@@ -500,7 +500,7 @@ def execute_discard_or_sacrifice_decline(state):
 
 def begin_sacrifice(state, predicate, n, on_complete):
     """Choose and sacrifice n of your own battlefield permanents matching
-    predicate, one at a time. Real Magic (602.5a/602.5g): naming WHICH
+    predicate, one at a time. Real Magic (601.2h): naming WHICH
     permanent pays a "sacrifice a [type]" cost is the player's own choice
     among every eligible one, so this delegates to begin_choose_permanent
     once per permanent, chained via nested on_complete. Sacrificing each

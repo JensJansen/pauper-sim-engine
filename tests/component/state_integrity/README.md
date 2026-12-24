@@ -13,8 +13,9 @@ own bookkeeping (`support/invariants.py` reads raw state only).
 | `test_i2_checker_and_findings.py` | the checker itself: a hand-built position that breaks each invariant must fire it (a checker that never fires proves nothing);  |
 
 **Findings (all fixed 2026-11-13; the invariants keep them fixed).**
-- **F-04** `casting_depth` leaked after Forestcycle / Cycle, a Map's explore and Plot: they opened their payment as a cast but never reached
-  `push_to_stack`. Cycling, activated abilities (explore) and Plot are not casts, so they now pay with `counts_as_cast=False`.
+- **F-04** `casting_depth` leaked after a Map's explore and Plot: they opened their payment as a cast but never reached `push_to_stack`.
+  Plot is not a cast, so it pays with `counts_as_cast=False`. An activated ability counts once, from `begin_activation` to its push
+  (602.2b, D-47), and cycling counts while it pays: its resolve pushes the ability, which ends the count.
 - **F-05** an Aura outlived a non-creature permanent it enchanted (Crop Rotation sacrificing an enchanted land). 704.5m is now a state-based
   action: `state_based.orphan_unattached_auras`, run by `check_state_based_actions` and on creature death.
 - **F-06** Maelstrom Colossus was in the graveyard AND on the battlefield after resolving; its cascade no longer discards the resolving spell.

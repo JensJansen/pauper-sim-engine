@@ -13,11 +13,12 @@ tests/component/action_space/test_action_table_order.py:
   1. Play land: <name>            -- one per distinct land name
   2. Tap <name> [for <color>]     -- mana abilities: one no-color row per
      fixed/Tron/count source, one row per producible color for a
-     flexible/granted source. Legal in any priority window, even
-     mid-resolution of anything else (605.1a/605.3b), resolves
-     immediately, never the stack. "Tap <name>" (Saruli Caretaker): same
+     flexible/granted source. Legal while a payment is open or in the
+     active player's main phase (605.3a; _actions_mana._mana_timing_legal,
+     with the authorized D-41 window), resolves immediately, never the
+     stack (605.3b). "Tap <name>" (Saruli Caretaker): same
      gate-free category, but its extra cost (tap another creature, a cost
-     choice, 602.5g) opens a mana_subdecision instead of resolving in one
+     choice, 601.2h) opens a mana_subdecision instead of resolving in one
      shot. "Filter <name>, paying <input_color>" (Conduit Pylons/Barrels/
      Chromatic Star):
      pays the {1} immediately, then opens the same choose_color
@@ -330,7 +331,7 @@ def _filter_source_names(distinct_names, registry):
 
 def _mana_extra_choose_rows(extra_tap_source_names):
     # Saruli Caretaker-shaped mana abilities: an extra cost that taps another
-    # untapped creature (mana_extra_choose) -- a cost choice (602.5g), not a
+    # untapped creature (mana_extra_choose) -- a cost choice (601.2h), not a
     # target. One gate-free "Tap <name>" row per source name; its execute
     # opens a mana_subdecision to choose which creature to tap (pointer-
     # routed), then a color (the shared "Produce <color>" buttons below),
@@ -512,8 +513,8 @@ def _activation_rows(distinct_names, registry, token_card_defs):
             if "cost_key" in spec:
                 rows.append((
                     f"Activate {name} ({ability_name})",
-                    _activate_legal(name, spec["cost_key"], speed, spec.get("extra_legal"), taps),
-                    _activate_execute(name, spec["cost_key"], spec["resolve"], taps),
+                    _activate_legal(name, spec["cost_key"], speed, spec.get("extra_legal"), taps, spec.get("cost_legal")),
+                    _activate_execute(name, spec["cost_key"], spec["resolve"], taps, spec.get("cost_legal")),
                 ))
             else:
                 # Non-mana cost (e.g. Quirion Ranger: return a Forest to hand).
@@ -729,7 +730,7 @@ def _pending_decision_rows(own_pending_kinds):
     #      own source, and Conduit Pylons is also a {C} source. Saruli's cost
     #      taps another creature that may itself be a mana source.
     # Mana abilities are additionally illegal for the whole of an in-flight cast
-    # before 601.2f (game.mid_cast), which is both faithful and removes a whole
+    # or activation before 601.2f (game.mid_cast), which is both faithful and removes a whole
     # class of these hazards rather than guarding each one.
     #
     # Any FUTURE action that can reduce available mana mid-payment must add the

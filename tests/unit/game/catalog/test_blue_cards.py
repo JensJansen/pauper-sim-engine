@@ -55,6 +55,7 @@ from game.resolution import (
     search_fetch_options,
 )
 from game.turn import Phase, untap_step, upkeep_step
+from support.fixtures import activate
 
 
 def _card(name, ct=CardType.LAND, eid=EffectId.ISLAND):
@@ -445,7 +446,7 @@ def test_sewer_veillance_cam_toggle_and_sac_draw_two():
     assert opp.tapped  # toggled untapped -> tapped
     cam = next(p for p in state.players[0].battlefield if p.card_def.name == "Sewer-veillance Cam")
     state.players[0].library = [CardDef(f"d{i}", CardType.LAND, None, EffectId.ISLAND, basic=True) for i in range(3)]
-    sewer_cam_sac(state, cam)
+    activate(state, sewer_cam_sac, cam)
     _drive(state)
     if state.pending_resolution is not None and state.pending_resolution["kind"] == "choose_any_target":
         execute_choose_any_target_decline(state)  # decline the LTB toggle

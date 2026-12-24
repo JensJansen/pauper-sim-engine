@@ -2,7 +2,8 @@
 
 The per-card oracle-conformance suite (`tests/oracle/`, opt-in: `pytest tests/oracle --run-oracle`). Oracle text comes
 from the Scryfall snapshot `data/scryfall_oracle.json` (fetched 2026-12-23; all 141 engine cards matched). A deviation
-gets the next free id (D-72 onward) and a row under "Open deviations". Its tests are marked
+gets the next free id (D-73 onward) and a row under "Open deviations", or under "Unauthorized deviations" once the
+owner puts it in that class (CLAUDE.md). Its tests are marked
 `@pytest.mark.deviation("D-xx")`. They **fail** while the engine deviates (owner's call, 2026-12-23), and the failure
 output names the id. So does the test of an authorized deviation: it tests the real rule, and fails by design (owner,
 2026-12-24). I-05 never gets one: the owner made it the engine's law. When the engine is fixed, the row and the mark go. `-m "not deviation"` runs only the conformance tests,
@@ -10,13 +11,24 @@ and is what the pre-push gate runs; `-m deviation` runs only the deviations.
 
 **Status (2026-12-24):** every card is covered, plus its tokens. 1416 passed, 8 failed by design (the
 authorized D-41, D-63 and D-71 below). The open D-50 has no test yet: nothing in the engine can show it until revealed-card memory exists.
-Nor have the authorized D-51 and D-62: no card in the pool can show them. Nor will I-05: it is the engine's law.
+Nor have the authorized D-51 and D-62: no card in the pool can show them. Nor will I-05: it is the engine's law. The
+unauthorized D-72's test lives in pauper_sim, whose encoder it concerns.
 
 ## Open deviations
 
 | ID | What | Rule | Engine | Tests |
 |---|---|---|---|---|
-| D-50 | Land Grant's two reveals show the opponent nothing: the hand revealed for the alternative cost, and the Forest card found. | 701.20a: a revealed card is shown to all players. | the reveals are no-ops, and the observation keeps no memory of a revealed card. Found 2026-12-23 in the comment review. **Owner, 2026-12-24: build revealed-card memory**; then, the same day, tabled for a longer discussion of what the opponent should still believe after a card leaves a hand face down, and whether known library positions count too. The same gap likely covers the other tutors that reveal the card they find, and cards put into a hand from a public zone. | none yet |
+| D-50 | Land Grant's two reveals show the opponent nothing: the hand revealed for the alternative cost, and the Forest card found. | 701.20a: a revealed card is shown to all players. | the reveals are no-ops, and the observation keeps no memory of a revealed card. Found 2026-12-23 in the comment review. **Owner, 2026-12-24: build revealed-card memory**; then, the same day, tabled for a longer discussion of what the opponent should still believe after a card leaves a hand face down, and whether known library positions count too. The same gap likely covers the other tutors that reveal the card they find, and cards put into a hand from a public zone. **Owner, 2026-12-24, both answered**, after a survey of every hand and library move: a card that leaves a hand face down tells the opponent nothing of which card it was, so tracking a card it saw enter a hand is the agent's job (an Island found, then Brainstormed back: the opponent learns of the Island found, the Brainstorm, and two cards put on top, not which); a library move's count and position are public, its cards' identities not, unless revealed. The memory record (pauper_sim `docs/PLAN.md`, section 4, item 2) settles D-50. | none yet |
+
+## Unauthorized deviations
+
+Known and highly unimpactful, but left in place because fixing them would make the active agents' training stale. All
+are fixed together, at a point the owner chooses (the owner's definition, 2026-12-24, in CLAUDE.md). Each is marked
+`UNAUTHORIZED DEVIATION` at its code.
+
+| ID | What | Where |
+|---|---|---|
+| D-72 | When Lead the Stampede shows its caster the top five cards, the agent's input leaves them out. Its Keep and Bottom actions name no card, so the agent can tell only whether the card on offer is a creature (Keep is legal only then), never which one, though a player sees every card they look at. Found 2026-12-24 in the survey of who sees what. Owner, 2026-12-24: an unauthorized deviation. | pauper_sim's encoder, `src/rl/model/features.py::build_token_set`: its "revealed" groups cover scry, surveil, Ponder and tuck, not `select_to_hand`. The comment goes in once the baseline runs, which import the encoder, finish. The test `tests/unit/rl/model/test_features.py::test_lead_the_stampede_shows_its_caster_the_cards` (pauper_sim) fails by design |
 
 ## Authorized deviations the suite accommodates
 

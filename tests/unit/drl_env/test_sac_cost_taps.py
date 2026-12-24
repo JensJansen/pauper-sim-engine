@@ -2,8 +2,8 @@
 fodder for the spell's own "sacrifice an artifact or creature" cost (Reckoner's Bargain, Fanatical Offering, Eviscerator's
 Insight). Costs are paid together (601.2h), so such a cast cannot be finished; the engine used to let it start and then
 crashed in `_sac_artifact_or_creature._on_chosen` (begin_choose_permanent completed with None). Found by the
-action-space corpus (coverage_4 vs coverage_3, game 18); the production dumps in logs/sac_fizzle_diagnostics.jsonl are
-the same shape (no fodder left, a stray floating pip)."""
+action-space corpus (coverage_4 vs coverage_3, game 18); the production crash had the same shape (no fodder left, a stray
+floating pip)."""
 import game
 from drl_env import _actions_cast, _actions_mana
 from game.cards import CardDef, CardType, EffectId

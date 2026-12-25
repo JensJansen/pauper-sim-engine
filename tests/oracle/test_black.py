@@ -485,6 +485,23 @@ def test_gurmag_angler_delved_cards_are_in_exile():
     assert len(g.exile_names()) == 6
 
 
+@XF("D-80")
+def test_a_double_blocked_attacker_may_divide_its_damage_freely():
+    """D-80, an authorized simplification (REPORT.md). 510.1c: an attacker blocked by two or more creatures assigns its
+    combat damage "divided as its controller chooses among them", with no order and no rule that one blocker gets
+    lethal damage before the next gets any. My Gurmag Angler (5/5), blocked by two 2/2 Guttersnipes, may put 3 on the
+    first and 2 on the second, or all 5 on the first and leave the second alive. The engine offers a point only to a
+    blocker still below lethal until every blocker has lethal, so both always die. Fails by design."""
+    g = Game(me=seat(bf=["Gurmag Angler"]), opp=seat(bf=["Guttersnipe", "Guttersnipe"]), phase=Phase.COMBAT_DAMAGE)
+    angler, first, second = g.perm("Gurmag Angler"), g.opp_perm("Guttersnipe"), g.opp_perm("Guttersnipe", n=1)
+    g.me.attackers = [angler]
+    g.me.blocked_by = {angler: [first, second]}
+    g.assign_combat_damage()
+    g.pick(first)
+    g.pick(first)
+    assert g.can_target(first), "D-80: a third point may still go to a blocker that already has lethal damage"
+
+
 # ---------------------------------------------------------------- Blood Fountain
 # "When this artifact enters, create a Blood token. / {3}{B}, {T}, Sacrifice this artifact: Return up to two target
 #  creature cards from your graveyard to your hand."  Artifact {B}.

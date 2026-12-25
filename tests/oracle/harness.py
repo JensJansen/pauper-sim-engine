@@ -3,7 +3,7 @@
 Every test here asks the engine the same question the agent asks: which rows of the action table are legal right
 now (`drl_env.legal_action_mask` over a full table built for the cards in play, with the opponent rows included), and
 which pointer targets (`action_bridge.pointer_legal_mask`). Actions go through `game.turn._run_priority_round_gen`, the
-real priority loop (blocks through `game.turn._declare_blockers_gen`, the real declare-blockers step), so the stack,
+real priority loop (blocks and damage splits through `game.turn`'s own combat steps), so the stack,
 priority passing, state-based actions and trigger promotion are all the engine's own. Nothing here re-implements a
 rule.
 
@@ -310,8 +310,17 @@ class Game:
         """With the turn player's `attackers` set, the other player declares blockers through the engine's own step
         (game.turn._declare_blockers_gen); returns at its first decision, or once the step is over."""
         from game.turn import _declare_blockers_gen
+        self._start_step(_declare_blockers_gen)
+
+    def assign_combat_damage(self):
+        """With `attackers` and `blocked_by` set, the turn player divides each multi-blocked attacker's damage through
+        the engine's own step (game.turn._assign_combat_damage_gen); returns at its first decision, or once it's over."""
+        from game.turn import _assign_combat_damage_gen
+        self._start_step(_assign_combat_damage_gen)
+
+    def _start_step(self, step_gen):
         assert not self.state.stack and self.pending is None
-        self._gen = _declare_blockers_gen(self.state)
+        self._gen = step_gen(self.state)
         self.round_over = False
         try:
             next(self._gen)

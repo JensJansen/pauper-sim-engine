@@ -69,7 +69,13 @@ def begin_assign_combat_damage(state, attacker, blockers, power, has_trample, le
     opponent_amount) for combat_damage_step to apply -- NOT passed through
     complete_resolution's *args (a Permanent-keyed dict isn't loggable).
     Only ever opened for 2+ blockers; auto-finishes immediately if power is
-    0 or every blocker's cap is already 0."""
+    0 or every blocker's cap is already 0.
+
+    AUTHORIZED SIMPLIFICATION (D-80; owner, 2026-12-24: the whole split model
+    is fine for now): real 510.1c lets the controller divide the damage among
+    the blockers as they choose, with no cap, so one blocker may be overkilled
+    and another left alive, and a trampler may keep excess on its blockers.
+    Here each blocker is capped at lethal until every blocker is capped."""
     begin_resolution(state, "assign_combat_damage", on_complete,
                      attacker=attacker, blockers=list(blockers), remaining=power, amounts={}, opponent=0,
                      has_trample=has_trample, lethal_by_blocker=dict(lethal_by_blocker))
@@ -89,7 +95,7 @@ def _autoresolve_if_no_choices_left(state):
     instead of asking the agent to spend the remaining points one at a
     time. Trample: the remainder spills to the defending player (702.19b).
 
-    AUTHORIZED SIMPLIFICATION (D-80; owner-approved 2026-08-20), non-trample case: real
+    AUTHORIZED SIMPLIFICATION (D-80, its leftover rule; owner-approved 2026-08-20), non-trample case: real
     Magic still requires that leftover be assigned to a blocking creature
     even though every blocker here is already at its own lethal cap and it
     changes nothing (that blocker is already dead). Rather than model which

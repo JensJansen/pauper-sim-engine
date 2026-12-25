@@ -98,14 +98,14 @@ def _log_target_fizzle(state, card_def, chosen_name_slot):
 # MTG 400.7: a card that changes zones becomes a NEW object. Targeting here
 # captures the exact object, so a flickered/returned permanent or graveyard card
 # correctly makes an old target fizzle.
-# AUTHORIZED SIMPLIFICATION (D-79; owner, 2026-11-09): not modeled is a LINKED
-# ability that deliberately TRACKS an object across a zone change (Adventure,
-# Foretell, "exile, then you may play THIS card") -- the returned object is
-# still new, but the linked ability references it across the change. No card
-# in this pool needs a general link of that kind: impulse draw ("exile, then you
-# may play that card") keeps its own record instead (PlayerState.impulse). Add
-# cross-zone object linkage here (and to GameState.move_card's minting) if a
-# card needing one arrives.
+# Not modeled, because no card in this pool needs it: a LINKED ability that
+# deliberately TRACKS an object across a zone change (Adventure, Foretell,
+# "exile, then you may play THIS card") -- the returned object is still new, but
+# the linked ability references it across the change. Impulse draw ("exile, then
+# you may play that card") keeps its own record instead (PlayerState.impulse).
+# Add cross-zone object linkage here (and to GameState.move_card's minting) if a
+# card needing one arrives. (Once D-79; owner, 2026-12-24: not a deviation, a
+# capability no current card uses.)
 def capture_any_target(state, target):
     """Cast/activation time: lock a resolution.begin_choose_any_target
     descriptor onto a concrete, identity-stable target to carry on the

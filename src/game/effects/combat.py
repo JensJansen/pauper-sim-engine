@@ -199,8 +199,10 @@ def _default_damage_assignment(attacker_facts, blockers, facts_by_id):
     trampler's leftover goes to the player, a non-trampler's leftover
     piles onto the last blocker. Returns (amounts parallel to `blockers`,
     opponent_amount). For a multi-blocked attacker the attacking player's
-    own freely-chosen split (assign_combat_damage resolution) replaces
-    this instead."""
+    own split (assign_combat_damage resolution) replaces this instead.
+    Both cap each blocker at lethal until every blocker is capped, where real
+    510.1c lets the controller divide the damage freely (D-80, an authorized
+    simplification; see begin_assign_combat_damage)."""
     remaining = attacker_facts["power"]
     amounts = [0] * len(blockers)
     deathtouch = attacker_facts["deathtouch"]
@@ -221,7 +223,7 @@ def _default_damage_assignment(attacker_facts, blockers, facts_by_id):
         if attacker_facts["trample"]:
             opponent_amount = remaining
         elif blockers:
-            # AUTHORIZED SIMPLIFICATION (D-80; owner-approved 2026-08-20): real Magic still
+            # AUTHORIZED SIMPLIFICATION (D-80, its leftover rule; owner-approved 2026-08-20): real Magic still
             # requires this dead-letter overkill be assigned to A blocker
             # even though it changes nothing (every blocker here is already
             # at its own lethal cap, so this is strictly cosmetic). Rather

@@ -425,7 +425,7 @@ def test_rooftop_percher():
 
 @XF("D-78")
 def test_rooftop_percher_trigger_whose_only_target_left_does_not_resolve():
-    """D-78, an authorized simplification (REPORT.md). 608.2b: an ability whose targets have all become illegal doesn't
+    """D-78, an unauthorized deviation (REPORT.md). 608.2b: an ability whose targets have all become illegal doesn't
     resolve, so none of its effect happens, the life gain included. The trigger targets the only card in any graveyard,
     which leaves before the trigger resolves (removed here directly): I gain no life. The engine still gains the 3.
     Fails by design."""

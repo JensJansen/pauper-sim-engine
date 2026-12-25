@@ -20,8 +20,8 @@ Judged families (COVERED): pass, lands, casts, graveyard/exile casts, plots, act
 decision buttons and "Choose: X" names of every pending kind (`_pending_labels`), and the Mode/X/Delve cast buttons. Not
 judged here: the combat buttons (A6) and the mana sub-decision rows Produce/Filter/extra taps (A5).
 
-Rules that differ from the real game on purpose are listed in AUTHORIZED / ASSUMPTIONS below. The oracle follows the
-authorized ones (so it does not report them) and reports everything else.
+Rules where the engine differs from the real game are listed in AUTHORIZED / ASSUMPTIONS below. The oracle follows
+both (so it does not report them) and reports everything else.
 """
 import itertools
 import re
@@ -38,9 +38,6 @@ AUTHORIZED = {
     "speculative-float-main-phase-only":
         "Floating mana with nothing to pay for is legal only in the active player's own main phase "
         "(D-75; owner-approved 2026-08-17, drl_env/_actions_mana.py::_mana_timing_legal).",
-    "saruli-supply-excluded":
-        "A mana_extra_choose source (Saruli Caretaker) is never counted as free supply when judging affordability "
-        "(D-82; owner-accepted 2026-08-17, game/mana.py::source_mana_units).",
     "strand-rule":
         "While a payment is open, a mana ability is offered only if the remaining cost can still be paid afterwards "
         "(game/mana.py STRANDING INVARIANT) -- and, for a spell with a non-mana additional cost (sacrifice), only if that cost "
@@ -49,9 +46,15 @@ AUTHORIZED = {
     "no-undo-blocking":
         "Declare-blockers is linearized, one blocker at a time, with no undo (D-76; owner 2026-07-31).",
 }
-# Engine behaviours the oracle mirrors but that are NOT marked authorized in the source. Each is a question for the
-# owner; the oracle follows the engine here so it does not drown real findings in known noise.
-ASSUMPTIONS = {}  # engine behaviours mirrored but not authorized: none open (the strand rule is authorized, see above)
+# Engine behaviours the oracle mirrors but that are NOT authorized: an open question for the owner, or an unauthorized
+# deviation the oracle cannot judge by the real rule yet. The oracle follows the engine here so it does not drown real
+# findings in known noise.
+ASSUMPTIONS = {
+    "saruli-supply-excluded":
+        "A mana_extra_choose source (Saruli Caretaker) is never counted as free supply when judging affordability "
+        "(game/mana.py::source_mana_units). D-82, an unauthorized deviation (owner, 2026-12-24; accepted 2026-08-17). "
+        "Mirrored because the oracle has no real-rule model of Saruli's supply; writing one is part of the fix.",
+}
 
 # Findings: engine behaviours that differ from the real rules and are not authorized. Each is a MODE the oracle can switch
 # on to mimic the engine, so a disagreement can be attributed to a named, owner-visible question rather than hidden.
@@ -210,7 +213,7 @@ def source_alternatives(state, p, exclude=()):
 
 def _source_alternatives(state, p, exclude=()):
     entry = REG.get(p.card_def.effect_id, {})
-    if entry.get("mana_extra_choose") is not None:  # AUTHORIZED saruli-supply-excluded (D-82)
+    if entry.get("mana_extra_choose") is not None:  # ASSUMPTIONS saruli-supply-excluded (D-82, unauthorized)
         return None
     if not source_gate_open(state, p):
         return None

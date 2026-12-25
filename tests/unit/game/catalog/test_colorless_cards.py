@@ -277,11 +277,9 @@ def test_rooftop_percher_etb_partial_fizzle_survivor_only_exiled():
 
 def test_rooftop_percher_etb_all_targets_gone_life_still_gained():
     """All exile targets gone before resolution -- exile does nothing, but
-    life gain still happens.
-    # AUTHORIZED SIMPLIFICATION (D-78; owner, 2026-07-29): the ability never
-    # wholesale-fizzles on all-targets-illegal (strict 608.2b would
-    # counter it, dropping the life gain too); the life gain is
-    # unconditional here."""
+    life gain still happens. Pins the engine's current behavior, the
+    UNAUTHORIZED DEVIATION D-78 (608.2b: the ability should not resolve, so
+    no life); tests/oracle's test of the real rule fails by design."""
     percher = CardDef("Rooftop Percher", CardType.CREATURE, {"generic": 5}, EffectId.ROOFTOP_PERCHER, power=3, toughness=3)
     st = _rp_state()
     z1 = st.new_instance(_mk_gy("Z"))

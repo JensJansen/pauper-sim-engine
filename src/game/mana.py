@@ -531,9 +531,14 @@ def source_mana_units(state, permanent, exclude=()):
     Petal). Counting Saruli as free supply would say two units are available
     where only one is -- Saruli CONSUMES the other creature -- and an
     overcount strands the payment. Deliberately conservative: it can hide a
-    line where Saruli upgrades a mana creature's fixed color into any color
-    (AUTHORIZED SIMPLIFICATION D-82; owner-accepted 2026-08-17, recorded as a known false negative). The agent
-    can still float Saruli by hand in its own main phase and then cast."""
+    line where Saruli upgrades a mana creature's fixed color into any color,
+    so a spell castable only that way is refused. That is an UNAUTHORIZED
+    DEVIATION, D-82: accepted 2026-08-17 as a known false negative; owner,
+    2026-12-24: a strict failure, to be fixed in the next round of unauthorized
+    deviations with extreme caution, since an overcount here strands a payment.
+    The agent can still float Saruli by hand in its own main phase and then cast."""
+    # UNAUTHORIZED DEVIATION (D-82): tappable_for_mana leaves Saruli Caretaker out, so it never counts as supply
+    # here and a spell castable only through it is refused -- recorded 2026-12-24.
     if not tappable_for_mana(state, permanent):
         return ()
     spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("mana")

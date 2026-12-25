@@ -106,7 +106,7 @@ def test_saruli_caretaker_taps_itself_and_another_creature_even_a_summoning_sick
 
 @XF("D-82")
 def test_saruli_caretaker_pays_for_a_spell_in_a_colour_only_it_can_make():
-    """D-82, an authorized simplification (REPORT.md). Saruli's ability is a mana ability like any other (605.1a), so a
+    """D-82, an unauthorized deviation (REPORT.md). Saruli's ability is a mana ability like any other (605.1a), so a
     spell whose colour only Saruli can make is castable: with Saruli and Llanowar Elves, Lightning Bolt's {R} comes from
     Saruli tapping itself and the Elves during the payment (601.2g). The engine never counts Saruli when it judges
     whether a cost can be paid, so it does not offer the cast (floating Saruli's mana first, in my main phase, still

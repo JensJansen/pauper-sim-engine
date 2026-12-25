@@ -34,7 +34,8 @@ attributed to a named finding (mimic modes in `support/action_oracle.py`).
   strand-rule authorization. Regression: `tests/unit/drl_env/test_sac_cost_taps.py`; planted bugs 64-65; no xfail left in A2.
 
 Authorized deviations the oracle follows are listed in `support/action_oracle.AUTHORIZED` (speculative floating only in your
-own main phase, D-75; Saruli excluded from supply, D-82; the strand rule, D-77, owner-accepted 2026-11-12; no-undo blocking, D-76).
+own main phase, D-75; the strand rule, D-77, owner-accepted 2026-11-12; no-undo blocking, D-76). It also mirrors one
+unauthorized deviation, listed in `ASSUMPTIONS`: Saruli excluded from supply (D-82), which it has no real-rule model for yet.
 
 **Observed, not a finding:** the engine has no beginning-of-combat step, so a goaded creature can be tapped by its own
 ability before attackers are declared (real Magic allows that in the beginning-of-combat step).

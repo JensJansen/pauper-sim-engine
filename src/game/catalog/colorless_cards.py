@@ -10,9 +10,10 @@ clause is handled as follows:
   has_creature_type). Its "exile up to two target cards from graveyards" IS
   implemented (rooftop_percher_etb) -- targets chosen from either
   player's graveyard as the ability goes on the stack, exiling every
-  still-present target at resolution; the +3 life is unconditional even
-  if every target has left the graveyard (see that function's own
-  AUTHORIZED SIMPLIFICATION note, D-78).
+  still-present target at resolution; the +3 life is gained even if
+  every chosen target has left the graveyard, where 608.2b would have the
+  ability not resolve at all (D-78, an unauthorized deviation: see that
+  function).
 - Boulderbranch Golem: Prototype ({3}{G} for a 3/3) is implemented as a
   second CardDef (BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF) offered via
   the Omen cast machinery; its ETB life gain is baked per mode (6
@@ -411,11 +412,12 @@ def rooftop_percher_etb(state, permanent):
     ability goes on the stack; the exile fizzles per-target at resolution,
     doing nothing only if all chosen targets have left the graveyard.
 
-    The +3 life is a SEPARATE, non-targeted effect that ALWAYS happens at
-    resolution -- even if the exile fully fizzles.
-    # AUTHORIZED SIMPLIFICATION (D-78; owner, 2026-07-29): the ability never
-    # wholesale-fizzles on all-targets-illegal (strict 608.2b would counter it,
-    # dropping the life gain too); the life gain is unconditional here."""
+    The +3 life is gained at resolution even if every chosen target has
+    left the graveyard. Real 608.2b: an ability whose targets have all
+    become illegal doesn't resolve, so none of it happens, the life gain
+    included (with no target chosen it resolves and gains 3). That is an
+    UNAUTHORIZED DEVIATION, D-78: authorized 2026-07-29; owner, 2026-12-24:
+    a rules violation, fixed in the next round of unauthorized deviations."""
     percher_def = registry.CARD_DEFS["Rooftop Percher"]
     combined = [c for pl in state.players for c in pl.graveyard]  # either player's graveyard
 
@@ -423,7 +425,9 @@ def rooftop_percher_etb(state, permanent):
         captured = list(chosen)  # exact graveyard instances, locked as the ability is put on the stack
 
         def _resolve(state, card_def):
-            gain_life(state, 3)  # unconditional (owner directive)
+            # UNAUTHORIZED DEVIATION (D-78): the life is gained even when every chosen target has left its
+            # graveyard, where the ability should not resolve (608.2b) -- recorded 2026-12-24.
+            gain_life(state, 3)
             survivors = [inst for inst in captured if any(inst in pl.graveyard for pl in state.players)]
             if captured and not survivors:
                 _log_target_fizzle(state, card_def, None)

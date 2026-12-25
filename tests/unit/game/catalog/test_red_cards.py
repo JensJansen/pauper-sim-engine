@@ -516,7 +516,7 @@ def test_goblin_tomb_raider_conditional_static():
 
 
 def test_burning_tree_emissary_etb_adds_rr():
-    """Burning-Tree Emissary: ETB adds {R}{R} to the pool (authorized simplification)."""
+    """Burning-Tree Emissary: ETB adds {R}{R} to the pool (authorized simplification, D-71)."""
     state = GameState(on_the_play=True)
     bte = registry.CARD_DEFS["Burning-Tree Emissary"]
     state.hand = [bte]

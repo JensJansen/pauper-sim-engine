@@ -12,7 +12,7 @@ clause is handled as follows:
   player's graveyard as the ability goes on the stack, exiling every
   still-present target at resolution; the +3 life is unconditional even
   if every target has left the graveyard (see that function's own
-  AUTHORIZED SIMPLIFICATION note).
+  AUTHORIZED SIMPLIFICATION note, D-78).
 - Boulderbranch Golem: Prototype ({3}{G} for a 3/3) is implemented as a
   second CardDef (BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF) offered via
   the Omen cast machinery; its ETB life gain is baked per mode (6
@@ -413,7 +413,7 @@ def rooftop_percher_etb(state, permanent):
 
     The +3 life is a SEPARATE, non-targeted effect that ALWAYS happens at
     resolution -- even if the exile fully fizzles.
-    # AUTHORIZED SIMPLIFICATION (owner, 2026-07-29): the ability never
+    # AUTHORIZED SIMPLIFICATION (D-78; owner, 2026-07-29): the ability never
     # wholesale-fizzles on all-targets-illegal (strict 608.2b would counter it,
     # dropping the life gain too); the life gain is unconditional here."""
     percher_def = registry.CARD_DEFS["Rooftop Percher"]

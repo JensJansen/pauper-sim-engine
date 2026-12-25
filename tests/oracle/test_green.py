@@ -4,6 +4,7 @@ engine deviates (REPORT.md)."""
 import pytest
 
 from game.effects.stats import has_haste
+from game.effects.tokens import SKELETON_TOKEN_CARD_DEF, create_token
 from game.turn import Phase
 from oracle.harness import Game, seat
 
@@ -76,7 +77,7 @@ def test_wall_of_roots_no_tap_once_per_turn_and_summoning_sick_ok():
 
 def test_wall_of_roots_again_on_the_opponents_turn():
     """'Once each turn': used on my turn, it can be used again during the opponent's turn (here to pay for an instant:
-    floating mana outside my own main phase is an authorized simplification)."""
+    floating mana outside my own main phase is an authorized simplification, D-75)."""
     g = Game(me=seat(bf=["Wall of Roots", ("Plains", T)], hand=["Crop Rotation"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
     g.do("Tap Wall of Roots")
     g.state.players[0].mana_pool.clear()
@@ -101,6 +102,17 @@ def test_saruli_caretaker_taps_itself_and_another_creature_even_a_summoning_sick
     assert g.me.mana_pool == {"B": 1} and g.perm("Saruli Caretaker").tapped and g.perm("Llanowar Elves").tapped
     assert not Game(me=seat(bf=["Saruli Caretaker"])).can("Tap Saruli Caretaker")  # no other creature
     assert not Game(me=seat(bf=[("Saruli Caretaker", {"sick": True}), "Llanowar Elves"])).can("Tap Saruli Caretaker")
+
+
+@XF("D-82")
+def test_saruli_caretaker_pays_for_a_spell_in_a_colour_only_it_can_make():
+    """D-82, an authorized simplification (REPORT.md). Saruli's ability is a mana ability like any other (605.1a), so a
+    spell whose colour only Saruli can make is castable: with Saruli and Llanowar Elves, Lightning Bolt's {R} comes from
+    Saruli tapping itself and the Elves during the payment (601.2g). The engine never counts Saruli when it judges
+    whether a cost can be paid, so it does not offer the cast (floating Saruli's mana first, in my main phase, still
+    works). Fails by design."""
+    g = Game(me=seat(bf=["Saruli Caretaker", "Llanowar Elves"], hand=["Lightning Bolt"]))
+    assert g.can("Cast Lightning Bolt"), "D-82: Saruli is the only source of {R}"
 
 
 # ---------------------------------------------------------------- Wellwisher / Timberwatch Elf
@@ -922,6 +934,25 @@ def test_undercity_is_completed_only_once_its_last_room_ability_left_the_stack()
     assert g.stack_names() == ["Undercity"] and g.me.dungeon_room == "Throne of the Dead Three"
     g.resolve("Choose: Llanowar Elves")
     assert g.perm("Llanowar Elves").counters["+1/+1"] == 3 and g.me.dungeon_room is None
+
+
+@XF("D-76")
+def test_a_lone_block_on_a_menace_attacker_is_not_final():
+    """D-76, an authorized simplification (REPORT.md). Declaring blockers is one action (509.1); a declaration that
+    breaks a blocking restriction is illegal, so it is taken back and the defender declares again. The Undercity's
+    Catacombs Skeleton has menace ("can't be blocked except by two or more creatures"). The opponent attacks with it and
+    a Guttersnipe; my only creature, a Guttersnipe, alone on the Skeleton is not a legal declaration, so I can still
+    have it block their Guttersnipe instead. The engine commits each blocker as it is picked, with no undo: the
+    declaration ends there, and the lone block is dropped at combat damage, so my Guttersnipe blocks nothing. Fails by
+    design."""
+    g = Game(me=seat(bf=["Guttersnipe"]), opp=seat(bf=["Guttersnipe"]), active=1, phase=Phase.DECLARE_BLOCKERS)
+    skeleton = create_token(g.state, SKELETON_TOKEN_CARD_DEF)  # the opponent's: they are the turn player
+    skeleton.summoning_sick = False
+    g.opp.attackers = [skeleton, g.opp_perm("Guttersnipe")]
+    g.declare_blockers()
+    g.do("Assign Blocker: Guttersnipe (slot 1)")
+    g.pick(skeleton)
+    assert g.pending == "declare_blockers", "D-76: an illegal declaration is not final"
 
 
 def test_eldrazi_spawn_offered_during_an_open_payment():

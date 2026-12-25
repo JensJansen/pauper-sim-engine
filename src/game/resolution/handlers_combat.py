@@ -89,7 +89,7 @@ def _autoresolve_if_no_choices_left(state):
     instead of asking the agent to spend the remaining points one at a
     time. Trample: the remainder spills to the defending player (702.19b).
 
-    RULES EXCEPTION (owner-approved 2026-08-20), non-trample case: real
+    AUTHORIZED SIMPLIFICATION (D-80; owner-approved 2026-08-20), non-trample case: real
     Magic still requires that leftover be assigned to a blocking creature
     even though every blocker here is already at its own lethal cap and it
     changes nothing (that blocker is already dead). Rather than model which

@@ -4,7 +4,10 @@ that (601.2i: "whenever you cast" triggers). No mana ability may be activated wh
 An activated ability follows the same order (602.2b, D-47)."""
 import pytest
 
+from game.turn import Phase
 from oracle.harness import Game, seat
+
+XF = pytest.mark.deviation
 
 
 def _choosing_targets_unpaid(g):
@@ -219,3 +222,29 @@ def test_a_copy_of_a_spell_on_the_stack_may_be_put_back():  # D-55
     g.cast("Cast Brainstorm")
     g.resolve()
     assert g.pending == "put_on_top" and "Choose: Lightning Bolt" in g.labels(), g.labels()
+
+
+# ---------------------------------------------------------------- when a mana ability may be activated
+@XF("D-75")
+def test_a_mana_ability_may_be_activated_with_nothing_to_pay_whenever_its_controller_has_priority():
+    """D-75, an authorized simplification (REPORT.md). 605.3a: a player may activate a mana ability whenever they have
+    priority, with or without a cost to pay. In my own upkeep, holding priority with an empty stack, I may tap my
+    Mountain for {R}. The engine allows floating mana with nothing to pay only in the active player's own main phase.
+    Fails by design."""
+    g = Game(me=seat(bf=["Mountain"]), phase=Phase.UPKEEP)
+    assert g.can("Tap Mountain"), "D-75: a mana ability with nothing to pay, outside my main phase"
+    g.do("Tap Mountain")
+    assert g.me.mana_pool == {"R": 1}
+
+
+@XF("D-77")
+def test_a_payment_may_tap_a_source_for_a_colour_the_cost_cannot_use():
+    """D-77, an authorized simplification (REPORT.md). 601.2g: while paying, the player may activate any mana ability,
+    whether or not its mana can pay the cost; if the cost then cannot be paid, the cast is illegal and the game returns
+    to the moment before it began. Paying Lightning Bolt's {R} with Jagged Barrens ("{T}: Add {B} or {R}") as my only
+    source, I may tap it for {B}. The engine offers only the tap that keeps the payment finishable. Fails by design."""
+    g = Game(me=seat(bf=["Jagged Barrens"], hand=["Lightning Bolt"]))
+    g.do("Cast Lightning Bolt")
+    g.choose("Target any: opponent")
+    assert g.paying()
+    assert g.can("Tap Jagged Barrens for B"), "D-77: a tap whose mana the cost cannot use"

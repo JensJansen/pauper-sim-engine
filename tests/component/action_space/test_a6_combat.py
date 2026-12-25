@@ -14,7 +14,7 @@ Random boards of REAL creatures (every creature in the card pool is sampled, eva
        enforce_menace, as the engine does.)
   A6c  combat damage among several blockers: a depth-first search over every assignment reaches EXACTLY the splits the
        owner-approved model allows (each blocker up to its lethal cap, never more before all are capped; leftover to the
-       player with trample, else onto the last blocker).
+       player with trample, else onto the last blocker: D-80).
 
 Shared with the engine (listed so the oracle is not mistaken for more than it is): keyword lookup (`stats.has_keyword`,
 which folds in Auras and until-end-of-turn effects) and permanent power/toughness.

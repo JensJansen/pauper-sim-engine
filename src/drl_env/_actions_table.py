@@ -913,7 +913,7 @@ def build_action_table(decklist, registry, token_card_defs=(),
     # resolution is pending -- see _assign_blocker_legal). "Done blocking"
     # is the explicit action that closes the consult, same "Done" precedent
     # as scry/surveil's own keep-then-order decomposition.
-    # AUTHORIZED SIMPLIFICATION (owner, 2026-07-31): no undo (no "Unassign
+    # AUTHORIZED SIMPLIFICATION (D-76; owner, 2026-07-31): no undo (no "Unassign
     # Blocker" action) -- once committed, a blocker stays committed until Done. Real
     # Magic's declare-blockers is a single simultaneous action (509.1); this
     # engine linearizes it into one-creature-at-a-time picks with no way

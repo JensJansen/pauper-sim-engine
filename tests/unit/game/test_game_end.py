@@ -68,7 +68,7 @@ def test_the_final_effect_finishes_resolving_before_the_game_ends():
 
     push_ability_to_stack(state, BURN, _lethal_then_more)
     late, ended = _drive(state, [None, None, None, None])
-    assert steps == ["rest of the same effect"]  # owner-approved: the effect in progress completes
+    assert steps == ["rest of the same effect"]  # owner-approved (D-73): the effect in progress completes
     assert state.winner == 0 and ended and late == 0
 
 

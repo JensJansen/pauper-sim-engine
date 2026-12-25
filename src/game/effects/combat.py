@@ -221,7 +221,7 @@ def _default_damage_assignment(attacker_facts, blockers, facts_by_id):
         if attacker_facts["trample"]:
             opponent_amount = remaining
         elif blockers:
-            # RULES EXCEPTION (owner-approved 2026-08-20): real Magic still
+            # AUTHORIZED SIMPLIFICATION (D-80; owner-approved 2026-08-20): real Magic still
             # requires this dead-letter overkill be assigned to A blocker
             # even though it changes nothing (every blocker here is already
             # at its own lethal cap, so this is strictly cosmetic). Rather
@@ -409,7 +409,7 @@ def menace_block_incomplete(state):
     an illegal block declaration (509.1c: 0 or 2+, never 1). drl_env
     forbids the defender from finishing ("Done blocking") while this
     holds -- declaration-time enforcement, not a post-hoc correction. No
-    undo exists (the AUTHORIZED SIMPLIFICATION in drl_env/_actions_table.py),
+    undo exists (D-76, the AUTHORIZED SIMPLIFICATION in drl_env/_actions_table.py),
     so the only way forward once a menace attacker has one committed
     blocker is to add a second.
 

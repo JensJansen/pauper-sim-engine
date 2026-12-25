@@ -71,7 +71,7 @@ RED_CARD_CATALOG = {
         "Goblin Tomb Raider", CardType.CREATURE, {"R": 1}, EffectId.GOBLIN_TOMB_RAIDER, power=1, toughness=2,
         subtypes=("Goblin", "Pirate"),
     ),
-    # AUTHORIZED SIMPLIFICATION (owner, 2026-07-31): {R/G}{R/G} -- modeled
+    # AUTHORIZED SIMPLIFICATION (D-71; owner, 2026-07-31): {R/G}{R/G} -- modeled
     # {R}{R}: the green half is unreachable in mono_red_rally (no green
     # source). Same deviation as Slippery Bogle's {G/U}->{G}
     # (multicolor_cards.py's own module docstring; real cost per Scryfall).
@@ -180,7 +180,7 @@ def _goblin_tomb_raider_controls_artifact(state, permanent):
 
 
 def burning_tree_emissary_etb(state):
-    """Real card adds {R}{G}. AUTHORIZED SIMPLIFICATION (owner, 2026-08-02):
+    """Real card adds {R}{G}. AUTHORIZED SIMPLIFICATION (D-71; owner, 2026-08-02):
     adds {R}{R} instead -- mono_red_rally has no green source/sink for the G."""
     float_mana(state, ["R", "R"])
     state.log_event("mana_tap", permanent=("Burning-Tree Emissary", None), mode="etb", produced=["R", "R"])

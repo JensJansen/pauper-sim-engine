@@ -37,7 +37,7 @@ def test_build_fixed_action_table_basic():
     assert not any(name.startswith(_TARGETING_PREFIXES) for name in fixed_names), (
         "fixed table must contain zero targeting actions"
     )
-    # NO-UNDO POLICY tripwire (the AUTHORIZED SIMPLIFICATION in
+    # NO-UNDO POLICY tripwire (D-76, the AUTHORIZED SIMPLIFICATION in
     # drl_env/_actions_table.py): the engine must never
     # expose an action letting the agent reconsider/reverse an earlier
     # commitment -- an "Unassign Blocker" action would let the agent cycle

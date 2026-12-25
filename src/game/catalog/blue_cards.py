@@ -46,7 +46,7 @@ BLUE_CARD_CATALOG = {
     "Counterspell": CardDef("Counterspell", CardType.INSTANT, {"U": 2}, EffectId.COUNTERSPELL),
     "Dispel": CardDef("Dispel", CardType.INSTANT, {"U": 1}, EffectId.DISPEL),
     "Spell Pierce": CardDef("Spell Pierce", CardType.INSTANT, {"U": 1}, EffectId.SPELL_PIERCE),
-    # AUTHORIZED SIMPLIFICATION (owner, 2026-07-31): {1}{U/R} -- modeled
+    # AUTHORIZED SIMPLIFICATION (D-71; owner, 2026-07-31): {1}{U/R} -- modeled
     # {1}{U}: the hybrid's red half is unreachable in dmir_terror (a U/B deck
     # with no red source). Same deviation as Slippery Bogle's {G/U}->{G}
     # (multicolor_cards.py's own module docstring; real cost per Scryfall).

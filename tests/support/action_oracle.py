@@ -37,17 +37,17 @@ POOL = COLORS + ("C",)
 AUTHORIZED = {
     "speculative-float-main-phase-only":
         "Floating mana with nothing to pay for is legal only in the active player's own main phase "
-        "(owner-approved 2026-08-17, drl_env/_actions_mana.py::_mana_timing_legal).",
+        "(D-75; owner-approved 2026-08-17, drl_env/_actions_mana.py::_mana_timing_legal).",
     "saruli-supply-excluded":
         "A mana_extra_choose source (Saruli Caretaker) is never counted as free supply when judging affordability "
-        "(owner-accepted 2026-08-17, game/mana.py::source_mana_units).",
+        "(D-82; owner-accepted 2026-08-17, game/mana.py::source_mana_units).",
     "strand-rule":
         "While a payment is open, a mana ability is offered only if the remaining cost can still be paid afterwards "
         "(game/mana.py STRANDING INVARIANT) -- and, for a spell with a non-mana additional cost (sacrifice), only if that cost "
         "stays payable (a Lotus Petal / Treasure that is the only fodder is not offered). Real Magic lets you tap for the wrong "
-        "color and rewinds (732) (owner-accepted 2026-11-12; the sacrifice extension is the sac-cost-fizzle fix).",
+        "color and rewinds (732) (D-77; owner-accepted 2026-11-12; the sacrifice extension is the sac-cost-fizzle fix).",
     "no-undo-blocking":
-        "Declare-blockers is linearized, one blocker at a time, with no undo (owner 2026-07-31).",
+        "Declare-blockers is linearized, one blocker at a time, with no undo (D-76; owner 2026-07-31).",
 }
 # Engine behaviours the oracle mirrors but that are NOT marked authorized in the source. Each is a question for the
 # owner; the oracle follows the engine here so it does not drown real findings in known noise.
@@ -210,7 +210,7 @@ def source_alternatives(state, p, exclude=()):
 
 def _source_alternatives(state, p, exclude=()):
     entry = REG.get(p.card_def.effect_id, {})
-    if entry.get("mana_extra_choose") is not None:  # AUTHORIZED saruli-supply-excluded
+    if entry.get("mana_extra_choose") is not None:  # AUTHORIZED saruli-supply-excluded (D-82)
         return None
     if not source_gate_open(state, p):
         return None

@@ -11,8 +11,8 @@ cast-then-pay.
 Two rules cut across every entry point here:
   _mana_timing_legal   WHEN a mana ability may be activated at all -- during a
                        payment (faithful, any phase), or speculatively in the
-                       active player's own main phase (the one AUTHORIZED
-                       SIMPLIFICATION). Never mid-cast before 601.2f.
+                       active player's own main phase (AUTHORIZED SIMPLIFICATION D-75, widened by D-41;
+                       REPORT.md). Never mid-cast before 601.2f.
   payment_survives     WHETHER this specific activation would leave an open
                        payment finishable (and the spell's own sacrifice-style
                        extra cost still payable: _tap_survives). See game.mana's STRANDING INVARIANT:
@@ -49,7 +49,7 @@ def _mana_timing_legal(state):
          runs in: announce, then tap for what the cost turned out to be.
       2. SPECULATIVE floating, with nothing to pay for.
 
-    # AUTHORIZED SIMPLIFICATION (owner-approved 2026-08-17): window 2 is
+    # AUTHORIZED SIMPLIFICATION (D-75; owner-approved 2026-08-17): window 2 is
     # restricted to the active player's own main phase. Real Magic allows
     # floating in any step or phase in which you have priority. The restriction
     # costs very little in practice -- holding mana up is leaving lands
@@ -62,7 +62,7 @@ def _mana_timing_legal(state):
     # point used to carry (its own separate authorized simplification, added
     # 2026-08-10 so floated mana could not dodge the burn signal in cleanup):
     # cleanup is not a main phase, and no payment is open there, so both
-    # windows already exclude it and the special case is gone.
+    # windows already exclude it (D-75) and the special case is gone.
     #
     # AUTHORIZED SIMPLIFICATION (owner-approved 2026-12-23, tests/oracle/
     # REPORT.md D-41): window 2 is also open while a NON-payment decision of a

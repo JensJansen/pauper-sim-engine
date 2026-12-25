@@ -94,7 +94,7 @@ class Permanent(CardInstance):
         # dict[str counter-kind -> int count], e.g. {"+1/+1": 2}. Kind
         # strings are card-text-shaped ("+1/+1", Pinnacle Kill-Ship's
         # "charge").
-        # AUTHORIZED SIMPLIFICATION (owner, 2026-11-09): +1/+1-vs--1/-1
+        # AUTHORIZED SIMPLIFICATION (D-81; owner, 2026-11-09): +1/+1-vs--1/-1
         # annihilation (122.3) is not modeled -- no card here ever puts both
         # kinds on one permanent. Revisit if a -1/-1-counter card arrives.
         self.counters = {}
@@ -484,11 +484,12 @@ class GameState:
         # (after the real end-step priority round and cleanup_step's
         # hand-size discard have both started -- see _run_turn_gen's own
         # handling). Rule 514.3: normally no player receives priority at all
-        # during cleanup. AUTHORIZED SIMPLIFICATION (owner-approved
-        # 2026-08-10): this flag additionally revokes gate-free mana
-        # abilities' own real-rules any-window legality (605.1a/605.3b --
-        # see drl_env._actions_mana's own gate on it) specifically while
-        # True, so nothing can float new mana during cleanup at all. Kept as
+        # during cleanup. No mana can be floated during cleanup here, but not
+        # through this flag any more: the 2026-08-10 simplification that gated
+        # mana abilities on it is now part of D-75 (drl_env._actions_mana.
+        # _mana_timing_legal: speculative floating only in the active player's
+        # own main phase, and no payment is open during cleanup), and no engine
+        # code reads the flag now (tests do). Kept as
         # a dedicated flag rather than a Phase.CLEANUP enum value (which
         # would change len(game.turn.Phase) and silently break every
         # existing checkpoint's rl.model.deck.SCALAR_FEATURE_DIM / rl.decision.agent's own

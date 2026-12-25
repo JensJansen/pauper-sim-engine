@@ -207,7 +207,7 @@ def begin_scry_surveil(state, kind, n, on_complete):
     dispose for each in turn, then -- if 2+ were kept -- the order to put
     them back in. Kept cards return to the library top in that order;
     disposed cards go to the library bottom in random order (kind="scry",
-    an authorized simplification: see _finish_scry_surveil) or the
+    an authorized simplification, D-63: see _finish_scry_surveil) or the
     graveyard (kind="surveil")."""
     revealed = state.library[:n]
     del state.library[:n]

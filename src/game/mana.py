@@ -17,7 +17,7 @@ finished:
   2. every action taken while a payment is open is legal only if the payment
      is still completable afterwards (drl_env's own gates call back into
      can_pay for this).
-# AUTHORIZED SIMPLIFICATION: (2) is a deviation from real Magic, which lets a
+# AUTHORIZED SIMPLIFICATION (D-77): (2) is a deviation from real Magic, which lets a
 # player tap a source for the wrong color and rewinds the illegal payment (732)
 # -- approved by the repo owner 2026-11-12 (recorded as accepted; it is what makes
 # "no undo" safe). tests/component/action_space/ treats it as authorized.
@@ -532,7 +532,7 @@ def source_mana_units(state, permanent, exclude=()):
     where only one is -- Saruli CONSUMES the other creature -- and an
     overcount strands the payment. Deliberately conservative: it can hide a
     line where Saruli upgrades a mana creature's fixed color into any color
-    (owner-accepted 2026-08-17, recorded as a known false negative). The agent
+    (AUTHORIZED SIMPLIFICATION D-82; owner-accepted 2026-08-17, recorded as a known false negative). The agent
     can still float Saruli by hand in its own main phase and then cast."""
     if not tappable_for_mana(state, permanent):
         return ()

@@ -423,6 +423,22 @@ def test_rooftop_percher():
     assert g.gy_names() == [] and g.gy_names(1) == ["Lightning Bolt"]
 
 
+@XF("D-78")
+def test_rooftop_percher_trigger_whose_only_target_left_does_not_resolve():
+    """D-78, an authorized simplification (REPORT.md). 608.2b: an ability whose targets have all become illegal doesn't
+    resolve, so none of its effect happens, the life gain included. The trigger targets the only card in any graveyard,
+    which leaves before the trigger resolves (removed here directly): I gain no life. The engine still gains the 3.
+    Fails by design."""
+    g = Game(me=seat(bf=["Island"] * 5, hand=["Rooftop Percher"]), opp=seat(gy=["Rancor"]))
+    g.cast("Cast Rooftop Percher")
+    g.resolve()
+    g.pick(g.gy_card("Rancor", 1))
+    assert g.stack_names() == ["Rooftop Percher"]  # the trigger, its target chosen
+    g.opp.graveyard.clear()
+    g.resolve()
+    assert g.me.life_total == 20, "D-78: the trigger has no legal target left"
+
+
 # ---------------------------------------------------------------- Boulderbranch Golem
 # "Prototype {3}{G} — 3/3 / When this creature enters, you gain life equal to its power."  {7} 6/5.
 def test_boulderbranch_golem_both_casts():

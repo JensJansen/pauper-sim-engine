@@ -3,8 +3,9 @@
 Every test here asks the engine the same question the agent asks: which rows of the action table are legal right
 now (`drl_env.legal_action_mask` over a full table built for the cards in play, with the opponent rows included), and
 which pointer targets (`action_bridge.pointer_legal_mask`). Actions go through `game.turn._run_priority_round_gen`, the
-real priority loop, so the stack, priority passing, state-based actions and trigger promotion are all the engine's
-own. Nothing here re-implements a rule.
+real priority loop (blocks through `game.turn._declare_blockers_gen`, the real declare-blockers step), so the stack,
+priority passing, state-based actions and trigger promotion are all the engine's own. Nothing here re-implements a
+rule.
 
     g = Game(me=seat(bf=["Mountain"], hand=["Lightning Bolt"]), opp=seat(bf=["Kitchen Imp"]))
     assert g.can("Cast Lightning Bolt")
@@ -304,6 +305,18 @@ class Game:
         assert not self.state.stack and self.pending is None
         self.state.phase = phase
         self._start_round()
+
+    def declare_blockers(self):
+        """With the turn player's `attackers` set, the other player declares blockers through the engine's own step
+        (game.turn._declare_blockers_gen); returns at its first decision, or once the step is over."""
+        from game.turn import _declare_blockers_gen
+        assert not self.state.stack and self.pending is None
+        self._gen = _declare_blockers_gen(self.state)
+        self.round_over = False
+        try:
+            next(self._gen)
+        except StopIteration:
+            self.round_over = True
 
     def as_opponent_priority(self):
         """With something on the stack, pass once so the opponent holds priority (to respond)."""

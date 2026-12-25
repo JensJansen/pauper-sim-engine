@@ -152,7 +152,7 @@ def test_multi_blocker_trample_spills_to_player_automatically_once_every_blocker
 
 
 def test_multi_blocker_non_trample_excess_piles_onto_last_blocker_when_all_are_capped():
-    # RULES EXCEPTION (owner-approved 2026-08-20): without trample, real
+    # AUTHORIZED SIMPLIFICATION (D-80; owner-approved 2026-08-20): without trample, real
     # Magic still requires leftover combat damage be assigned to a blocking
     # creature even once every blocker is already at its own lethal cap --
     # it just does nothing further (that blocker is already dead). Rather

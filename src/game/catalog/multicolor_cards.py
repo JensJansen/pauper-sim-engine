@@ -5,7 +5,7 @@ Sneaky Snacker costs {U}{B}: castable whenever that mana is there, though
 the decks that play it mostly discard it and let its on_draw_count
 trigger return it.
 
-AUTHORIZED SIMPLIFICATION (owner, 2026-07-31): Slippery Bogle's real cost is
+AUTHORIZED SIMPLIFICATION (D-71; owner, 2026-07-31): Slippery Bogle's real cost is
 the hybrid {G/U} -- multicolor for color identity purposes (a hybrid symbol
 counts as both colors), same reasoning that puts it here rather than
 green_cards.py despite boggles.txt never touching blue. cast_cost below is

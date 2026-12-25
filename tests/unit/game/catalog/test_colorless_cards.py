@@ -278,7 +278,7 @@ def test_rooftop_percher_etb_partial_fizzle_survivor_only_exiled():
 def test_rooftop_percher_etb_all_targets_gone_life_still_gained():
     """All exile targets gone before resolution -- exile does nothing, but
     life gain still happens.
-    # AUTHORIZED SIMPLIFICATION (owner, 2026-07-29): the ability never
+    # AUTHORIZED SIMPLIFICATION (D-78; owner, 2026-07-29): the ability never
     # wholesale-fizzles on all-targets-illegal (strict 608.2b would
     # counter it, dropping the life gain too); the life gain is
     # unconditional here."""

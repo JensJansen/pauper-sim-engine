@@ -364,7 +364,7 @@ def test_burning_tree_emissary_etb_adds_two_mana_authorized_RR():
     g.cast("Cast Burning-Tree Emissary")
     g.resolve()
     assert g.perm("Burning-Tree Emissary") is not None
-    assert g.me.mana_pool == {"R": 2}  # AUTHORIZED SIMPLIFICATION (red_cards.py, 2026-08-02): {R}{R} not {R}{G}
+    assert g.me.mana_pool == {"R": 2}  # AUTHORIZED SIMPLIFICATION (D-71; red_cards.py, 2026-08-02): {R}{R} not {R}{G}
     assert g.can("Cast Lightning Bolt")
 
 

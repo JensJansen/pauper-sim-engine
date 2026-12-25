@@ -103,7 +103,7 @@ filter (Conduit Pylons, Barrels of Blasting Jelly, Chromatic Star: "{1}: Add
 one mana of any colour") is a mana ability too, so it counts: the solver tries
 each filter unused or used on each distinct input (`game.mana.Filter`).
 
-**Stranding invariant.** A payment can't be abandoned, so any action taken
+**Stranding invariant** (AUTHORIZED SIMPLIFICATION D-77). A payment can't be abandoned, so any action taken
 mid-payment that reduces available mana is gated on the payment surviving
 it. A dual-colour source counts as one unit until tapped, so tapping it for
 the wrong colour can strand a payment; filters and cost-paid mana sources
@@ -127,14 +127,14 @@ Makeshift Munitions may sacrifice its own target, and then fizzles (608.2b).
 Mana abilities are illegal for the whole of an in-flight cast or activation
 outside its own mana payment (no player receives priority during 601.2).
 
-> **AUTHORIZED SIMPLIFICATION** (owner-approved 2026-08-17). Speculative
+> **AUTHORIZED SIMPLIFICATION** (D-75; owner-approved 2026-08-17). Speculative
 > floating — a mana ability activated with no payment open — is restricted
 > to the active player's own main phase, instead of any priority window as
 > in real Magic. Low cost in practice: holding mana up just means leaving
 > lands untapped, and paying for an instant on the opponent's turn goes
 > through the payment window anyway.
 
-> **AUTHORIZED SIMPLIFICATION** (owner-approved 2026-12-23). In that main
+> **AUTHORIZED SIMPLIFICATION** (D-41; owner-approved 2026-12-23). In that main
 > phase a mana ability is also legal while a resolving spell or ability waits
 > on a non-payment decision (a scry, a search, Rakdos Carnarium's
 > return-a-land choice); real Magic gives no window during a resolution

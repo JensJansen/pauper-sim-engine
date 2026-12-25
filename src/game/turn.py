@@ -563,12 +563,12 @@ def _run_turn_gen(state, combat_enabled=False):
                     return
 
                 # Normally no player receives priority at all during
-                # cleanup (514.3). AUTHORIZED SIMPLIFICATION (owner-
-                # approved 2026-08-10): gate-free mana abilities (605.1a/
-                # 605.3b -- legal in ANY OTHER priority window) are
-                # additionally revoked for this whole cleanup portion, via
-                # state.in_cleanup (see its own docstring) -- real Magic
-                # wouldn't revoke them, but nothing here needs to float
+                # cleanup (514.3). Mana abilities stay closed for this whole
+                # cleanup portion: the 2026-08-10 simplification that revoked
+                # them via state.in_cleanup is now part of D-75 (no speculative
+                # floating outside the active player's own main phase, and no
+                # payment is open here), so the flag itself gates nothing (see
+                # its own docstring). Nothing here needs to float
                 # mana it can never spend, and doing so was exactly what
                 # let mana burnt during cleanup dodge the dense mana-burn
                 # reward signal (rl.rewards.with_dense_mana_burn_penalty)

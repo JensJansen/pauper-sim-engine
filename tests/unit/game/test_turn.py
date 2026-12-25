@@ -633,7 +633,7 @@ def test_mana_floated_in_real_end_step_swept_same_turn():
 
 
 def test_speculative_mana_ability_is_main_phase_only():
-    # AUTHORIZED SIMPLIFICATION (owner-approved 2026-08-17, see
+    # AUTHORIZED SIMPLIFICATION (D-75; owner-approved 2026-08-17, see
     # drl_env._actions_mana._mana_timing_legal): SPECULATIVE floating -- a mana
     # ability activated with no payment open -- is restricted to the active
     # player's own main phase. Real 605.1a/605.3b allows it in any priority

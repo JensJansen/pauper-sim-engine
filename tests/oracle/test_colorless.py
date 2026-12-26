@@ -346,6 +346,21 @@ def test_chromatic_star_mana_and_draw():
     assert g.hand_names() == ["Plains"]
 
 
+def test_chromatic_stars_draw_trigger_waits_for_its_mana_ability_to_finish():
+    """605.3b: a mana ability resolves at once, and no player receives priority until it has; Chromatic Star's draw
+    trigger, from the sacrifice that pays for it, goes on the stack only once its colour is chosen (603.3). D-87, fixed
+    on memory-record (owner, 2026-12-25)."""
+    g = Game(me=seat(bf=["Chromatic Star", "Island"], library=["Plains"]))
+    g.do("Tap Island")
+    g.do("Filter Chromatic Star, paying U")
+    assert g.state.active_mana_subdecision is not None and g.gy_names() == ["Chromatic Star"]
+    assert g.stack_names() == [] and len(g.me.trigger_queue) == 1
+    g.do("Produce R")
+    assert g.stack_names() == ["Chromatic Star"] and g.me.mana_pool == {"R": 1} and g.me.trigger_queue == []
+    g.resolve()
+    assert g.hand_names() == ["Plains"]
+
+
 def test_chromatic_star_draws_when_destroyed_too():
     g = Game(me=seat(bf=["Mountain", "Chromatic Star", "Krark-Clan Shaman"], library=["Plains"]))
     g.activate("Activate Krark-Clan Shaman (sweep)", g.perm("Chromatic Star"))
@@ -498,6 +513,57 @@ def test_maelstrom_colossus_cascade_into_a_free_spell():
     g.resolve()
     assert g.opp.life_total == 17 and g.perm("Maelstrom Colossus") is not None
     assert sorted(g.lib_names()) == ["Forest", "Plains"] and g.lib_names()[0] == "Forest"  # Plains bottomed
+
+
+@XF("D-92")
+def test_maelstrom_colossus_may_cascade_into_a_prototyped_boulderbranch_golem():
+    """D-92, open (REPORT.md). Cascade casts the hit without paying its mana cost, and prototype is not an alternative
+    cost, so a prototype card cast that way may be cast prototyped (702.160): Boulderbranch Golem (mana value 7, under
+    the Colossus's 8) may come in as its 3/3 prototype. The engine offers only its plain cast. Fails by design."""
+    g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus"], library=["Boulderbranch Golem", "Forest"]))
+    g.cast("Cast Maelstrom Colossus")
+    g.resolve()  # the cascade trigger, to its may-cast
+    assert g.pending is not None
+    assert any("prototype" in label.lower() for label in g.labels()), "D-92: cascade offers no prototyped cast"
+
+
+def test_maelstrom_colossus_cascade_bottoms_the_rest_once_the_hit_is_cast():
+    """702.85a: "You may cast it without paying its mana cost. Then put all cards exiled this way that weren't cast on
+    the bottom of your library in a random order." While the hit is being cast (its target being chosen), the other
+    exiled card is not yet on the bottom; it goes there once the cast is complete. D-86, fixed on memory-record (owner,
+    2026-12-25)."""
+    g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus"], library=["Plains", "Lightning Bolt", "Forest"]))
+    g.cast("Cast Maelstrom Colossus")
+    g.resolve("Cast (may)")
+    assert g.pending == "choose_any_target" and g.lib_names() == ["Forest"]
+    g.choose("Target any: opponent")
+    assert g.lib_names() == ["Forest", "Plains"] and g.stack_names() == ["Maelstrom Colossus", "Lightning Bolt"]
+
+
+def test_maelstrom_colossus_cascade_exiles_the_cards_until_the_rest_go_to_the_bottom():
+    """702.85a: cascade exiles the cards (face up, 406.3); the hit is cast from exile, and the rest are put on the
+    bottom from exile once that cast is complete. So while the may-cast is asked they are all in exile, and while the
+    hit is cast the rest still are; the hit never passes through the hand, whose own Lightning Bolt stays there. D-90,
+    fixed on memory-record (coordinator, 2026-12-26)."""
+    g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus", "Lightning Bolt"],
+                     library=["Plains", "Lightning Bolt", "Forest"]))
+    g.cast("Cast Maelstrom Colossus")
+    while g.pending is None:
+        g.pass_()  # the cascade trigger resolves
+    assert g.pending == "may_cast" and g.exile_names() == ["Plains", "Lightning Bolt"] and g.lib_names() == ["Forest"]
+    assert g.hand_names() == ["Lightning Bolt"]
+    g.choose("Cast (may)")
+    assert g.pending == "choose_any_target" and "Plains" in g.exile_names() and g.hand_names() == ["Lightning Bolt"]
+    g.choose("Target any: opponent")
+    assert g.stack_names() == ["Maelstrom Colossus", "Lightning Bolt"] and g.exile_names() == []
+    assert g.hand_names() == ["Lightning Bolt"] and g.lib_names() == ["Forest", "Plains"]
+
+
+def test_maelstrom_colossus_cascade_declined_leaves_nothing_in_exile():
+    g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus"], library=["Lightning Bolt", "Forest"]))
+    g.cast("Cast Maelstrom Colossus")
+    g.resolve("Decline (may)")
+    assert g.exile_names() == [] and g.lib_names() == ["Forest", "Lightning Bolt"]
 
 
 def test_maelstrom_colossus_cascade_declined_bottoms_the_hit():

@@ -186,6 +186,7 @@ def start_turn(state):
         player.mana_burnt_this_turn_single_pip = 0
         player.mana_burn_penalty_credited = 0.0
     state.log_event("turn_start", turn_player_idx=state.turn_player_idx)
+    state.record_event("turn", player=state.turn_player_idx)
 
 
 def reset_once_each_turn(state):
@@ -376,8 +377,9 @@ def _run_priority_round_gen(state):
     consultation: a resolution whose last decision has just been answered
     is finished (608.2n: its spell put into its graveyard --
     game.effects.stack.finish_resolution), state-based actions are
-    checked, any pending resolution
-    left targetless by those SBAs is re-fizzled
+    checked (never while a resolution is open: D-85), any pending
+    resolution whose options have emptied since it opened (a mana ability's
+    sacrifice during it, D-41) is re-fizzled
     (refizzle_if_now_targetless), and any newly-queued triggers are
     promoted onto the stack (704.3's ordering: SBAs, then triggers, then
     priority) -- EXCEPT while state.casting_depth > 0, i.e. a spell/
@@ -404,6 +406,14 @@ def _run_priority_round_gen(state):
     Magic's atomicity and is a no-op for every other pending kind, since
     nothing else opens while casting_depth is still counting down.
 
+    Nor are SBAs checked or triggers promoted while a mana ability waits
+    for its own choice (state.active_mana_subdecision: Chromatic Star's
+    colour, chosen after its sacrifice). A mana ability resolves at once
+    (605.3b) and no player receives priority until it has: Chromatic Star's
+    draw trigger, queued by the sacrifice, goes on the stack only once the
+    colour is chosen (603.3; D-87, owner 2026-12-25). Inside a payment the
+    open pay_cost already holds it until the cast is complete.
+
     Whoever holds priority either acts (stack grows, priority stays with
     them, rule 2) or passes (priority moves to the other player). Once
     every player has passed in a row: if the stack is non-empty, its top
@@ -427,6 +437,9 @@ def _run_priority_round_gen(state):
     # entered mid-cast (casting only ever spans actions within one round).
     state.casting_depth = 0
     state.cast_in_flight = None
+    if state.record_payment is not None:  # and the public game record's payment, closed unpaid (game.record)
+        from . import record  # lazy, as GameState.record_event's
+        record.close_unpaid(state)
     consecutive_passes = 0
     while True:
         if state.turn_won is not None:  # decided by the action/resolution that just finished: ask no one anything further
@@ -434,22 +447,27 @@ def _run_priority_round_gen(state):
             return
         # 608.2n: a resolution whose last decision was just answered puts
         # its spell in the graveyard (or wherever it goes) before the
-        # state-based check (704.3).
+        # state-based check (704.3). While a resolution's decision is still
+        # open, the check does nothing (no player receives priority then:
+        # check_state_based_actions, D-85).
         finish_resolution(state)
-        if state.casting_depth <= 0:
+        mana_ability_open = state.active_mana_subdecision is not None  # 605.3b: no priority until it is done
+        if state.casting_depth <= 0 and not mana_ability_open:
             check_state_based_actions(state)
             if refizzle_if_now_targetless(state):
                 continue  # the fizzle may have ended a resolution: finish it, then check again
         # Move queued triggers onto the stack only at a genuine priority
-        # point, never mid-resolution (704.3/603.3): promoting then could
-        # land a trigger under a not-yet-pushed spell, or clobber an
-        # in-progress begin_order_triggers pending. Deferred to the next
-        # pending-free iteration, picked up the instant it clears.
-        if state.pending_resolution is None:
+        # point, never mid-resolution (704.3/603.3) nor mid-mana-ability
+        # (D-87): promoting then could land a trigger under a not-yet-pushed
+        # spell, or clobber an in-progress begin_order_triggers pending.
+        # Deferred to the next pending-free iteration, picked up the instant
+        # it clears.
+        if state.pending_resolution is None and not mana_ability_open:
             promote_triggers_to_stack(state)
         action = yield
         if action is None:
             state.log_event("pass")
+            state.record_event("pass", player=state.active_idx)
             consecutive_passes += 1
             if consecutive_passes >= len(state.players):
                 if state.stack:
@@ -517,6 +535,7 @@ def _run_turn_gen(state, combat_enabled=False):
             _empty_mana_pools(state)
             state.phase = phase
             state.log_event("phase_change", from_phase=from_phase.value if from_phase is not None else None)
+            state.record_event("phase")
             auto_effect = _PHASE_AUTO_EFFECTS.get(phase)
             if auto_effect is not None:
                 auto_effect(state)
@@ -672,7 +691,7 @@ def game_coroutine(state, horizon=None, combat_enabled=False):
 
 def run_multiplayer_game(decklists, rng, starting_player_idx, choose_action,
                           horizon=None, combat_enabled=False, event_log=None, on_mana_burn=None,
-                          on_single_pip_burn=None, stratify=None):
+                          on_single_pip_burn=None, stratify=None, record_log=None):
     """N-player entry point. Full sequential turns -- one player's whole
     turn runs to completion before active_idx flips to the next one.
     horizon=None (default) means uncapped: the loop ends only on an actual
@@ -688,9 +707,11 @@ def run_multiplayer_game(decklists, rng, starting_player_idx, choose_action,
     returns, including on a horizon-capped exit.
 
     on_mana_burn/on_single_pip_burn: stamped straight onto the matching
-    GameState attributes (see their docstrings). stratify: passed straight
+    GameState attributes (see their docstrings). stratify, record_log (the
+    public game record's list, game.record; None is off): passed straight
     through to new_multiplayer_game_state."""
-    state = new_multiplayer_game_state(decklists, starting_player_idx, rng, event_log=event_log, stratify=stratify)
+    state = new_multiplayer_game_state(decklists, starting_player_idx, rng, event_log=event_log, stratify=stratify,
+                                       record_log=record_log)
     state.on_mana_burn = on_mana_burn
     state.on_single_pip_burn = on_single_pip_burn
     # Drive the game via game_coroutine -- the single source of truth, so

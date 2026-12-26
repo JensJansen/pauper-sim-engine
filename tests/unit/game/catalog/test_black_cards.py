@@ -569,7 +569,9 @@ def test_lotleth_giant_etb_damages_opponent_per_graveyard_creature():
     ]
     giant = Permanent(registry.CARD_DEFS["Lotleth Giant"])
     state.players[0].battlefield = [giant]
-    lotleth_giant_etb(state, giant)
+    lotleth_giant_etb(state, giant)  # its trigger goes on the stack, target opponent chosen now (603.3d, D-83)
+    assert state.stack[-1]["targets"] == (("player", 1),)
+    resolve_top_of_stack(state)
     assert state.players[1].life_total == 17  # 3 creature cards -> 3 damage, sorcery excluded
 
 

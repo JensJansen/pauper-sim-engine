@@ -155,6 +155,25 @@ def test_chain_lightning_creature_target_offers_its_controller():
     assert g.me.life_total == 17 and g.opp_perm("Murmuring Mystic").damage_marked == 3
 
 
+def test_chain_lightnings_copy_may_target_the_creature_it_has_just_dealt_lethal_damage():
+    """704.3: state-based actions are checked only when a player would receive priority, never partway through a
+    resolution. The creature Chain Lightning has just dealt lethal damage is still on the battlefield while its
+    controller pays {R}{R} and copies the spell, so it is a legal new target for the copy; it dies once Chain
+    Lightning is in its graveyard (608.2n), and the copy, its only target gone, then does nothing (608.2b). D-85,
+    fixed on memory-record (owner, 2026-12-25)."""
+    g = Game(me=seat(bf=["Mountain"], hand=["Chain Lightning"]), opp=seat(bf=["Mountain", "Mountain", "Kitchen Imp"]))
+    imp = g.opp_perm("Kitchen Imp")
+    g.cast("Cast Chain Lightning", imp)
+    g.resolve("Pay (unless)", "Copy spell")
+    assert g.pending == "choose_any_target" and g.state.active_idx == 1
+    assert imp.damage_marked == 3 and imp in g.opp.battlefield and g.can_target(imp)
+    g.pick(imp)
+    assert g.gy_names() == ["Chain Lightning"] and g.gy_names(1) == ["Kitchen Imp"] and g.opp.battlefield[-1] is not imp
+    assert g.stack_names() == ["Chain Lightning"]  # the copy
+    g.resolve()
+    assert g.stack_names() == [] and g.me.life_total == 20 and g.opp.life_total == 20
+
+
 # ---------------------------------------------------------------- Fiery Temper
 # "Fiery Temper deals 3 damage to any target. / Madness {R}"  Instant {1}{R}{R}.
 def test_fiery_temper_castable_and_not():

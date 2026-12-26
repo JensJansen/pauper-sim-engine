@@ -80,7 +80,7 @@ def _malevolent_rumble_cast():
 def test_malevolent_rumble_take_creature():
     """Malevolent Rumble: reveal top 4, may take one permanent card to hand; rest goes to the graveyard."""
     state, rumble = _malevolent_rumble_cast()
-    assert [p.card_def.name for p in state.battlefield] == ["Eldrazi Spawn"]
+    assert state.battlefield == []  # the Spawn comes last, after the choice (D-91)
     assert state.pending_resolution["kind"] == "malevolent_rumble"
     # only permanent cards (creature/land) are offered, plus decline
     assert malevolent_rumble_options(state) == ["A Creature", "A Land", "decline"]
@@ -90,12 +90,14 @@ def test_malevolent_rumble_take_creature():
     # everything revealed but not taken goes to the graveyard
     assert sorted(c.name for c in state.graveyard) == ["A Land", "An Instant", "Filler 4", "Malevolent Rumble"]
     assert [c.name for c in state.library] == ["Filler 5"]  # never revealed, untouched
+    assert [p.card_def.name for p in state.battlefield] == ["Eldrazi Spawn"]
 
 
 def test_eldrazi_spawn_token_sac_ability():
     """Eldrazi Spawn token: "Sacrifice: Add {C}" is a mana ability with no {T} (summoning sickness never gates it),
     counted as an available source, and never tagged as single-pip burn."""
     state, _rumble = _malevolent_rumble_cast()
+    execute_malevolent_rumble_option(state, "decline")  # the Spawn comes after the choice (D-91)
     spawn = state.battlefield[0]
     assert state.mana_pool == {}
     assert spawn.summoning_sick and available_mana_units(state) == [frozenset({"C"})]
@@ -219,6 +221,7 @@ def test_ram_through_plain_kill():
     execute_choose_any_target_creature(state, 1, "Their Bear", 1)  # target: creature I don't control
     assert state.hand == [] and len(state.stack) == 1  # left hand at cast, on the stack
     resolve_top_of_stack(state)
+    check_state_based_actions(state)  # 704.3 / D-85: deaths wait for the next state-based check
     assert any(c.name == ram.name for c in state.graveyard)
     assert theirs not in state.players[1].battlefield  # 3 >= 2 toughness -> dead
     assert mine in state.players[0].battlefield  # one-sided: my creature takes nothing
@@ -239,6 +242,7 @@ def test_ram_through_trample_overflow():
     execute_choose_any_target_creature(state, 0, "Trampler", 1)
     execute_choose_any_target_creature(state, 1, "Victim", 1)
     resolve_top_of_stack(state)
+    check_state_based_actions(state)  # 704.3 / D-85: deaths wait for the next state-based check
     # power 7 (5+2 Rancor): 2 lethal, 5 tramples through
     assert victim not in state.players[1].battlefield
     assert state.players[1].life_total == 15  # 20 - 5 trampled

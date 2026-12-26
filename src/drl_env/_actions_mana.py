@@ -383,6 +383,7 @@ def _filter_mana_execute(name, input_color):
         else:
             p.tapped = True
         game.spend_one_pip(state, input_color)
+        state.record_spend(input_color, filtered=True)  # the record: what made this pip pays when the filter's mana does
         state.log_event("mana_spend", color=input_color, toward="filter")
         if spec.get("sacrifice"):  # Chromatic Star: the sacrifice is part of the cost (its dies-trigger queues)
             game.effects.state_based.sacrifice_to_graveyard(state, p)
@@ -414,6 +415,8 @@ def _filter_mana_execute(name, input_color):
             # differently than their non-filter peers.
             game.float_mana(state, [color], taggable=False)
             state.log_event("mana_tap", permanent=(name, p.slot), mode="filter", produced=[color])
+            # The public game record: Barrels' once-each-turn ability doesn't tap; Pylons' and Star's {T} does.
+            state.record_event("mana", source=p, produced=[color], tapped=not spec.get("once_each_turn"))
 
         game.begin_mana_color_choice(state, can_produce, on_choose_color)
     return execute

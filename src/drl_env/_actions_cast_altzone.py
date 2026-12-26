@@ -111,7 +111,8 @@ def _flashback_execute(name, resolve, cost=None):
         def _proceed(state, inst):
             # Copy chosen (601.2a), then resolve chooses the targets; its
             # push_to_stack pays the mana and any add_cast_cost cost (601.2c-h).
-            game.begin_cast(state, inst, cost, lambda s: resolve(s, inst), cast_cost_legal(name, "flashback"))
+            game.begin_cast(state, inst, cost, lambda s: resolve(s, inst), cast_cost_legal(name, "flashback"),
+                            origin="graveyard")
 
         _with_chosen_copy(state, name, _proceed)
     return execute
@@ -177,7 +178,7 @@ def _cast_from_exile_execute(name, resolve):
         state.exile.remove(entry)
         game.on_cast_trigger(state, card_def)
         # Cost was already paid when plotted, so push straight to the stack.
-        game.push_to_stack(state, card_def, resolve, reserves_hand_card=False)
+        game.push_to_stack(state, card_def, resolve, reserves_hand_card=False, from_zone="exile")
     return execute
 
 

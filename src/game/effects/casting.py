@@ -69,10 +69,12 @@ def cast_targeting_creature(state, card_def, on_resolve, eligible=lambda p: True
     )
 
 
-def play_land_from_hand(state, card_def):
+def play_land_from_hand(state, card_def, record_from_zone=None):
+    """record_from_zone: enters_battlefield's -- "exile" for a land played
+    from impulse exile, which drl_env detours through hand."""
     state.hand.remove(card_def)
     state.lands_played_this_turn += 1
-    return enters_battlefield(state, card_def, from_zone="hand")
+    return enters_battlefield(state, card_def, from_zone="hand", record_from_zone=record_from_zone)
 
 
 def cast_permanent_from_hand(state, card_def):
@@ -86,13 +88,21 @@ def cast_permanent_from_hand(state, card_def):
     return enters_battlefield(state, card_def, from_zone="hand")
 
 
-def _log_target_fizzle(state, card_def, chosen_name_slot):
+def _log_target_fizzle(state, card_def, chosen_name_slot, record=True):
     """Record of a targeted spell failing to resolve -- otherwise this looks
     identical to "cast a spell that legitimately does nothing." target=None
     when there was never a captured target at all. Routed through
     state.log_event, a no-op when logging is off, so this costs nothing
-    during real training runs."""
+    during real training runs; the public game record gets a "fizzle".
+    record=False: the event log's only, for a spell with another target
+    still legal, which resolves and does nothing (608.2b: Ram Through).
+    A recorded fizzle marks the resolving entry "fizzled", so a spell's card
+    goes to its graveyard as one (game.effects.stack.finish_resolution: the
+    record's move says reason "fizzle")."""
     state.log_event("target_fizzle", card=card_def.name, target=chosen_name_slot)
+    if record:
+        state.resolving_entry["fizzled"] = True
+        state.record_event("fizzle", card=card_def, controller=state.active_idx)
 
 
 # MTG 400.7: a card that changes zones becomes a NEW object. Targeting here
@@ -140,7 +150,8 @@ def _maybe_trigger_ward(state, permanent):
     # player proxy), since Ward belongs to the Warded creature's controller,
     # not the caster who is state.active_idx right now.
     state.players[controller].trigger_queue.append(
-        {"type": "ward", "card_def": permanent.card_def, "payer_idx": caster_idx, "cost": ward, "countering": None}
+        {"type": "ward", "card_def": permanent.card_def, "payer_idx": caster_idx, "cost": ward, "countering": None,
+         "permanent": permanent}
     )
     state.log_event("ward_triggered", permanent=(permanent.card_def.name, permanent.slot), payer=caster_idx)
 
@@ -203,6 +214,8 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
                 state.log_event("zone_move", card=card_def.name, from_zone="hand", to_zone="graveyard", reason="fizzle")
                 where = (captured[1].card_def.name, captured[1].slot) if captured is not None else None
                 _log_target_fizzle(state, card_def, where)
+                state.record_event("move", card=card_def, owner=state.active_idx, from_zone="stack",
+                                   to_zone="graveyard", reason="fizzle")  # the record's order: the fizzle, then the move
                 return
             target = captured[1]
 
@@ -231,7 +244,7 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
     )
 
 
-def enters_battlefield(state, card_def, force_tapped=False, from_zone=None):
+def enters_battlefield(state, card_def, force_tapped=False, from_zone=None, record_from_zone=None):
     """Move a CardDef onto the battlefield as a new Permanent, applying its
     enters-tapped default and queuing its ETB triggered ability onto
     state.trigger_queue for the priority round to put on the stack (not run
@@ -241,7 +254,15 @@ def enters_battlefield(state, card_def, force_tapped=False, from_zone=None):
     force_tapped=True overrides the registry's enters_tapped default to
     always-tapped -- a one-off per-trigger condition, not a card property
     (Sneaky Snacker enters untapped when cast, but tapped when its own
-    "third card drawn" trigger returns it from the graveyard)."""
+    "third card drawn" trigger returns it from the graveyard).
+
+    The public game record (game.record) gets the entry as a move from the
+    zone the card really came from, which from_zone (the replay log's) does
+    not always name: the stack for the resolving spell's own card (logged
+    "hand", or nothing for a madness cast), and record_from_zone where a
+    caller passes it -- "library" for a card put onto the battlefield from
+    a library (logged from nowhere), "exile" for an impulse land play
+    (detoured through hand)."""
     # Accept a CardInstance/Permanent or a raw CardDef: the permanent is
     # always minted fresh from the underlying CardDef (a new object, 400.7).
     if isinstance(card_def, CardInstance):
@@ -279,6 +300,12 @@ def enters_battlefield(state, card_def, force_tapped=False, from_zone=None):
         to_zone="battlefield", tapped=tapped, card_type=permanent.card_type.name,
         power=card_def.extra.get("power"), toughness=card_def.extra.get("toughness"),
     )
+    entry = state.resolving_entry
+    if record_from_zone is None and entry is not None and entry["is_spell"] and (
+            card_def is entry["card_def"] or card_def is entry.get("card")):
+        record_from_zone = "stack"  # the resolving permanent spell itself (608.3)
+    state.record_event("move", perm=permanent, from_zone=record_from_zone or from_zone, to_zone="battlefield",
+                       tapped=tapped)
     # Seeded to the printed power/toughness just logged above, so
     # state_based._log_stat_changes's first pass doesn't immediately re-log
     # an unchanged value. If a static-self boost is already true the
@@ -319,6 +346,7 @@ def bounce_land_etb(state):
             "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
             to_zone="hand", reason="bounce",
         )
+        state.record_event("move", perm=permanent, from_zone="battlefield", to_zone="hand", reason="bounce")
 
     resolution.begin_choose_permanent(state, lambda p: p.card_def.card_type == CardType.LAND, _on_chosen)
 

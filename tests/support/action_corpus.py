@@ -96,11 +96,12 @@ IMPURE = []        # positions where building the mask changed the state (the fi
 _KEEPALIVE = []  # suspended game generators of replay forks: closing one would run its `finally` blocks on the fork's state
 
 
-def play_one(game_id, on_decision, policy=uniform_policy, horizon=HORIZON, stop_at=None, forced=None):
+def play_one(game_id, on_decision, policy=uniform_policy, horizon=HORIZON, stop_at=None, forced=None, record=False):
     """One game, driven through game.game_coroutine. `forced`: replay these chosen indices instead of consulting the
     policy. `stop_at`: return (state, seat, deck, dec) at that decision WITHOUT acting and without unwinding the game
     generator (unwinding would run its `finally` blocks and mutate the position -- e.g. restore active_idx). The mask is
-    the production one (`_build_decision`)."""
+    the production one (`_build_decision`). record=True plays with the public game record on (state.record_log, a list
+    from the opening draws on; game.record), which must not change the game."""
     decklists, _vocab, ctxs, tables = game_id.pool
     a, b, gi, pi, seed = game_id.a, game_id.b, game_id.gi, game_id.pi, game_id.seed
     rng = random.Random(seed * 1_000_003 + gi * 10_007 + pi)
@@ -142,7 +143,8 @@ def play_one(game_id, on_decision, policy=uniform_policy, horizon=HORIZON, stop_
         chosen = dec.identities[i - dec.n_fixed]
         return lambda: AB.execute_pointer_choice(state, chosen)
 
-    state = game.new_multiplayer_game_state([decklists[a], decklists[b]], (gi + pi) % 2, rng)
+    state = game.new_multiplayer_game_state([decklists[a], decklists[b]], (gi + pi) % 2, rng,
+                                            record_log=[] if record else None)
     gen = game.turn.game_coroutine(state, horizon=horizon, combat_enabled=True)
     try:
         req = next(gen)
@@ -167,10 +169,11 @@ def replay_fork(game_id, k):
 
 
 def play_games(on_decision, games_per_pair=1, decks=None, seed=0, policy=uniform_policy, horizon=HORIZON, pairs=None,
-               pool=None):
+               pool=None, record=False):
     """Plays the games; calls on_decision(state, seat, deck, dec, legal_idx, ctxs, tables) at each non-pregame
     decision BEFORE the chosen action runs (`CURRENT` names the game, its trace so far and the decision index).
-    pool: a support.pool.build_pool result, default the coverage decks. Returns (games_played, errors)."""
+    pool: a support.pool.build_pool result, default the coverage decks. record: play_one's. Returns (games_played,
+    errors)."""
     global CURRENT
     pool = build_pool() if pool is None else pool
     decklists = pool[0]
@@ -182,7 +185,7 @@ def play_games(on_decision, games_per_pair=1, decks=None, seed=0, policy=uniform
         for pi, (a, b) in enumerate(pairs):
             CURRENT = Game(a, b, gi, pi, seed, pool)
             try:
-                play_one(CURRENT, on_decision, policy=policy, horizon=horizon)
+                play_one(CURRENT, on_decision, policy=policy, horizon=horizon, record=record)
             except Exception as e:  # noqa: BLE001  -- recorded, the suite decides what to do with it
                 errors.append((a, b, gi, repr(e)[:400]))
             played += 1

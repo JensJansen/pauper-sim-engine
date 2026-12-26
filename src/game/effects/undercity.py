@@ -66,6 +66,7 @@ def take_initiative(state, player_idx):
     Re-taking still queues a fresh venture unconditionally."""
     state.initiative_idx = player_idx
     state.log_event("take_initiative", player_idx=player_idx)
+    state.record_event("initiative", player=player_idx)
     queue_venture(state, player_idx)
 
 
@@ -108,6 +109,7 @@ def _enter_room(state, player_idx, room):
     which goes on the stack the next time a player would get priority."""
     state.players[player_idx].dungeon_room = room
     state.log_event("undercity_enter_room", player_idx=player_idx, room=room)
+    state.record_event("room", player=player_idx, room=room)
     state.players[player_idx].trigger_queue.append(
         {"type": "room", "card_def": UNDERCITY_CARD, "room": room, "player_idx": player_idx})
 
@@ -131,6 +133,7 @@ def remove_completed_dungeons(state):
                 and not any(e["card_def"] is UNDERCITY_CARD and e["controller"] == idx for e in state.stack)):
             pl.dungeon_room = None
             state.log_event("dungeon_completed", player_idx=idx)
+            state.record_event("dungeon", player=idx)
 
 
 def begin_choose_room(state, options, on_complete):
@@ -151,14 +154,16 @@ def execute_choose_room_option(state, name):
 # --- room abilities: each places its stack entry (active_idx == its controller, the venturer) ---
 
 def _push(state, resolve, targets=()):
-    push_to_stack(state, UNDERCITY_CARD, resolve, reserves_hand_card=False, is_spell=False, targets=targets)
+    push_to_stack(state, UNDERCITY_CARD, resolve, reserves_hand_card=False, is_spell=False, targets=targets,
+                  triggered=True)  # a room ability triggers as the venture marker enters its room
 
 
 def _target_creature_then_push(state, player_idx, effect):
     """"... target creature": chosen as the ability goes on the stack (Ward
     triggers then, casting.capture_any_target); with none it is removed
     (603.3d). `effect(state, permanent)` runs if the target is still legal
-    on resolution (608.2b)."""
+    on resolution (608.2b); otherwise the ability fizzles, which only the
+    public game record notes."""
     def _on_target(state, target):
         captured = casting.capture_any_target(state, target)
         if captured is None:
@@ -167,6 +172,8 @@ def _target_creature_then_push(state, player_idx, effect):
         def _resolve(state, card_def):
             if casting.target_still_legal(state, captured):
                 effect(state, captured[1])
+            else:
+                state.record_event("fizzle", card=card_def, controller=state.active_idx)
 
         _push(state, _resolve, (captured,))
 
@@ -235,10 +242,13 @@ def begin_throne_reveal(state, n, on_complete):
     """Throne of the Dead Three: reveal the top `n` library cards; the
     venturer picks one creature card from among them
     (throne_reveal_options). Every exit path returns the unchosen revealed
-    cards to the library and shuffles it, so on_complete(state,
+    cards to the library (all but every copy of the chosen card's name:
+    D-93, at _finish_throne) and shuffles it, so on_complete(state,
     chosen_card_def | None) only has to place the chosen creature."""
     revealed = state.library[:n]
     del state.library[:n]
+    if revealed:
+        state.record_event("reveal", owner=state.active_idx, cards=revealed, zone="library", reason="effect")
     resolution.begin_resolution(state, "throne_reveal", on_complete, revealed=revealed)
     if not throne_reveal_options(state):
         _finish_throne(state, None)  # no creature among the revealed cards
@@ -255,10 +265,15 @@ def execute_throne_reveal_option(state, name):
 
 def _finish_throne(state, chosen):
     revealed = state.pending_resolution["revealed"]
+    # UNAUTHORIZED DEVIATION (D-93): a library holds one shared CardDef per name, so "is not chosen" leaves out every
+    # revealed copy of the chosen creature, not only the one put onto the battlefield: the others leave the game,
+    # where they should go back with the rest -- recorded 2026-12-26.
     rest = [c for c in revealed if c is not chosen] if chosen is not None else list(revealed)
     state.library.extend(rest)
-    shuffle_library(state)
+    idx = state.active_idx
+    shuffle_library(state, record=False)
     resolution.complete_resolution(state, chosen)
+    state.record_event("shuffle", owner=idx)  # "Put a creature card ... onto the battlefield ... Then shuffle."
 
 
 def _room_throne(state, player_idx):

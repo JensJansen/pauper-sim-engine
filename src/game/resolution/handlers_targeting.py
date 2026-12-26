@@ -69,11 +69,16 @@ def begin_choose_target_player(state, on_complete):
     """"Target player" -- addressed by index into state.players. The active
     player is always a legal target (real Magic never excludes its own
     caster), so this never auto-completes. Backed by drl_env's fixed
-    "Target: yourself"/"Target: opponent" actions. on_complete(state, idx)."""
+    "Target: yourself"/"Target: opponent" actions. on_complete(state, idx)
+    passes ("player", idx) as its push's targets, so the stack entry, the
+    observation and the public game record's cast or ability event all
+    show it (601.2c, D-83)."""
     begin_resolution(state, "choose_target_player", on_complete)
 
 
 def execute_choose_target_player_option(state, idx):
+    """No record event of its own: the push this completes carries the
+    target (begin_choose_target_player)."""
     complete_resolution(state, idx)
 
 
@@ -174,11 +179,13 @@ def refizzle_if_now_targetless(state):
     """Re-validates a pending resolution whose legal options depend on LIVE
     battlefield state via a predicate -- choose_permanent, choose_opponent_
     permanent, and choose_any_target's creature half (see begin_choose_any_
-    target) -- the three kinds state_based_actions (a creature dying) can
-    invalidate after their one-time open-time empty-options check already
-    passed. Mirrors that same fizzle-with-None completion (608.2c). Call
-    alongside check_state_based_actions -- see game.turn.
-    _run_priority_round_gen. Returns True if it fizzled something."""
+    target) -- whose options can empty after their one-time open-time
+    empty-options check already passed. State-based actions no longer can
+    (they wait while a resolution is open, D-85); what still can is a mana
+    ability activated while the decision is open (D-41) that sacrifices the
+    last legal permanent. Mirrors that same fizzle-with-None completion
+    (608.2c). game.turn._run_priority_round_gen calls it after its
+    check_state_based_actions. Returns True if it fizzled something."""
     pending = state.pending_resolution
     if pending is None:
         return False

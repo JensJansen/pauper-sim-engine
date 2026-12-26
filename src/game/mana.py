@@ -322,7 +322,8 @@ def activate_mana_source(state, permanent, color_choice=None):
     mana_no_tap), add its produced symbols to the pool (float_mana), and
     run any on_tap side effect (Lotus Petal/Treasure self-sac, Wall of
     Roots counter). No pending resolution -- a mana ability resolves at
-    once, never using the stack."""
+    once, never using the stack. The public game record (game.record) gets
+    a "mana" event, folded into the payment when one is open."""
     no_tap = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("mana_no_tap", False)
     if not no_tap:
         permanent.tapped = True
@@ -330,6 +331,7 @@ def activate_mana_source(state, permanent, color_choice=None):
     float_mana(state, produced)
     state.log_event("mana_tap", permanent=(permanent.card_def.name, permanent.slot),
                     mode="no_tap" if no_tap else "normal", produced=produced)
+    state.record_event("mana", source=permanent, produced=produced, tapped=not no_tap)
     on_tap = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("on_tap")
     if on_tap is not None:
         on_tap(state, permanent)
@@ -430,6 +432,7 @@ def execute_pool_spend(state, color):
     made explicitly here."""
     pending = state.pending_resolution
     spend_one_pip(state, color)
+    state.record_spend(color)  # the public game record: which mana paid (game.record.spend)
     # One of three exemptions game.turn._empty_mana_pools checks before tallying a burn as a mistake.
     state.cost_paid_this_phase = True
 

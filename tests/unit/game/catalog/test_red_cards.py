@@ -39,7 +39,7 @@ from game.effects.casting import cast_permanent_from_hand
 from game.effects.combat import combat_damage_step, declare_attacker, declare_attackers_step
 from game.effects.madness_and_plot import execute_madness_cast, plot_to_exile
 from game.effects.stack import begin_cast, on_cast_trigger, push_to_stack, resolve_top_of_stack
-from game.effects.state_based import sacrifice_to_graveyard
+from game.effects.state_based import check_state_based_actions, sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power
 from game.effects.triggers import promote_triggers_to_stack
 from game.mana import activate_mana_source, execute_pool_spend, pool_spend_options
@@ -552,6 +552,7 @@ def test_krark_clan_shaman_sac_artifact_sweeps_nonflyers():
     assert state.pending_resolution["kind"] == "choose_permanent"
     resolution.execute_choose_permanent_option(state, "Great Furnace", art.slot)
     _drive_stack(state)
+    check_state_based_actions(state)  # 704.3 / D-85: deaths wait for the next state-based check
     assert ground.damage_marked == 1 and flyer.damage_marked == 0
     assert krark not in state.players[0].battlefield
 

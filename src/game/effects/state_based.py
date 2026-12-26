@@ -29,7 +29,22 @@ def check_state_based_actions(state):
     lethal marked damage, or any deathtouch damage, dies to the graveyard,
     its Auras orphaned; then any Aura whose permanent left some other way (704.5m), and a completed dungeon (704.5t). Collects all dead first, then removes them
     (simultaneous SBA semantics). Also the choke point that logs
-    "stats_changed" events for the replay viewer (see _log_stat_changes)."""
+    "stats_changed" events for the replay viewer (see _log_stat_changes),
+    and, last, where the public game record diffs every permanent's board
+    state ("stats" events, game.record).
+
+    Checked only when a player would receive priority (704.3), never partway
+    through a resolution: while something resolves (state.resolving_entry,
+    from stack.resolve_top_of_stack to stack.finish_resolution, through every
+    decision it opens) this does nothing. The card code that calls it after
+    its damage (a burn spell, Agony Warp's -0/-3) leaves the creature on the
+    battlefield for the rest of the resolution, and game.turn's priority
+    round makes the check once the spell is in its graveyard (608.2n):
+    Chain Lightning's copy may target the creature it has just dealt lethal
+    damage (D-85; owner, 2026-12-25). Combat damage and cleanup check here
+    too, with nothing resolving."""
+    if state.resolving_entry is not None:
+        return
     candidates = [
         p for player in state.players for p in player.battlefield if p.card_type == CardType.CREATURE
     ]
@@ -48,6 +63,7 @@ def check_state_based_actions(state):
     orphan_unattached_auras(state)  # 704.5m: also catches a non-creature that left some other way
     from . import undercity  # lazy: undercity loads after this module
     undercity.remove_completed_dungeons(state)  # 704.5t
+    state.record_event("stats")
 
 
 def _log_stat_changes(state, candidates, enchanting_by_target):
@@ -107,8 +123,10 @@ def _queue_leave_triggers(state, permanent, owner_idx, any_zone=False):
             {"type": "ltb", "card_def": permanent.card_def, "permanent": permanent})
 
 
-def _destroy_creature(state, permanent):
+def _destroy_creature(state, permanent, reason="sba"):
     """One creature's death: battlefield -> graveyard, orphaning its Auras.
+    reason labels the move in the public game record: "sba" (lethal damage,
+    deathtouch) or "destroy" (destroy_permanent).
     Finds the owning PlayerState by membership, not the active-player proxy
     (combat can run with active_idx on the attacker while the dying creature
     is the defender's blocker).
@@ -139,6 +157,8 @@ def _destroy_creature(state, permanent):
         "state_based_death", permanent=(permanent.card_def.name, permanent.slot), owner_idx=owner_idx,
         to_zone=("ceases_to_exist" if departed_is_token else "graveyard"),
     )
+    state.record_event("move", perm=permanent, from_zone="battlefield",
+                       to_zone=None if departed_is_token else "graveyard", reason=reason)
     _queue_leave_triggers(state, permanent, owner_idx)
     orphan_unattached_auras(state)
 
@@ -149,7 +169,11 @@ def orphan_unattached_auras(state):
     (Rancor's return to hand) triggers then, on the stack like any other trigger. Whatever made the permanent
     leave -- death, sacrifice, destroy, bounce, exile -- the Aura is found by its dangling "enchanting" reference, on
     EITHER battlefield (an Aura may enchant the other player's permanent). Called when a creature dies and from every
-    state-based check."""
+    state-based check; a state-based action itself, it does nothing while something resolves (704.3, as
+    check_state_based_actions): an Aura whose creature a resolving spell destroyed waits for the priority round's
+    check (D-85)."""
+    if state.resolving_entry is not None:
+        return
     on_bf = {id(p) for pl in state.players for p in pl.battlefield}
     for holder in state.players:
         for aura in [p for p in holder.battlefield if p.flags.get("enchanting") is not None
@@ -165,6 +189,7 @@ def orphan_unattached_auras(state):
             leave_battlefield(state, holder, aura)
             aura.flags["graveyard_instance"] = state.move_card(aura.card_def, holder.graveyard)  # for its trigger (400.7)
             state.log_event("aura_orphaned", outcome="graveyard", **event)
+            state.record_event("move", perm=aura, from_zone="battlefield", to_zone="graveyard", reason="sba")
             _queue_leave_triggers(state, aura, aura.flags["owner_idx"])
 
 
@@ -179,7 +204,7 @@ def destroy_permanent(state, permanent):
         state.log_event("destroy_failed_indestructible", permanent=(permanent.card_def.name, permanent.slot))
         return False
     if permanent.card_type == CardType.CREATURE:
-        _destroy_creature(state, permanent)
+        _destroy_creature(state, permanent, reason="destroy")
         return True
     owner_idx = stats.controller_idx(state, permanent)
     assert owner_idx is not None, "destroy_permanent: permanent not found on any battlefield"
@@ -192,6 +217,8 @@ def destroy_permanent(state, permanent):
         "destroy", permanent=(permanent.card_def.name, permanent.slot), owner_idx=owner_idx,
         to_zone=("ceases_to_exist" if permanent_is_token else "graveyard"),
     )
+    state.record_event("move", perm=permanent, from_zone="battlefield",
+                       to_zone=None if permanent_is_token else "graveyard", reason="destroy")
     _queue_leave_triggers(state, permanent, owner_idx)  # a "dies" trigger, if any
     return True
 
@@ -225,6 +252,8 @@ def sacrifice_to_graveyard(state, permanent):
         "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
         to_zone=("ceases_to_exist" if departed_is_token else "graveyard"), reason="sacrifice",
     )
+    state.record_event("move", perm=permanent, from_zone="battlefield",
+                       to_zone=None if departed_is_token else "graveyard", reason="sacrifice")
     _queue_leave_triggers(state, permanent, owner_idx)
     fire_sacrifice_triggers(state, owner_idx, permanent.card_def)  # Gixian Infiltrator / Writhing Chrysalis
 

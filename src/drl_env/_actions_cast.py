@@ -264,7 +264,8 @@ def _modal_execute(name, mode_items):
         modes_for_gate = tuple((spec.get("extra_legal"), _afford_check(spec)) for _n, spec in mode_items)
 
         def _after_mode(state, mode_index):
-            _mode_name, mode_spec = mode_items[mode_index]
+            mode_name, mode_spec = mode_items[mode_index]
+            state.record_event("choice", player=state.active_idx, what="mode", value=mode_name)  # public (601.2b)
             cost = mode_spec.get("cost")
             if cost is None:
                 cost = _effective_cast_cost(state, card_def)
@@ -329,11 +330,13 @@ def _x_modal_execute(name, mode_items):
         modes_for_gate = tuple((spec.get("extra_legal"), _x_afford_check(spec)) for _n, spec in mode_items)
 
         def _after_mode(state, mode_index):
-            _mode_name, mode_spec = mode_items[mode_index]
+            mode_name, mode_spec = mode_items[mode_index]
+            state.record_event("choice", player=state.active_idx, what="mode", value=mode_name)  # public (601.2b)
             base_cost, max_x = mode_spec["cost"], mode_spec["max_x"]
             make_resolve = mode_spec["resolve"]
 
             def _after_x(state, x):
+                state.record_event("choice", player=state.active_idx, what="x", value=x)  # public (601.2b)
                 cost = dict(base_cost)
                 cost["generic"] = cost.get("generic", 0) + x
                 resolve = make_resolve(x)
@@ -580,7 +583,7 @@ def _play_impulse_land_execute(name):
         entry = _impulse_entry(state, name)
         state.impulse.remove(entry)
         state.hand.append(entry[0])  # source via hand so play_land_from_hand works
-        game.play_land_from_hand(state, entry[0])
+        game.play_land_from_hand(state, entry[0], record_from_zone="exile")
     return execute
 
 
@@ -611,7 +614,7 @@ def _play_impulse_cast_execute(name, cost, resolve, precast):
         if precast:
             state.impulse.remove(entry)
             state.hand.append(entry[0])
-            game.begin_cast(state, entry[0], cost, lambda s: resolve(s, entry[0]))
+            game.begin_cast(state, entry[0], cost, lambda s: resolve(s, entry[0]), origin="exile")
             return
 
         def _after_pay(s):
@@ -619,7 +622,7 @@ def _play_impulse_cast_execute(name, cost, resolve, precast):
                 s.impulse.remove(entry)
             s.hand.append(entry[0])
             game.on_cast_trigger(s, entry[0])
-            game.push_to_stack(s, entry[0], resolve)
+            game.push_to_stack(s, entry[0], resolve, from_zone="exile")
 
         game.begin_pay_cost(state, cost, on_complete=_after_pay)
     return execute

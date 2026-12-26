@@ -85,7 +85,8 @@ MULTICOLOR_CARD_CATALOG = {
 
 def jagged_barrens_etb(state, permanent):
     """When this land enters, it deals 1 damage to target opponent. Opponent
-    captured directly (the only legal target). No-op with no opponent."""
+    captured directly (the only legal target) and stored as the entry's
+    target (D-83). No-op with no opponent."""
     if len(state.players) < 2:
         return
     opponent_idx = 1 - state.active_idx
@@ -93,7 +94,8 @@ def jagged_barrens_etb(state, permanent):
     def _resolve(state, card_def):
         deal_damage_to_player(state, opponent_idx, 1)
 
-    push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False)
+    push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False, triggered=True,
+                  targets=(("player", opponent_idx),), source=permanent)
 
 
 def writhing_chrysalis_when_cast(state):
@@ -131,11 +133,17 @@ def cast_agony_warp(state, card_def):
 
             def _resolve(state, card_def):
                 discard_from_hand_to_graveyard(state, card_def)
+                applied = False
                 if cap1 is not None and target_still_legal(state, cap1):
                     cap1[1].temp_power -= 3  # -3/-0 until end of turn
+                    applied = True
                 if cap2 is not None and target_still_legal(state, cap2):
                     cap2[1].temp_toughness -= 3  # -0/-3 until end of turn
-                check_state_based_actions(state)  # 0-toughness -> dies
+                    applied = True
+                if not applied:  # every target gone: it fizzles (608.2b), which only the public game record notes
+                    state.resolving_entry["fizzled"] = True  # to its graveyard as a fizzle (stack.finish_resolution)
+                    state.record_event("fizzle", card=card_def, controller=state.active_idx)
+                check_state_based_actions(state)  # a no-op while this resolves: 0 toughness dies at the next check (704.3)
 
             push_to_stack(state, card_def, _resolve, targets=tuple(t for t in (cap1, cap2) if t is not None))
 

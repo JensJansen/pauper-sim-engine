@@ -3,7 +3,8 @@
 cast-without-paying), a spell's mode/X/Delve-amount/mana-color choices,
 gate-free mana sub-decisions (Saruli-style tap-then-choose-color), "may pay
 `cost`" prompts (Spell Pierce/Ward), and Madness's cast-or-graveyard
-decision."""
+decision. Each "may" decision made as something resolves is a choice
+event in the public game record (game.record.CHOICES), True when taken."""
 
 from .. import registry
 from ..cards import CardType
@@ -49,7 +50,9 @@ def begin_may_reveal(state, permanent, revealed_card):
     library, which its controller has just looked at. Two drl_env actions --
     "Reveal top card" / "Don't reveal top card" -- back it, whatever the
     card is: revealing one that is no instant or sorcery is legal, and only
-    shows it. revealed_card: that top card (a CardDef)."""
+    shows it. revealed_card: that top card (a CardDef); the look is the
+    public game record's (game.record)."""
+    state.record_event("look", owner=state.active_idx, looker=state.active_idx, cards=[revealed_card])
     begin_resolution(state, "may_reveal", lambda s: None, permanent=permanent, revealed_card=revealed_card)
 
 
@@ -57,12 +60,14 @@ def execute_may_reveal(state, do_reveal):
     """Reveal the card (logged); if it is an instant or sorcery card,
     transform the permanent ("If an instant or sorcery card is revealed this
     way, transform this creature")."""
+    state.record_event("choice", player=state.active_idx, what="reveal", value=do_reveal)
     pending = state.pending_resolution
     permanent = pending["permanent"]
     revealed = pending["revealed_card"]
     if do_reveal:
         state.log_event("reveal", card=revealed.name, source=(permanent.card_def.name, permanent.slot),
                         from_zone="library", reason="delver")
+        state.record_event("reveal", owner=state.active_idx, cards=[revealed], zone="library", reason="effect")
     if do_reveal and revealed.card_type in (CardType.INSTANT, CardType.SORCERY):
         # Flip to the back face; front_card_def is kept so the permanent
         # reverts if it later leaves the battlefield.
@@ -85,6 +90,7 @@ def begin_may_copy(state, on_complete):
 
 
 def execute_may_copy(state, do_copy):
+    state.record_event("choice", player=state.active_idx, what="copy", value=do_copy)
     complete_resolution(state, do_copy)
 
 
@@ -97,6 +103,7 @@ def begin_may_cast(state, on_complete):
 
 
 def execute_may_cast(state, do_cast):
+    state.record_event("choice", player=state.active_idx, what="cast", value=do_cast)
     complete_resolution(state, do_cast)
 
 
@@ -111,6 +118,7 @@ def begin_may_tap_or_untap(state, on_complete):
 
 
 def execute_may_tap_or_untap(state, do_it):
+    state.record_event("choice", player=state.active_idx, what="tap_or_untap", value=do_it)
     complete_resolution(state, do_it)
 
 
@@ -122,6 +130,7 @@ def begin_choose_a_color(state, on_complete):
 
 
 def execute_choose_a_color(state, color):
+    state.record_event("choice", player=state.active_idx, what="color", value=color)
     complete_resolution(state, color)
 
 
@@ -137,6 +146,7 @@ def begin_choose_card_type(state, on_complete):
 
 def execute_choose_card_type(state, type_name):
     """`type_name`: one of CHOOSABLE_CARD_TYPES."""
+    state.record_event("choice", player=state.active_idx, what="card_type", value=type_name)
     complete_resolution(state, CardType[type_name.upper()])
 
 
@@ -253,8 +263,9 @@ def execute_mana_subdecision_target(state, target):
 
     def on_choose_color(state, color):
         # tap_for_cost logs the target's own tap event (source's tap is
-        # logged separately by activate_mana_source).
-        tap_for_cost(state, target)
+        # logged separately by activate_mana_source). The record stores it
+        # with reason "cost", inside a payment too (game.record).
+        tap_for_cost(state, target, record_reason="cost")
         activate_mana_source(state, source, color)
 
     begin_mana_color_choice(state, can_produce, on_choose_color)
@@ -316,7 +327,10 @@ def pay_unless_pay(state):
     reaches push_to_stack itself, so counting it against
     state.casting_depth (see that field's own docstring) would leak the
     counter and permanently suppress state-based-action checks for the
-    rest of the game."""
+    rest of the game.
+
+    The public game record (game.record) gets the decision, either way, as
+    a "pay" choice: what paid for it is its paid_with (declined, nothing)."""
     from ..mana import begin_pay_cost  # call-time import -- mana imports resolution, avoiding a load cycle
 
     pending = state.pending_resolution
@@ -324,6 +338,7 @@ def pay_unless_pay(state):
     state.pending_resolution = None
 
     def _paid(state):
+        state.record_event("choice", player=state.active_idx, what="pay", value=True)
         state.active_idx = original
         on_result(state, True)
 
@@ -334,6 +349,7 @@ def pay_unless_decline(state):
     pending = state.pending_resolution
     on_result, original = pending["on_result"], pending["original_idx"]
     state.pending_resolution = None
+    state.record_event("choice", player=state.active_idx, what="pay", value=False)
     state.active_idx = original
     run_decision_callback(state, on_result, False)
 
@@ -360,11 +376,14 @@ def madness_decision_options(state):
 
 
 def execute_madness_decline(state):
+    state.record_event("choice", player=state.active_idx, what="cast", value=False)
     pending = state.pending_resolution
     card_def = pending["card_def"]
     _remove_one_from_exile(state, card_def)
     state.move_card(card_def, state.graveyard)
     state.log_event("zone_move", card=card_def.name, from_zone="exile", to_zone="graveyard", reason="madness_decline")
+    state.record_event("move", card=card_def, owner=state.active_idx, from_zone="exile", to_zone="graveyard",
+                       reason="madness")
     complete_resolution(state)
 
 

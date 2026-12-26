@@ -5,12 +5,16 @@ from ..cards import CardType, is_artifact
 from .stats import can_be_targeted
 
 
-def set_tapped(state, permanent, tapped, reason=None):
+def set_tapped(state, permanent, tapped, reason=None, record_reason=None):
     """Choke point for any non-mana, non-turn-structure tapped-state change
     (an activation cost, or an effect tapping/untapping a target). Logs
     "tap_or_untap" with an explicit owner_idx (via stats.controller_idx) so
     replay reconstruction can disambiguate same-named permanents on
-    different players' boards (slots are assigned per-player)."""
+    different players' boards (slots are assigned per-player), and records
+    a "tap" in the public game record (game.record), its reason
+    record_reason when given (the event_log keeps reason). A cost's tap made
+    in a payment folds into the paid_with of what it pays for; one with
+    record_reason "cost" (another permanent's cost tapped it) is stored too."""
     from .stats import controller_idx
     permanent.tapped = tapped
     state.log_event(
@@ -20,11 +24,13 @@ def set_tapped(state, permanent, tapped, reason=None):
         now_tapped=tapped,
         reason=reason,
     )
+    state.record_event("tap", perm=permanent, tapped=tapped, reason=record_reason or reason)
 
 
-def tap_for_cost(state, permanent, reason="activate"):
-    """Pay a non-mana {T} cost. Thin wrapper over set_tapped."""
-    set_tapped(state, permanent, True, reason=reason)
+def tap_for_cost(state, permanent, reason="activate", record_reason=None):
+    """Pay a non-mana {T} cost, or a cost that taps another permanent
+    (record_reason "cost"). Thin wrapper over set_tapped."""
+    set_tapped(state, permanent, True, reason=reason, record_reason=record_reason)
 
 
 def fire_sacrifice_triggers(state, sacrificer_idx, sacrificed_card_def):
@@ -69,6 +75,8 @@ def impulse_exile(state, n, until_next_turn=False):
         state.impulse.append((card_def, deadline))
     if exiled:
         state.log_event("impulse_exile", cards=[c.name for c in exiled], playable_until=deadline)
+        state.record_event("move", cards=exiled, owner=state.active_idx, from_zone="library", from_pos="top",
+                           to_zone="exile", reason="impulse")
     return exiled
 
 
@@ -85,13 +93,21 @@ def mill(state, n, player_idx=None):
     milled = [state.move_card(cd, player.graveyard) for cd in milled]
     if milled:
         state.log_event("mill", count=len(milled), player_idx=idx, cards=[c.name for c in milled])
+        state.record_event("move", cards=milled, owner=idx, from_zone="library", from_pos="top",
+                           to_zone="graveyard", reason="mill")
     return milled
 
 
-def shuffle_library(state, player_idx=None):
-    """Shuffle a player's library. The one choke point for shuffling."""
+def shuffle_library(state, player_idx=None, record=True):
+    """Shuffle a player's library. The one choke point for shuffling.
+    record=False leaves the public game record's shuffle event to the
+    caller: a search that shuffles before the card it found has moved
+    records that move first, as the rules order them ("put it onto the
+    battlefield, then shuffle")."""
     idx = state.active_idx if player_idx is None else player_idx
     state.rng.shuffle(state.players[idx].library)
+    if record:
+        state.record_event("shuffle", owner=idx)
 
 
 def find_and_remove_by_name(state, name):
@@ -109,13 +125,18 @@ SEARCH_DECLINED = object()
 
 
 def find_to_hand(state, name):
-    """Shared tail of every "search library for X, put it into hand,
-    shuffle" effect. name=None (the search found nothing) still shuffles;
-    SEARCH_DECLINED (a "may search" not taken) neither searches nor
-    shuffles."""
+    """Shared tail of every "search library for X, reveal it, put it into
+    hand, shuffle" effect -- every caller's card reveals the card found, so
+    the public game record shows it (and never the library searched).
+    name=None (the search found nothing) still shuffles; SEARCH_DECLINED (a
+    "may search" not taken) neither searches nor shuffles. The record
+    shows the card found moving before the shuffle, the rules' order."""
     if name is SEARCH_DECLINED:
         return
     found = find_and_remove_by_name(state, name) if name is not None else None
+    if found:
+        state.record_event("move", card=found, owner=state.active_idx, from_zone="library", to_zone="hand",
+                           reveal=True, reason="search")
     shuffle_library(state)
     if found:
         state.hand.append(found)
@@ -149,6 +170,8 @@ def discard_from_hand_to_graveyard(state, card_def):
     state.hand.remove(card_def)
     state.move_card(card_def, state.graveyard)
     state.log_event("zone_move", card=card_def.name, from_zone="hand", to_zone="graveyard", reason="discard")
+    state.record_event("move", card=card_def, owner=state.active_idx, from_zone="hand", to_zone="graveyard",
+                       reason="discard")
 
 
 def any_creature_on_battlefield(state):

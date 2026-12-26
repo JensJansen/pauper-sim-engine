@@ -1,7 +1,10 @@
 """Library/graveyard/hand manipulation: search/fetch, graveyard-card choices
 (single and up-to-N), explore, exile-N-from-graveyard (Delve), tuck-to-
 library, scry/surveil, put-N-on-top, ponder, discard (including Madness
-routing), the combined discard-or-sacrifice cost, and sacrifice."""
+routing), the combined discard-or-sacrifice cost, and sacrifice. Each "may"
+decision made here as something resolves (an optional search, discard or
+graveyard pick, Highway Robbery's discard-or-sacrifice, Ponder's shuffle) is a
+choice event in the public game record (game.record.CHOICES), True when taken."""
 
 from .. import registry
 from ..cards import CardType
@@ -34,20 +37,25 @@ def search_fetch_options(state):
 
 
 def execute_search_fetch_option(state, name):
+    if state.pending_resolution["optional"]:
+        state.record_event("choice", player=state.active_idx, what="search", value=True)
     complete_resolution(state, name)
 
 
 def execute_search_fetch_find_nothing(state):
     """Search and find nothing (701.23b): the search happened, so the effect still shuffles."""
+    if state.pending_resolution["optional"]:
+        state.record_event("choice", player=state.active_idx, what="search", value=True)
     complete_resolution(state, None)
 
 
 def execute_search_fetch_decline(state):
     """Don't search at all (an optional search only): no shuffle either."""
+    state.record_event("choice", player=state.active_idx, what="search", value=False)
     complete_resolution(state, SEARCH_DECLINED)
 
 
-def begin_choose_graveyard_card(state, predicate, on_complete, graveyard=None, optional=False):
+def begin_choose_graveyard_card(state, predicate, on_complete, graveyard=None, optional=False, may=None):
     """Pick ONE card from a graveyard, among those matching predicate --
     used by Dread Return's reanimation target and Relic of Progenitus'
     repeatable exile ability alike. The pick is BY OBJECT IDENTITY:
@@ -61,10 +69,16 @@ def begin_choose_graveyard_card(state, predicate, on_complete, graveyard=None, o
 
     optional=True (Masked Vandal's ETB) lets the model decline outright
     even when legal cards exist; optional=False (Dread Return, Relic) is
-    mandatory when any card matches."""
+    mandatory when any card matches.
+
+    may: for a "you may" pick made as something resolves, the public game
+    record's choice `what` (Masked Vandal: "exile"); the pick or decline is
+    then that choice, True or False. None for a target pick (Rooftop
+    Percher's up-to-two, optional too) or a mandatory one."""
     if graveyard is None:
         graveyard = state.graveyard
-    begin_resolution(state, "choose_graveyard_card", on_complete, predicate=predicate, graveyard=graveyard, optional=optional)
+    begin_resolution(state, "choose_graveyard_card", on_complete, predicate=predicate, graveyard=graveyard, optional=optional,
+                     may=may)
     if not choose_graveyard_card_options(state):
         complete_resolution(state, None)
 
@@ -80,6 +94,9 @@ def choose_graveyard_card_options(state):
 def execute_choose_graveyard_card_option(state, card):
     """`card` is the exact chosen object; the on_complete consumer acts on
     that exact object, so a specific copy among duplicates is reachable."""
+    may = state.pending_resolution.get("may")
+    if may is not None:
+        state.record_event("choice", player=state.active_idx, what=may, value=True)
     complete_resolution(state, card)
 
 
@@ -87,6 +104,9 @@ def execute_choose_graveyard_card_decline(state):
     """Decline an OPTIONAL choose_graveyard_card (Masked Vandal's "you may
     exile a creature card from your graveyard") -- resolve with None, exiling
     nothing."""
+    may = state.pending_resolution.get("may")
+    if may is not None:
+        state.record_event("choice", player=state.active_idx, what=may, value=False)
     complete_resolution(state, None)
 
 
@@ -129,10 +149,13 @@ def explore(state, creature):
     if not state.library:
         return
     top = state.library[0]
+    state.record_event("reveal", owner=state.active_idx, cards=[top], zone="library", reason="explore")
     if top.card_type == CardType.LAND:
         state.library.pop(0)
         state.hand.append(top)
         state.log_event("explore", card=top.name, result="land_to_hand", creature=(creature.card_def.name, creature.slot))
+        state.record_event("move", card=top, owner=state.active_idx, from_zone="library", from_pos="top",
+                           to_zone="hand", reveal=True, reason="explore")
     else:
         creature.counters["+1/+1"] = creature.counters.get("+1/+1", 0) + 1
         state.log_event("explore", card=top.name, result="plus_counter", creature=(creature.card_def.name, creature.slot))
@@ -163,6 +186,8 @@ def begin_exile_n_from_graveyard(state, n, on_complete, predicate=None, mid_cast
             state.graveyard.remove(chosen)  # the exact chosen instance
             state.players[state.active_idx].put_in_exile(chosen)
             state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="exile_cost")
+            state.record_event("move", card=chosen, owner=state.active_idx, from_zone="graveyard", to_zone="exile",
+                               reason="cost")
             _step(remaining - 1)
 
         begin_choose_graveyard_card(state, pred, _chosen)
@@ -172,17 +197,18 @@ def begin_exile_n_from_graveyard(state, n, on_complete, predicate=None, mid_cast
     _step(n)
 
 
-def begin_tuck_to_library(state, card_def, owner_idx, on_complete=None):
+def begin_tuck_to_library(state, permanent, card_def, owner_idx, on_complete=None):
     """Deem Inferior: a permanent's OWNER (active_idx flipped to them) puts
     its card into their library second-from-the-top or on the bottom, their
     choice, backed by two drl_env actions ("Tuck: 2nd from top" / "Tuck:
     bottom"). The permanent must already be removed from the battlefield by
-    the caller."""
+    the caller; card_def is the card it leaves as, and the permanent itself
+    names it in the public game record's move (game.record)."""
     original = state.active_idx
     state.active_idx = owner_idx
     begin_resolution(
         state, "tuck_position", on_complete or (lambda s: None),
-        tuck_card=card_def, owner_idx=owner_idx, original_idx=original,
+        tuck_card=card_def, tuck_permanent=permanent, owner_idx=owner_idx, original_idx=original,
     )
 
 
@@ -195,10 +221,14 @@ def execute_tuck_position(state, position):
     state.pending_resolution = None
     state.active_idx = original
     if position == "top2":
-        owner.library.insert(min(1, len(owner.library)), card_def)  # second from the top
+        to_pos = min(1, len(owner.library))
+        owner.library.insert(to_pos, card_def)  # second from the top
     else:
+        to_pos = "bottom"
         owner.library.append(card_def)  # bottom
     state.log_event("tuck", card=card_def.name, position=position, owner_idx=pending["owner_idx"])
+    state.record_event("move", perm=pending["tuck_permanent"], from_zone="battlefield", to_zone="library",
+                       to_pos=to_pos, reason="tuck")
     run_decision_callback(state, on_complete)
 
 
@@ -211,6 +241,8 @@ def begin_scry_surveil(state, kind, n, on_complete):
     graveyard (kind="surveil")."""
     revealed = state.library[:n]
     del state.library[:n]
+    if revealed:  # a look, in the public game record: the player sees them, the opponent how many
+        state.record_event("look", owner=state.active_idx, looker=state.active_idx, cards=revealed)
     begin_resolution(state, kind, on_complete, remaining=revealed, kept=[], disposed=[], ordered=None)
     # Empty-reveal safety net: nothing to decide, so finish immediately
     # instead of leaving a zero-legal-actions resolution open.
@@ -236,6 +268,10 @@ def _finish_scry_surveil(state):
     kept_final = pending["ordered"] if pending["ordered"] is not None else pending["kept"]
     disposed = pending["disposed"]
     state.library[0:0] = kept_final
+    # Public game record: how many went back on top and how many to the bottom are public, which ones and their
+    # order are not (owner, 2026-12-24) -- no from_pos.
+    state.record_event("move", cards=kept_final, owner=state.active_idx, from_zone="library", to_zone="library",
+                       to_pos="top", reason=pending["kind"])
     disposed_to = "library_bottom" if pending["kind"] == "scry" else "graveyard"
     if pending["kind"] == "scry":
         # AUTHORIZED SIMPLIFICATION (D-63): the cards scried to the bottom go there in a RANDOM order, not in an order
@@ -245,9 +281,13 @@ def _finish_scry_surveil(state):
         # test_scry_the_player_orders_the_cards_put_on_the_bottom, is marked deviation("D-63") and fails by design.
         state.rng.shuffle(disposed)
         state.library.extend(disposed)
+        state.record_event("move", cards=disposed, owner=state.active_idx, from_zone="library", to_zone="library",
+                           to_pos="bottom", reason="scry")
     else:  # surveil
         for c in disposed:
             state.move_card(c, state.graveyard)
+        state.record_event("move", cards=disposed, owner=state.active_idx, from_zone="library", to_zone="graveyard",
+                           reason="surveil")
     state.log_event(
         "zone_move", reason=pending["kind"], kept_to_library_top=[c.name for c in kept_final],
         disposed_to=disposed_to, disposed=[c.name for c in disposed],
@@ -309,6 +349,8 @@ def _finish_put_on_top(state):
     pending = state.pending_resolution
     state.library[0:0] = pending["placed"]  # placed[0] on top
     state.log_event("put_on_top", cards=[c.name for c in pending["placed"]])
+    state.record_event("move", cards=pending["placed"], owner=state.active_idx, from_zone="hand", to_zone="library",
+                       to_pos="top", reason="put_on_top")
     complete_resolution(state)
 
 
@@ -330,6 +372,8 @@ def begin_ponder(state, on_complete):
     runs either way."""
     revealed = state.library[:3]
     del state.library[:3]
+    if revealed:
+        state.record_event("look", owner=state.active_idx, looker=state.active_idx, cards=revealed)
     begin_resolution(state, "ponder", on_complete, remaining=revealed, ordered=[])
     if not revealed:
         complete_resolution(state)  # empty library: nothing to arrange -- on_complete (the draw) still runs
@@ -346,6 +390,9 @@ def execute_ponder_option(state, name):
     if not pending["remaining"]:
         state.library[0:0] = pending["ordered"]  # ordered[0] on top
         state.log_event("ponder", ordered=[c.name for c in pending["ordered"]], shuffled=False)
+        state.record_event("move", cards=pending["ordered"], owner=state.active_idx, from_zone="library",
+                           to_zone="library", to_pos="top", reason="ponder")
+        state.record_event("choice", player=state.active_idx, what="shuffle", value=False)  # "You may shuffle."
         complete_resolution(state)
 
 
@@ -354,7 +401,8 @@ def execute_ponder_shuffle(state):
     library. Only reachable before any card has been ordered (the action's
     own legality gate)."""
     pending = state.pending_resolution
-    state.library.extend(pending["remaining"])  # order irrelevant -- about to shuffle
+    state.record_event("choice", player=state.active_idx, what="shuffle", value=True)
+    state.library.extend(pending["remaining"])  # order irrelevant -- about to shuffle; the record's shuffle says it all
     shuffle_library(state)
     state.log_event("ponder", shuffled=True)
     complete_resolution(state)
@@ -363,7 +411,8 @@ def execute_ponder_shuffle(state):
 def begin_discard(state, n, optional, on_complete):
     """Discard n cards from hand, one at a time -- the model picks which, by
     name. optional=True additionally allows declining outright, discarding
-    nothing (Highway Robbery's "you may discard a card"); optional=False is
+    nothing (Abandon Attachments' and Melded Moxite's "you may discard a
+    card"; the public game record's "discard" choice); optional=False is
     mandatory, discarding as many as n allows, down to whatever's actually
     in hand if it runs out first.
 
@@ -417,6 +466,7 @@ def discard_options(state):
 def execute_discard_decline(state):
     """Only ever offered by the environment while
     state.pending_resolution['optional'] is True."""
+    state.record_event("choice", player=state.active_idx, what="discard", value=False)
     complete_resolution(state, state.pending_resolution["discarded_cards"])
 
 
@@ -434,14 +484,20 @@ def _discard_one(state, card):
         state.exile.append((card, None))
         state.trigger_queue.append({"type": "decision", "kind": "madness", "card_def": card})
         state.log_event("zone_move", card=card.name, from_zone="hand", to_zone="exile", reason="discard_madness")
+        state.record_event("move", card=card, owner=state.active_idx, from_zone="hand", to_zone="exile",
+                           reason="discard")
     else:
         state.move_card(card, state.graveyard)
         state.log_event("zone_move", card=card.name, from_zone="hand", to_zone="graveyard", reason="discard")
+        state.record_event("move", card=card, owner=state.active_idx, from_zone="hand", to_zone="graveyard",
+                           reason="discard")
 
 
 def execute_discard_option(state, name):
     pending = state.pending_resolution
     card = next(c for c in state.hand if c.name == name)
+    if pending["optional"] and not pending["discarded_cards"]:
+        state.record_event("choice", player=state.active_idx, what="discard", value=True)  # "you may discard"
     _discard_one(state, card)
     pending["discarded_cards"].append(card)
     pending["remaining"] -= 1
@@ -477,6 +533,7 @@ def discard_or_sacrifice_can_sacrifice(state):
 
 
 def execute_discard_or_sacrifice_discard(state, name):
+    state.record_event("choice", player=state.active_idx, what="discard_or_sacrifice", value=True)
     card = next(c for c in state.hand if c.name == name)
     _discard_one(state, card)
     complete_resolution(state, True)
@@ -491,6 +548,7 @@ def execute_discard_or_sacrifice_trigger_sacrifice(state):
     state_based.sacrifice_to_graveyard, the one canonical "leave the
     battlefield by sacrifice" path."""
     from ..effects.state_based import sacrifice_to_graveyard
+    state.record_event("choice", player=state.active_idx, what="discard_or_sacrifice", value=True)
     outer_on_complete = state.pending_resolution["on_complete"]
     sac_predicate = state.pending_resolution["sac_predicate"]
 
@@ -504,6 +562,7 @@ def execute_discard_or_sacrifice_trigger_sacrifice(state):
 
 
 def execute_discard_or_sacrifice_decline(state):
+    state.record_event("choice", player=state.active_idx, what="discard_or_sacrifice", value=False)
     complete_resolution(state, False)
 
 

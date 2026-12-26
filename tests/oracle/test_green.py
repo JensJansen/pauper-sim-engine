@@ -401,6 +401,18 @@ def test_ancient_stirrings_can_take_a_colorless_creature():
     assert "Choose: Myr Enforcer" in g.labels()
 
 
+@XF("D-89")
+def test_ancient_stirrings_card_is_in_hand_while_the_rest_are_ordered():
+    """D-89, an unauthorized deviation (REPORT.md). "You may reveal a colorless card from among them and put it into
+    your hand. Then put the rest on the bottom of your library in any order": the card is in hand while that order is
+    chosen. The engine puts it there only once the order is chosen. Fails by design."""
+    g = Game(me=seat(bf=["Forest"], hand=["Ancient Stirrings"], library=["Urza's Tower", "Island", "Plains"]))
+    g.cast("Cast Ancient Stirrings")
+    g.resolve("Choose: Urza's Tower")
+    assert g.pending == "ancient_stirrings"  # ordering Island and Plains
+    assert g.hand_names() == ["Urza's Tower"], "D-89: the card is in hand before the rest go to the bottom"
+
+
 def test_ancient_stirrings_rest_on_the_bottom_in_any_order():
     """'in any order': the player chooses the order of the bottomed cards."""
     g = Game(me=seat(bf=["Forest"], hand=["Ancient Stirrings"], library=["Island", "Plains", "Swamp", "Mountain", "Forest"]))
@@ -427,6 +439,22 @@ def test_lead_the_stampede():
     g.resolve("Choose: Lightning Bolt", "Choose: Plains", "Choose: Kitchen Imp")
     assert sorted(g.hand_names()) == ["Guttersnipe", "Llanowar Elves"]
     assert g.lib_names()[0] == "Swamp" and sorted(g.lib_names()[1:]) == ["Kitchen Imp", "Lightning Bolt", "Plains"]
+
+
+@XF("D-89")
+def test_lead_the_stampede_kept_cards_are_in_hand_while_the_rest_are_ordered():
+    """D-89, an unauthorized deviation (REPORT.md). "You may reveal any number of creature cards from among them and put
+    the revealed cards into your hand. Put the rest on the bottom of your library in any order": the kept cards are in
+    hand while that order is chosen (608.2c). The engine puts them there only once the order is chosen. Fails by
+    design."""
+    g = Game(me=seat(bf=["Forest", "Island", "Island"], hand=["Lead the Stampede"],
+                     library=["Guttersnipe", "Plains", "Lightning Bolt", "Island", "Swamp"]))
+    g.cast("Cast Lead the Stampede")
+    g.resolve("Keep (select to hand)")
+    g.resolve("Bottom (select to hand)", "Bottom (select to hand)", "Bottom (select to hand)",
+              "Bottom (select to hand)")
+    assert g.pending == "select_to_hand"  # ordering the four
+    assert g.hand_names() == ["Guttersnipe"], "D-89: the kept card is in hand before the rest go to the bottom"
 
 
 # ---------------------------------------------------------------- Winding Way
@@ -469,6 +497,26 @@ def test_malevolent_rumble():
     assert g.hand_names() == ["Rancor"] and sorted(g.gy_names()) == ["Guttersnipe", "Lightning Bolt", "Malevolent Rumble", "Plains"]
     spawn = g.perm("Eldrazi Spawn")
     assert spawn is not None and g.power(spawn) == 0 and g.toughness(spawn) == 1
+
+
+def test_malevolent_rumble_follows_its_printed_order():
+    """608.2c: its instructions in their printed order, as it resolves: the reveal, the card put into the hand, the rest
+    into the graveyard, then the Eldrazi Spawn; the spell itself goes to its graveyard last (608.2n). So no Spawn is
+    there while the choice is made. D-91, fixed on memory-record (coordinator, 2026-12-26): the engine made the Spawn
+    first and put the rest into the graveyard before the chosen card into the hand."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Malevolent Rumble"],
+                     library=["Lightning Bolt", "Guttersnipe", "Rancor", "Plains", "Swamp"]))
+    g.state.record_log = []
+    g.cast("Cast Malevolent Rumble")
+    g.resolve()
+    assert g.pending == "malevolent_rumble" and g.perm("Eldrazi Spawn") is None
+    g.resolve("Choose: Rancor")
+    seen = [(e["kind"], e.get("card"), e.get("to_zone")) for e in g.state.record_log
+            if e["kind"] in ("reveal", "choice", "move")]
+    assert seen == [("reveal", None, None), ("choice", None, None), ("move", "Rancor", "hand"),
+                    ("move", "Lightning Bolt", "graveyard"), ("move", "Guttersnipe", "graveyard"),
+                    ("move", "Plains", "graveyard"), ("move", "Eldrazi Spawn", "battlefield"),
+                    ("move", "Malevolent Rumble", "graveyard")]
 
 
 def test_eldrazi_spawn_sacrifice_floats_C():
@@ -692,6 +740,24 @@ def test_masked_vandal_decline_keeps_both():
     g.cast("Cast Masked Vandal")
     g.resolve(g.opp_perm("Chromatic Star"), "Decline (graveyard)")
     assert g.opp_perm("Chromatic Star") is not None and g.gy_names() == ["Guttersnipe"]
+
+
+@XF("D-84")
+def test_masked_vandal_trigger_whose_only_target_left_does_not_resolve():
+    """D-84, an unauthorized deviation (REPORT.md). 608.2b: an ability whose targets have all become illegal doesn't
+    resolve, so none of its effect happens, the "you may exile a creature card from your graveyard" included. The
+    trigger targets the opponent's only artifact, which leaves before the trigger resolves (removed here directly): I
+    am not asked, and Guttersnipe stays in my graveyard. The engine still offers the exile, carries it out if taken,
+    and only then finds the target gone. Fails by design."""
+    g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]), opp=seat(bf=["Chromatic Star"]))
+    g.cast("Cast Masked Vandal")
+    g.resolve()
+    g.pick(g.opp_perm("Chromatic Star"))
+    assert g.stack_names() == ["Masked Vandal"]  # the trigger, its target chosen
+    g.opp.battlefield.remove(g.opp_perm("Chromatic Star"))
+    g.resolve()
+    assert g.pending is None, "D-84: the trigger has no legal target left, so it does not resolve"
+    assert g.gy_names() == ["Guttersnipe"] and g.exile_names() == []
 
 
 def test_masked_vandal_exiled_cards_are_in_exile():
@@ -934,6 +1000,20 @@ def test_undercity_is_completed_only_once_its_last_room_ability_left_the_stack()
     assert g.stack_names() == ["Undercity"] and g.me.dungeon_room == "Throne of the Dead Three"
     g.resolve("Choose: Llanowar Elves")
     assert g.perm("Llanowar Elves").counters["+1/+1"] == 3 and g.me.dungeon_room is None
+
+
+@XF("D-93")
+def test_the_throne_returns_every_revealed_card_but_the_creature_it_put_onto_the_battlefield():
+    """D-93, an unauthorized deviation (REPORT.md). Throne of the Dead Three: "Reveal the top ten cards of your
+    library. Put a creature card from among them onto the battlefield with three +1/+1 counters on it. It gains hexproof
+    until your next turn. Then shuffle." The nine other revealed cards stay in the library, the second Llanowar Elves
+    among them. The engine leaves out every revealed copy of the chosen card's name (the library holds one shared card
+    object per name), so the second Llanowar Elves leaves the game. Fails by design."""
+    g = Game(me=seat(library=["Llanowar Elves", "Llanowar Elves"] + ["Forest"] * 11))
+    _venture_from(g, "Archives")
+    g.resolve("Choose: Llanowar Elves")
+    assert g.perm("Llanowar Elves").counters["+1/+1"] == 3
+    assert sorted(g.lib_names()) == ["Forest"] * 11 + ["Llanowar Elves"], "D-93: the other Llanowar Elves goes back"
 
 
 @XF("D-76")

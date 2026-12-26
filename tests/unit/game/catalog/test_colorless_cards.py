@@ -25,7 +25,7 @@ from game.catalog.colorless_cards import (
 )
 from game.effects.casting import cast_permanent_from_hand, play_land_from_hand
 from game.effects.stack import begin_cast, push_to_stack, resolve_top_of_stack
-from game.effects.state_based import sacrifice_to_graveyard
+from game.effects.state_based import check_state_based_actions, sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power, permanent_toughness
 from game.effects.tokens import (
     CLUE_TOKEN_CARD_DEF, MAP_TOKEN_CARD_DEF, TREASURE_TOKEN_CARD_DEF, activate_clue_sac,
@@ -467,6 +467,7 @@ def test_pinnacle_kill_ship_etb_hits_opponent_creature_lethal():
     resolution.execute_choose_any_target_creature(state, 1, "Victim", 1)
     assert len(state.stack) == 1  # the ETB effect waits on the stack
     resolve_top_of_stack(state)
+    check_state_based_actions(state)  # 704.3 / D-85: deaths wait for the next state-based check
     assert victim not in state.players[1].battlefield  # 10 vs 3 -> lethal via SBA
 
 
@@ -894,6 +895,7 @@ def test_pinnacle_kill_ship_cast_auto_fires_etb_trigger():
     assert state.pending_resolution["kind"] == "choose_any_target"  # the ETB genuinely fired off the real cast/entry
     resolution.execute_choose_any_target_creature(state, 1, "Victim", 1)
     resolve_top_of_stack(state)
+    check_state_based_actions(state)  # 704.3 / D-85: deaths wait for the next state-based check
     assert victim not in state.players[1].battlefield  # 10 damage landed -- the real chain ran end to end
 
 

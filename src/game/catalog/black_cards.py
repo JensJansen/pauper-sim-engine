@@ -5,10 +5,10 @@ toughness are from Scryfall.
 
 Cards with "target
 player"/"target opponent" (Vampire's Kiss, Alms of the Vein, Mesmeric
-Fiend, Balustrade Spy) capture a real target -- via
+Fiend, Balustrade Spy, Lotleth Giant) capture a real target -- via
 begin_choose_target_player, or the opponent's index directly when only
 the opponent is a legal target -- at cast/activation or ETB-promotion
-time."""
+time, and store it as the stack entry's target (D-83)."""
 
 from .. import resolution
 from ..cards import CardDef, CardType, EffectId, card_colors, card_subtypes, is_artifact
@@ -135,17 +135,27 @@ def mill_until_land(state, permanent):
                 if card.card_type == CardType.LAND:
                     break
             state.log_event("balustrade_spy_mill", target_player_idx=idx, milled=milled)
+            state.record_event("move", cards=milled, owner=idx, from_zone="library", from_pos="top",
+                               to_zone="graveyard", reason="reveal")
 
-        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False)
+        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
+                      targets=(("player", idx),), triggered=True, source=permanent)
 
     resolution.begin_choose_target_player(state, _on_player_chosen)
 
 
 def lotleth_giant_etb(state, permanent):
-    """Undergrowth ETB: 1 damage to the opponent per creature card in your graveyard."""
-    creature_count = sum(1 for c in state.graveyard if c.card_type == CardType.CREATURE)
-    if len(state.players) > 1:
-        deal_damage(state, permanent, creature_count, player_idx=1 - state.active_idx)
+    """Undergrowth ETB: 1 damage to target opponent per creature card in your graveyard."""
+    if len(state.players) < 2:
+        return
+    opponent_idx = 1 - state.active_idx
+
+    def _resolve(state, card_def):
+        creature_count = sum(1 for c in state.graveyard if c.card_type == CardType.CREATURE)
+        deal_damage(state, permanent, creature_count, player_idx=opponent_idx)
+
+    push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
+                  targets=(("player", opponent_idx),), triggered=True, source=permanent)
 
 
 def bojuka_bog_etb(state, permanent):
@@ -159,8 +169,11 @@ def bojuka_bog_etb(state, permanent):
                 target.put_in_exile(c)
             target.graveyard.clear()
             state.log_event("graveyard_exiled", target_player_idx=idx, exiled=exiled)
+            state.record_event("move", cards=exiled, owner=idx, from_zone="graveyard", to_zone="exile",
+                               reason="exile")
 
-        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False)
+        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
+                      targets=(("player", idx),), triggered=True, source=permanent)
 
     resolution.begin_choose_target_player(state, _on_player_chosen)
 
@@ -170,7 +183,8 @@ def mesmeric_fiend_etb(state, permanent):
     choose a nonland card from it to exile (in its owner's exile zone,
     linked to this Fiend; returned by mesmeric_fiend_ltb). The opponent is the only legal target
     (captured directly, not via begin_choose_target_player, since "target
-    opponent" never includes yourself). No-op with no opponent."""
+    opponent" never includes yourself), and stored as the entry's target
+    (D-83). No-op with no opponent."""
     if len(state.players) < 2:
         return
     opponent_idx = 1 - state.active_idx
@@ -188,12 +202,16 @@ def mesmeric_fiend_etb(state, permanent):
                 "zone_move", card=card.name, from_zone="hand", to_zone="exile",
                 owner_idx=opponent_idx, source=(permanent.card_def.name, permanent.slot),
             )
+            state.record_event("move", card=card, owner=opponent_idx, from_zone="hand", to_zone="exile",
+                               reason="exile")
 
+        state.record_event("reveal", owner=opponent_idx, cards=opponent.hand, zone="hand", reason="effect")
         resolution.begin_choose_graveyard_card(
             state, lambda c: c.card_type != CardType.LAND, _on_chosen, graveyard=opponent.hand,
         )
 
-    push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False)
+    push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False, triggered=True,
+                  targets=(("player", opponent_idx),), source=permanent)
 
 
 def mesmeric_fiend_ltb(state, permanent):
@@ -213,6 +231,7 @@ def mesmeric_fiend_ltb(state, permanent):
         "zone_move", card=card.name, from_zone="exile", to_zone="hand", owner_idx=owner_idx,
         reason="mesmeric_leaves",
     )
+    state.record_event("move", card=card, owner=owner_idx, from_zone="exile", to_zone="hand", reason="return")
 
 
 def _dread_return_choose_and_push(state, card_def, to_graveyard, reserves_hand_card, exiles_on_resolve=False):
@@ -233,7 +252,8 @@ def _dread_return_choose_and_push(state, card_def, to_graveyard, reserves_hand_c
             state.graveyard.remove(captured)
             enters_battlefield(state, captured.card_def, from_zone="graveyard")
 
-        push_to_stack(state, card_def, _resolve, reserves_hand_card=reserves_hand_card, exiles_on_resolve=exiles_on_resolve)
+        push_to_stack(state, card_def, _resolve, reserves_hand_card=reserves_hand_card, exiles_on_resolve=exiles_on_resolve,
+                      targets=() if captured is None else (("graveyard_card", captured),))
 
     resolution.begin_choose_graveyard_card(state, lambda c: c.card_type == CardType.CREATURE, _on_chosen)
 
@@ -263,7 +283,7 @@ def madness_kitchen_imp(state, card_def):
 
 
 def _vampires_kiss_resolve(state, player_idx):
-    deal_damage_to_player(state, player_idx, 2)
+    deal_damage_to_player(state, player_idx, 2, record_reason="loss")  # "loses 2 life": the record says so
     gain_life(state, 2)
     create_token(state, BLOOD_TOKEN_CARD_DEF)
     create_token(state, BLOOD_TOKEN_CARD_DEF)
@@ -277,32 +297,33 @@ def cast_vampires_kiss(state, card_def):
             discard_from_hand_to_graveyard(state, card_def)
             _vampires_kiss_resolve(state, idx)
 
-        push_to_stack(state, card_def, _resolve)
+        push_to_stack(state, card_def, _resolve, targets=(("player", idx),))
 
     resolution.begin_choose_target_player(state, _on_player_chosen)
 
 
 def _alms_of_the_vein_resolve(state, opponent_idx):
-    deal_damage_to_player(state, opponent_idx, 3)
+    deal_damage_to_player(state, opponent_idx, 3, record_reason="loss")  # "loses 3 life": the record says so
     gain_life(state, 3)
 
 
 def cast_alms_of_the_vein(state, card_def):
     """{2}{B}: Target opponent loses 3 life and you gain 3 life. Madness {B}.
-    Opponent captured directly (the only legal target), locked at cast."""
+    Opponent captured directly (the only legal target), locked at cast and
+    stored as the entry's target (D-83)."""
     opponent_idx = 1 - state.active_idx
 
     def _resolve(state, card_def):
         discard_from_hand_to_graveyard(state, card_def)
         _alms_of_the_vein_resolve(state, opponent_idx)
 
-    push_to_stack(state, card_def, _resolve)
+    push_to_stack(state, card_def, _resolve, targets=(("player", opponent_idx),))
 
 
 def madness_alms_of_the_vein(state, card_def):
     """Madness {B}: same effect, cast from exile (precast_choice: runs as it is
-    cast and pushes itself, target opponent locked then). No-op if no
-    opponent exists."""
+    cast and pushes itself, target opponent locked then and stored as the
+    entry's target, D-83). No-op if no opponent exists."""
     opponent_idx = 1 - state.active_idx
 
     def _resolve(state, card_def):
@@ -310,7 +331,8 @@ def madness_alms_of_the_vein(state, card_def):
         if len(state.players) > 1:
             _alms_of_the_vein_resolve(state, opponent_idx)
 
-    push_to_stack(state, card_def, _resolve, reserves_hand_card=False)
+    push_to_stack(state, card_def, _resolve, reserves_hand_card=False,
+                  targets=(("player", opponent_idx),) if len(state.players) > 1 else ())
 
 
 def _has_sac_fodder(state):
@@ -412,7 +434,7 @@ def blood_fountain_return(state, permanent):
 
         push_to_stack(
             state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
-            targets=tuple(("graveyard_card", inst) for inst in captured),
+            targets=tuple(("graveyard_card", inst) for inst in captured), source=permanent
         )
 
     resolution.begin_choose_up_to_graveyard(state, lambda c: c.card_type == CardType.CREATURE, 2, _on_targets)
@@ -423,6 +445,8 @@ def _return_creature_from_graveyard(state, chosen):
         state.graveyard.remove(chosen)
         state.hand.append(chosen.card_def)
         state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="hand", reason="blood_fountain")
+        state.record_event("move", card=chosen, owner=state.active_idx, from_zone="graveyard", to_zone="hand",
+                           reason="return")
 
 
 def refurbished_familiar_etb(state):
@@ -562,6 +586,7 @@ BLACK_EFFECT_REGISTRY = {
     EffectId.LOTLETH_GIANT: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
         "etb_trigger": lambda state, permanent: lotleth_giant_etb(state, permanent),
+        "etb_targets": True,  # target opponent captured at promotion
     },
     EffectId.MESMERIC_FIEND: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},

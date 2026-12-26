@@ -19,11 +19,10 @@ clause is handled as follows:
   the Omen cast machinery; its ETB life gain is baked per mode (6
   normal / 3 prototype).
 - Maelstrom Colossus: Cascade is implemented for real (maelstrom_
-  colossus_cascade), as a cast trigger: the hit is cast for free through
-  its own "cast" spec (begin_cast), on the stack above Colossus, by
-  temporarily inserting it into state.hand (CardDefs are interned per
-  name, so existing hand-removal code finds it). extra_legal is still
-  checked first.
+  colossus_cascade), as a cast trigger: the cards it exiles wait in exile
+  while the hit is cast for free through its own "cast" spec (begin_cast),
+  on the stack above Colossus; the rest then go to the bottom. extra_legal
+  is still checked first.
 - Pinnacle Kill-Ship: Station and its ETB are both implemented for
   real. Station taps another creature you control and adds that many
   charge counters; at 7+ the permanent becomes a 7/7 flying creature
@@ -139,9 +138,11 @@ def nihil_spellbomb_sac(state, permanent):
         def _effect(st):
             for card in st.players[idx].graveyard:
                 st.players[idx].put_in_exile(card)
+            st.record_event("move", cards=st.players[idx].graveyard, owner=idx, from_zone="graveyard",
+                            to_zone="exile", reason="exile")
             st.players[idx].graveyard.clear()
             st.log_event("graveyard_exiled", player_idx=idx)
-        push_ability_to_stack(state, permanent.card_def, _effect)
+        push_ability_to_stack(state, permanent.card_def, _effect, targets=(("player", idx),), source=permanent)
 
     begin_choose_target_player(state, _on_player)
 
@@ -168,7 +169,7 @@ def lembas_sac(state, permanent):
     """{2}, {T}, Sacrifice: You gain 3 life. Sacrificing fires its dies-trigger
     (shuffle back into the library)."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (shuffle into library)
-    push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3))
+    push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3), source=permanent)
 
 
 def lembas_dies(state, permanent):
@@ -179,6 +180,8 @@ def lembas_dies(state, permanent):
     if inst is not None and inst in state.graveyard:
         state.graveyard.remove(inst)
         state.library.append(inst.card_def)  # library is DEFERRED (CardDefs)
+        state.record_event("move", card=inst, owner=state.active_idx, from_zone="graveyard", to_zone="library",
+                           reason="shuffle")
         shuffle_library(state)
         state.log_event("zone_move", card=inst.name, from_zone="graveyard", to_zone="library", reason="lembas_shuffle")
 
@@ -196,13 +199,14 @@ def activate_twisted_landscape_fetch(state, permanent):
     def _effect(st):
         def _on_fetch(st, land_name):
             found = find_and_remove_by_name(st, land_name)
-            shuffle_library(st)
+            shuffle_library(st, record=False)
             if found:
-                enters_battlefield(st, found, force_tapped=True)
+                enters_battlefield(st, found, force_tapped=True, record_from_zone="library")
+            st.record_event("shuffle", owner=st.active_idx)  # "put it onto the battlefield tapped, then shuffle"
 
         begin_search_fetch(st, _twisted_landscape_fetch_eligible, _on_fetch)  # fizzles to None if no basic left
 
-    push_ability_to_stack(state, permanent.card_def, _effect)
+    push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
 
 def cycle_twisted_landscape(state, card_def):
@@ -215,13 +219,13 @@ def cycle_twisted_landscape(state, card_def):
 def activate_tocasia_dig_site_surveil(state, permanent):
     """{3}, T: Surveil 1."""
     add_cast_cost(state, lambda s, done: (tap_for_cost(s, permanent), done(s)))
-    push_ability_to_stack(state, permanent.card_def, lambda st: surveil(st, 1))
+    push_ability_to_stack(state, permanent.card_def, lambda st: surveil(st, 1), source=permanent)
 
 
 def activate_expedition_map(state, permanent):
     """{2}, T, Sacrifice: search library for a land (the model's choice)."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
-    push_ability_to_stack(state, permanent.card_def, lambda st: begin_search_fetch(st, lambda c: c.card_type == CardType.LAND, find_to_hand))
+    push_ability_to_stack(state, permanent.card_def, lambda st: begin_search_fetch(st, lambda c: c.card_type == CardType.LAND, find_to_hand), source=permanent)
 
 
 def _boulderbranch_gain_life(state, permanent):
@@ -247,7 +251,7 @@ def activate_bonders_ornament_draw(state, permanent):
                 st.draw(1)
         st.active_idx = saved
 
-    push_ability_to_stack(state, permanent.card_def, _effect)
+    push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
 
 def activate_candy_trail_sac(state, permanent):
@@ -258,7 +262,7 @@ def activate_candy_trail_sac(state, permanent):
         gain_life(state, 3)
         state.draw(1)
 
-    push_ability_to_stack(state, permanent.card_def, _effect)
+    push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
 
 def activate_relic_of_progenitus_draw(state, permanent):
@@ -271,6 +275,7 @@ def activate_relic_of_progenitus_draw(state, permanent):
             "zone_move", permanent=(permanent.card_def.name, permanent.slot), from_zone="battlefield",
             to_zone="exile", reason="activate_exile_self",
         )
+        s.record_event("move", perm=permanent, from_zone="battlefield", to_zone="exile", reason="cost")
         done(s)
 
     add_cast_cost(state, _exile_self)
@@ -279,11 +284,13 @@ def activate_relic_of_progenitus_draw(state, permanent):
         for player in state.players:
             for card in player.graveyard:
                 player.put_in_exile(card)
+            state.record_event("move", cards=player.graveyard, owner=player, from_zone="graveyard", to_zone="exile",
+                               reason="exile")
             player.graveyard.clear()
         state.log_event("graveyards_exiled")
         state.draw(1)
 
-    push_ability_to_stack(state, permanent.card_def, _effect)
+    push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
 
 def activate_relic_of_progenitus_exile(state, permanent):
@@ -308,11 +315,13 @@ def activate_relic_of_progenitus_exile(state, permanent):
                     "zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile",
                     target_player_idx=idx,
                 )
+                state.record_event("move", card=chosen, owner=idx, from_zone="graveyard", to_zone="exile",
+                                   reason="exile")
 
             state.active_idx = idx
             begin_choose_graveyard_card(state, lambda c: True, _on_card_chosen, graveyard=target_player.graveyard)
 
-        push_ability_to_stack(state, permanent.card_def, _effect)
+        push_ability_to_stack(state, permanent.card_def, _effect, targets=(("player", idx),), source=permanent)
 
     begin_choose_target_player(state, _on_player_chosen)
 
@@ -348,18 +357,26 @@ def _mana_value(cast_cost):
 def maelstrom_colossus_cascade(state):
     """Cascade (702.85a): "When you cast this spell, exile cards from the top
     of your library until you exile a nonland card whose mana value is less
-    than this spell's. You may cast it without paying its mana cost. Put the
-    exiled cards on the bottom of your library in a random order." A cast
-    trigger (registry "when_cast", queued by stack.on_cast_trigger): it
-    resolves above Colossus, and the hit, if cast, goes on the stack above
-    Colossus and resolves first. Colossus's mana value is 8.
+    than this spell's. You may cast it without paying its mana cost. Then put
+    all cards exiled this way that weren't cast on the bottom of your library
+    in a random order." A cast trigger (registry "when_cast", queued by
+    stack.on_cast_trigger): it resolves above Colossus, and the hit, if cast,
+    goes on the stack above Colossus and resolves first. Colossus's mana
+    value is 8. The exiled cards are in exile, face up, while the may-cast
+    is asked and the hit is cast (D-90). The cards not cast go to the
+    bottom once the hit's cast is complete (D-86; owner, 2026-12-25): the
+    trigger's resolving entry holds the bottoming as its "then", which
+    stack.finish_resolution runs as the resolution ends; declined or with
+    nothing to cast, they go at once.
 
     The hit is cast through its own registry "cast" spec, at no mana cost:
     begin_cast, with targets and any precast choice first (601.2), then
-    push_to_stack, where it becomes cast (its own cast triggers queue). It
-    is put in state.hand for the length of the cast, so the spec's
-    hand-removal code finds it (CardDefs are interned per name);
-    push_to_stack takes it out again. Skipped if the hit has no "cast"
+    push_to_stack, where it becomes cast (its own cast triggers queue) and
+    leaves exile for the stack: its cast's "leave" (cast_in_flight), which
+    push_to_stack runs once the costs are paid. The spec's push is a hand
+    cast's, so "leave" moves the card from exile into state.hand for that
+    push to take out again: this card, and not a copy still in hand
+    (CardDefs are interned per name). Skipped if the hit has no "cast"
     spec, or its own extra_legal fails (Cascade only waives the mana cost,
     not other costs/preconditions)."""
     exiled = []
@@ -370,14 +387,23 @@ def maelstrom_colossus_cascade(state):
         if card.card_type != CardType.LAND and _mana_value(card.cast_cost) < 8:
             hit = card
             break
+    state.exile.extend((card, None) for card in exiled)  # face up (406.3)
+    state.record_event("move", cards=exiled, owner=state.active_idx, from_zone="library", from_pos="top",
+                       to_zone="exile", reason="cascade")
 
+    # D-92 (open, REPORT.md): only the hit's plain cast is offered; a prototype card cast this way may also be cast
+    # prototyped (702.160), pending the owner's ruling -- recorded 2026-12-26
     cast_spec = registry.EFFECT_REGISTRY.get(hit.effect_id, {}).get("cast") if hit is not None else None
     extra_legal = cast_spec.get("extra_legal") if cast_spec is not None else None
     can_cast = cast_spec is not None and (extra_legal is None or extra_legal(state))
 
     def _bottom(cards):
+        for card in cards:
+            state.exile.remove((card, None))
         state.rng.shuffle(cards)  # real text: "the exiled cards, on the bottom in a random order"
         state.library.extend(cards)
+        state.record_event("move", cards=cards, owner=state.active_idx, from_zone="exile", to_zone="library",
+                           to_pos="bottom", reason="cascade", random_order=True)
 
     if not can_cast:
         # A whiff, a hit with no "cast" spec, or one whose extra_legal fails:
@@ -386,20 +412,28 @@ def maelstrom_colossus_cascade(state):
         return
 
     def _resolve_hit(state, do_cast):
-        # Real Cascade is "you MAY cast it." Cast -> the OTHERS bottom and the
-        # hit is cast for free via its own normal cast machinery. Decline -> the
-        # hit bottoms with the others (it's still one of "the exiled cards").
+        # Real Cascade is "you MAY cast it." Cast -> the hit is cast for free
+        # via its own normal cast machinery, then the OTHERS bottom. Decline ->
+        # the hit bottoms with the others (it's still one of "the exiled cards").
         if not do_cast:
             _bottom(exiled)
             return
-        _bottom([c for c in exiled if c is not hit])
-        state.hand.append(hit)
+        state.resolving_entry["then"] = lambda s: _bottom([c for c in exiled if c is not hit])
         resolve = cast_spec["resolve"]
         cost_legal = cast_spec.get("cost_legal")  # inert while the cast is free, but the stamp is a cost precondition
-        if cast_spec.get("precast_choice"):
-            begin_cast(state, hit, None, lambda s: resolve(s, hit), cost_legal)
-        else:
-            begin_cast(state, hit, None, lambda s: push_to_stack(s, hit, resolve), cost_legal)
+
+        def _leave_exile(s):
+            s.exile.remove((hit, None))
+            s.hand.append(hit)  # for the spec's push, a hand cast's, to take out (the docstring)
+
+        def _cast(s):
+            s.cast_in_flight["leave"] = _leave_exile  # exile -> stack, as push_to_stack puts it there
+            if cast_spec.get("precast_choice"):
+                resolve(s, hit)
+            else:
+                push_to_stack(s, hit, resolve)
+
+        begin_cast(state, hit, None, _cast, cost_legal, origin="exile")
 
     # The CASTER's own may-cast decision (Cascade is the caster's trigger -- no
     # active_idx flip). Two drl_env actions "Cast (may)" / "Decline (may)".
@@ -439,9 +473,11 @@ def rooftop_percher_etb(state, permanent):
                 state.log_event(
                     "zone_move", card=inst.name, from_zone="graveyard", to_zone="exile", reason="rooftop_percher",
                 )
+                state.record_event("move", card=inst, owner=owner, from_zone="graveyard", to_zone="exile",
+                                   reason="exile")
 
         push_to_stack(state, percher_def, _resolve, reserves_hand_card=False, is_spell=False,  # ETB effect -- not a spell
-                      targets=tuple(("graveyard_card", inst) for inst in captured))
+                      targets=tuple(("graveyard_card", inst) for inst in captured), triggered=True, source=permanent)
 
     begin_choose_up_to_graveyard(state, lambda c: True, 2, _on_targets, graveyard=combined)
 
@@ -465,7 +501,7 @@ def pinnacle_kill_ship_etb(state, permanent):
             check_state_based_actions(state)
 
         push_to_stack(state, kill_ship_def, _resolve, reserves_hand_card=False, is_spell=False,
-                      targets=() if captured is None else (captured,))
+                      targets=() if captured is None else (captured,), triggered=True, source=permanent)
 
     begin_choose_any_target(
         state,
@@ -491,7 +527,8 @@ def _pinnacle_kill_ship_station_resolve(state, permanent):
     def _on_chosen(state, choice):
         name, slot = choice
         tapped_creature = next(p for p in state.battlefield if p.card_def.name == name and p.slot == slot)
-        tap_for_cost(state, tapped_creature, reason="pinnacle_kill_ship_station")  # a COST, paid now
+        # a COST, paid now: the record stores the tap, reason "cost", inside the payment too (game.record)
+        tap_for_cost(state, tapped_creature, reason="pinnacle_kill_ship_station", record_reason="cost")
 
         def _effect(state):
             on_battlefield = any(tapped_creature is p for pl in state.players for p in pl.battlefield)
@@ -502,7 +539,7 @@ def _pinnacle_kill_ship_station_resolve(state, permanent):
                 permanent.type_override = CardType.CREATURE
                 state.log_event("animated", permanent=(permanent.card_def.name, permanent.slot), new_type="CREATURE")
 
-        push_ability_to_stack(state, permanent.card_def, _effect)
+        push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
     begin_choose_permanent(
         state, lambda p: p is not permanent and not p.tapped and p.card_type == CardType.CREATURE, _on_chosen,
@@ -547,7 +584,7 @@ def activate_barrels_of_blasting_jelly_burn(state, permanent):
 
         push_to_stack(
             state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
-            targets=() if captured is None else (captured,),
+            targets=() if captured is None else (captured,), source=permanent
         )
 
     begin_choose_any_target(

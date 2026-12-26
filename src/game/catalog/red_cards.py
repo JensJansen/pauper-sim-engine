@@ -109,7 +109,7 @@ def krark_clan_shaman_activate(state, permanent):
                     if p.card_type == CardType.CREATURE and not has_keyword(st, p, "flying"):
                         deal_damage(st, permanent, 1, permanent=p)
             check_state_based_actions(st)
-        push_ability_to_stack(state, permanent.card_def, _effect)
+        push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
     resolution.begin_sacrifice(state, lambda p: is_artifact(p.card_def), 1, _on_sac)
 
@@ -125,7 +125,8 @@ def makeshift_munitions_activate(state, permanent):
     ability then fizzles (608.2b). The {1} comes from drl_env's cost_key wiring (game.begin_activation)."""
     add_cast_cost(state, lambda s, done: resolution.begin_sacrifice(
         s, lambda p: p.card_type == CardType.CREATURE or is_artifact(p.card_def), 1, on_complete=lambda st, _ok: done(st)))
-    _burn_choose_target_and_push(state, permanent.card_def, 1, lambda s, c: None, reserves_hand_card=False, is_spell=False)
+    _burn_choose_target_and_push(state, permanent.card_def, 1, lambda s, c: None, reserves_hand_card=False, is_spell=False,
+                                 source=permanent)
 
 
 def experimental_synthesizer_sac(state, permanent):
@@ -133,7 +134,7 @@ def experimental_synthesizer_sac(state, permanent):
     vigilance. sacrifice_to_graveyard also fires the card's own ltb_trigger
     (impulse-exile)."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))
-    push_ability_to_stack(state, permanent.card_def, lambda st: create_token(st, SAMURAI_TOKEN_CARD_DEF))
+    push_ability_to_stack(state, permanent.card_def, lambda st: create_token(st, SAMURAI_TOKEN_CARD_DEF), source=permanent)
 
 
 def _galvanic_blast_amount(state):
@@ -169,7 +170,7 @@ def activate_reckless_lackey_sac(state, permanent):
         st.draw(1)
         create_token(st, TREASURE_TOKEN_CARD_DEF)
 
-    push_ability_to_stack(state, permanent.card_def, _effect)
+    push_ability_to_stack(state, permanent.card_def, _effect, source=permanent)
 
 
 def _goblin_tomb_raider_controls_artifact(state, permanent):
@@ -238,9 +239,10 @@ def cast_cleansing_wildfire(state, card_def):
             def _after_search(state, fetched_name):
                 if fetched_name is not SEARCH_DECLINED:  # no search, no shuffle
                     found = find_and_remove_by_name(state, fetched_name) if fetched_name is not None else None
-                    shuffle_library(state)
+                    shuffle_library(state, record=False)
                     if found is not None:
-                        enters_battlefield(state, found, force_tapped=True)
+                        enters_battlefield(state, found, force_tapped=True, record_from_zone="library")
+                    state.record_event("shuffle", owner=state.active_idx)  # "...onto the battlefield tapped, then shuffle"
                 state.active_idx = caster  # restore so the caster draws
                 state.draw(1)
 
@@ -279,16 +281,19 @@ def _resolve_burn_damage(state, captured, amount, card_def):
         deal_damage_to_player(state, captured[1], amt)
     else:  # ("creature", permanent)
         captured[1].damage_marked += amt
+        state.record_event("damage", source=card_def, target=captured[1], amount=amt)
         check_state_based_actions(state)
 
 
-def _burn_choose_target_and_push(state, card_def, amount, to_graveyard, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False):
+def _burn_choose_target_and_push(state, card_def, amount, to_graveyard, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False,
+                                 source=None):
     """Shared tail for every "deal `amount` damage to any target" effect --
     burn spells (is_spell=True) and Makeshift Munitions' ability
     (is_spell=False). Target (a creature on either battlefield, or either
     player) is chosen and locked as the spell/ability goes on the stack;
     `to_graveyard` handles how the source card leaves its zone on
-    resolution, a no-op for the ability."""
+    resolution, a no-op for the ability. source: the ability's permanent
+    (push_to_stack's, for the public game record)."""
     def _on_target(state, target):
         captured = capture_any_target(state, target)
 
@@ -297,7 +302,7 @@ def _burn_choose_target_and_push(state, card_def, amount, to_graveyard, reserves
             _resolve_burn_damage(state, captured, amount, card_def)
 
         push_to_stack(state, card_def, _resolve, reserves_hand_card=reserves_hand_card, is_spell=is_spell,
-                      exiles_on_resolve=exiles_on_resolve, targets=() if captured is None else (captured,))
+                      exiles_on_resolve=exiles_on_resolve, targets=() if captured is None else (captured,), source=source)
 
     # excludes what the caster can't legally target: shroud, opponent hexproof.
     resolution.begin_choose_any_target(
@@ -332,9 +337,11 @@ def madness_fiery_temper(state, card_def):
 def _chain_lightning_resolve_tail(state, captured, card_def):
     """Chain Lightning's effect on resolution (spell or copy): deal 3 to the
     locked any-target, then the copy rider -- the affected player (the target
-    player, or a creature target's controller, captured before the damage can
-    remove it) may pay {R}{R}; if they do, they may separately choose to copy
-    the spell with a new target."""
+    player, or a creature target's controller) may pay {R}{R}; if they do,
+    they may separately choose to copy the spell with a new target. A creature
+    dealt lethal damage is still on the battlefield until the priority round's
+    state-based check (704.3; check_state_based_actions does nothing while
+    this resolves), so it may be the copy's new target."""
     controller = state.active_idx
     if not target_still_legal(state, captured):
         perm = captured[1]
@@ -344,8 +351,9 @@ def _chain_lightning_resolve_tail(state, captured, card_def):
         affected_idx = captured[1]
         deal_damage_to_player(state, affected_idx, 3)
     else:  # ("creature", permanent)
-        affected_idx = controller_idx(state, captured[1])  # captured before SBA can remove it
+        affected_idx = controller_idx(state, captured[1])
         captured[1].damage_marked += 3
+        state.record_event("damage", source=card_def, target=captured[1], amount=3)
         check_state_based_actions(state)
 
     def _on_pay_result(state, paid):
@@ -502,7 +510,7 @@ def activate_melded_moxite_sac(state, permanent):
     resolving on the stack. Melded Moxite is a real card, so it goes to the
     graveyard (701.21), unlike a token which would cease to exist."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # queues the dies-trigger (Gixian Infiltrator)
-    push_ability_to_stack(state, permanent.card_def, lambda st: create_token(st, ROBOT_TOKEN_CARD_DEF, tapped=True))
+    push_ability_to_stack(state, permanent.card_def, lambda st: create_token(st, ROBOT_TOKEN_CARD_DEF, tapped=True), source=permanent)
 
 
 def guttersnipe_on_cast(state, permanent):
@@ -562,6 +570,7 @@ def cast_end_the_festivities(state, card_def):
     for permanent in state.opponent.battlefield:
         if permanent.card_type == CardType.CREATURE:
             permanent.damage_marked += 1
+            state.record_event("damage", source=card_def, target=permanent, amount=1)
     check_state_based_actions(state)
 
 
@@ -574,6 +583,7 @@ def cast_breath_weapon(state, card_def):
         for permanent in player.battlefield:
             if permanent.card_type == CardType.CREATURE and not has_creature_type(permanent.card_def, "Dragon"):
                 permanent.damage_marked += 2
+                state.record_event("damage", source=card_def, target=permanent, amount=2)
     check_state_based_actions(state)
 
 

@@ -33,7 +33,7 @@ def on_cast_trigger(state, card_def):
             state.trigger_queue.append({"type": "cast_trigger", "card_def": permanent.card_def, "permanent": permanent})
 
 
-def begin_cast(state, card, cost, then, extra_legal=None):
+def begin_cast(state, card, cost, then, extra_legal=None, origin=None):
     """Start casting `card` in 601.2's order: `then(state)` runs first and makes the choices of 601.2b-c (targets,
     and anything the card's own resolve settles before the stack); the total cost -- `cost` in mana (601.2g) and any
     non-mana cost the resolve records with add_cast_cost (601.2h) -- is paid only when the spell's push_to_stack is
@@ -42,8 +42,13 @@ def begin_cast(state, card, cost, then, extra_legal=None):
     source that cost still needs isn't tapped away. Never a target gate: a locked target may be paid with (608.2b).
 
     Counts as a cast from here (state.casting_depth), so no state-based actions run between the target pick and the
-    payment, and game.mana.mid_cast() holds -- no mana ability -- until the payment opens (601.2g)."""
-    state.cast_in_flight = {"card": card, "cost": dict(cost or {}), "extra_legal": extra_legal, "paid": False}
+    payment, and game.mana.mid_cast() holds -- no mana ability -- until the payment opens (601.2g).
+
+    `origin`: the zone the card is cast from when that isn't its owner's hand (a madness or cascade cast: "exile";
+    an impulse cast, which detours the card through hand: "exile"), for the public game record's cast event
+    (push_to_stack, game.record). Changes nothing else."""
+    state.cast_in_flight = {"card": card, "cost": dict(cost or {}), "extra_legal": extra_legal, "paid": False,
+                            "origin": origin}
     state.casting_depth += 1
     then(state)
 
@@ -95,7 +100,7 @@ def pay_cast_cost_then(state, then):
 
 
 def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False, targets=(),
-                  is_copy=False, card=None):
+                  is_copy=False, card=None, from_zone=None, triggered=False, source=None):
     """Defer `resolve(state, card_def)` onto state.stack, giving both
     players a priority window before it resolves. Pushed only once the
     cost is fully paid: for a cast begun with begin_cast or an activation
@@ -105,18 +110,25 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     completes only a cast, an ability's only an activation.
 
     targets: this entry's declared targets, a tuple of tagged descriptors
-    (empty for a non-targeted push):
-      ("player", seat_idx)              -- capture_any_target's player case
-      ("creature", permanent)           -- capture_any_target's permanent case
-      ("graveyard_card", card_instance) -- begin_choose_up_to_graveyard's picks
+    (empty for a non-targeted push). Targets are public (601.2c), so every
+    push with a chosen target passes it here (D-83):
+      ("player", seat_idx)              -- capture_any_target's player case, begin_choose_target_player's pick
+      ("creature", permanent)           -- a permanent of any type: capture_any_target's permanent case, Masked
+                                           Vandal's artifact or enchantment, the Map token's creature
+      ("graveyard_card", card_instance) -- a graveyard card: begin_choose_up_to_graveyard's picks, Dread Return's
+                                           and Pulse of Murasa's begin_choose_graveyard_card pick
       ("stack_entry", other_entry)      -- begin_choose_stack_target's pick
     Consumed by rl.model.features.build_token_set to surface "what is
-    currently being targeted" to the agent; never read by resolution logic
+    currently being targeted" to the agent, and by the public game record's
+    cast and ability events (game.record); never read by resolution logic
     itself.
 
     A card cast from hand leaves it here, as it goes on the stack (below); one
-    cast from another zone has already left that zone. So no hand count
-    subtracts the stack: a same-named card still in hand is another copy.
+    cast from another zone has already left that zone, but for a cascade hit
+    (colorless_cards.maelstrom_colossus_cascade): its cast's "leave"
+    (cast_in_flight), run here once the costs are paid, moves it from exile
+    into hand for the removal below. So no hand count subtracts the stack: a
+    same-named card still in hand is another copy.
 
     reserves_hand_card=False when the card isn't awaiting removal from the
     caster's hand: Flashback/reanimate, Escape, Plot/Adventure/Madness
@@ -130,6 +142,20 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     Records active_idx as the entry's controller since a priority round can
     flip active_idx before this resolves; resolve_top_of_stack restores it.
 
+    The public game record (game.record) gets the push as a "cast" (a spell:
+    the card, where it was cast from, its targets) or an "ability" event,
+    either one carrying in paid_with what was tapped or sacrificed to pay for
+    it since its casting or activation began (the record's Payments).
+    from_zone: the zone a spell is cast from when nothing else says --
+    one that detours through hand (an impulse cast) or skips begin_cast
+    (a Plot cast); otherwise begin_cast's origin, else hand when the card
+    leaves hand here, else a graveyard for flashback (exiles_on_resolve),
+    else none (a copy). triggered=True: this is a triggered ability being
+    put on the stack, not an activated one (the record's "ability" event
+    tells them apart; nothing else reads it). source: the permanent whose
+    ability this is, when it is one, for the record's ability event (its
+    slot tells two same-named permanents apart); nothing else reads it.
+
     The real "becomes cast"/"becomes activated" commit point (601.2i/
     602.2b), so this is where state.casting_depth's matching decrement
     lands (floored at 0 -- a promoted TRIGGER also reaches this function,
@@ -139,9 +165,13 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     two calls can't collide; the floor is just a backstop, not load-bearing
     for a real trigger call)."""
     cast = state.cast_in_flight
+    completing = None  # the cast or activation this push completes, if one is in flight
     if cast is not None and is_spell != cast.get("ability", False):
+        completing = cast
+
         def _again(s):
-            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy, card)
+            push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy, card,
+                          from_zone, triggered, source)
         if not cast["paid"]:
             pay_cast_cost_then(state, _again)
             return
@@ -150,6 +180,9 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
             pay(state, _again)
             return
         state.cast_in_flight = None
+        leave = cast.pop("leave", None)
+        if leave is not None:
+            leave(state)  # the card leaves its zone only now (a cascade hit: exile; above)
         if is_spell:
             on_cast_trigger(state, cast["card"])
     if state.casting_depth > 0:
@@ -179,7 +212,8 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     # sits on the stack. reserves_hand_card=False has already left its
     # origin zone, so there's nothing to remove here.
     held = card if card is not None else card_def
-    if reserves_hand_card and held in state.hand:
+    from_hand = reserves_hand_card and held in state.hand
+    if from_hand:
         state.hand.remove(held)
     # Only a spell is a card leaving hand for the stack; an ability
     # (is_spell=False) leaves its source card where it is -- no zone_move.
@@ -188,16 +222,27 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
             "zone_move", card=card_def.name, from_zone="hand" if reserves_hand_card else None,
             to_zone="stack", controller=state.active_idx,
         )
+        origin = from_zone or (completing or {}).get("origin")
+        if origin is None and not is_copy:
+            origin = "hand" if from_hand else ("graveyard" if exiles_on_resolve else None)
+        state.record_event("cast", card=held, spell=card_def if card is not None else None,
+                           controller=state.active_idx, from_zone=origin, targets=targets, copy=is_copy)
+    else:
+        state.record_event("ability", card=card_def, controller=state.active_idx, targets=targets,
+                           triggered=triggered, source=source)
 
 
-def push_ability_to_stack(state, source_card_def, effect):
+def push_ability_to_stack(state, source_card_def, effect, targets=(), source=None):
     """Put a non-mana ability's effect on the stack (mana abilities alone
     skip the stack). `source_card_def` labels the entry; `effect(state)`
-    runs on resolution. Its targets are already chosen; inside an activation
-    (begin_activation) this pays the mana, then any add_cast_cost cost, then
-    pushes (push_to_stack). Never reserves a hand card; is_spell=False (an
-    ability isn't a legal counterspell target)."""
-    push_to_stack(state, source_card_def, lambda st, cd: effect(st), reserves_hand_card=False, is_spell=False)
+    runs on resolution. Its targets are already chosen, and passed as
+    push_to_stack's `targets`; inside an activation (begin_activation) this
+    pays the mana, then any add_cast_cost cost, then pushes (push_to_stack).
+    Never reserves a hand card; is_spell=False (an ability isn't a legal
+    counterspell target). source: the permanent whose ability it is, if
+    any (push_to_stack's)."""
+    push_to_stack(state, source_card_def, lambda st, cd: effect(st), reserves_hand_card=False, is_spell=False,
+                  targets=targets, source=source)
 
 
 def counter_spell(state, entry):
@@ -215,11 +260,16 @@ def counter_spell(state, entry):
     state.stack.remove(entry)
     cd = entry.get("card", entry["card_def"])  # the physical card (an Omen / Prototype spell's own card)
     controller = state.players[entry["controller"]]
+    state.record_event("countered", card=cd, controller=entry["controller"])
     if entry.get("is_spell") and not entry.get("is_copy"):
         if entry.get("exiles_on_resolve"):
             controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)
+            state.record_event("move", card=cd, owner=entry["controller"], from_zone="stack", to_zone="exile",
+                               reason="countered")
         else:
             state.move_card(cd, controller.graveyard)
+            state.record_event("move", card=cd, owner=entry["controller"], from_zone="stack", to_zone="graveyard",
+                               reason="countered")
     state.log_event("countered", card=cd.name, controller=entry["controller"])
     return True
 
@@ -253,6 +303,8 @@ def resolve_top_of_stack(state):
             state.log_event("zone_move", card=entry["card_def"].name, from_zone="stack", to_zone="exile", reason="flashback")
         else:
             state.log_event("zone_move", card=entry["card_def"].name, from_zone="stack", reason="resolve")
+    state.record_event("resolve", card=entry.get("card", entry["card_def"]), controller=entry["controller"],
+                       spell=entry["is_spell"])
     if entry["is_spell"] and entry["card_def"].card_type not in (CardType.INSTANT, CardType.SORCERY):
         state.stack.pop()  # 608.3: a permanent spell leaves the stack as it becomes the permanent
     state.resolving_entry = entry
@@ -273,11 +325,17 @@ def resolve_top_of_stack(state):
 
 def finish_resolution(state):
     """The final part of a resolution (608.2n), once every decision it opened
-    has been answered: the entry leaves the stack -- by identity, since a
+    has been answered. First its entry's "then", if it has one, runs: the
+    resolution's last instruction, which waited for a cast the resolution
+    began to be complete (cascade's "Then put all cards exiled this way that
+    weren't cast on the bottom", 702.85a); it opens no decision. Then the
+    entry leaves the stack -- by identity, since a
     copy it made (Chain Lightning's) or a spell it cast (Cascade's hit) may
     sit above it -- and a spell's card goes where its resolve sent it: its
     owner's graveyard (entry["goes_to"], set by
-    discard_from_hand_to_graveyard), exile for flashback (702.34a, removed
+    discard_from_hand_to_graveyard; the record's move says "fizzle" when
+    every target was gone, 608.2b: entry["fizzled"], set by
+    game.effects.casting._log_target_fizzle), exile for flashback (702.34a, removed
     from the graveyard at cast), or its owner's library, shuffled, for an
     Omen spell (Roost Seek). A no-op with nothing resolving, or while a
     decision or a cast is still open. Called as the resolve returns
@@ -288,6 +346,9 @@ def finish_resolution(state):
     entry = state.resolving_entry
     if entry is None or state.pending_resolution is not None or state.casting_depth > 0:
         return
+    then = entry.pop("then", None)
+    if then is not None:
+        then(state)
     state.resolving_entry = None
     state.stack[:] = [e for e in state.stack if e is not entry]
     if not entry["is_spell"] or entry.get("is_copy"):
@@ -296,10 +357,16 @@ def finish_resolution(state):
     owner = state.players[owner_idx]
     if entry.get("exiles_on_resolve"):
         owner.put_in_exile(entry["card_def"])
+        state.record_event("move", card=entry["card_def"], owner=owner_idx, from_zone="stack", to_zone="exile",
+                           reason="flashback")
     elif entry.get("goes_to") == "graveyard":
         state.move_card(entry["card_def"], owner.graveyard)
+        state.record_event("move", card=entry["card_def"], owner=owner_idx, from_zone="stack", to_zone="graveyard",
+                           reason="fizzle" if entry.get("fizzled") else "resolve")
     elif entry.get("goes_to") == "library":
         owner.library.append(entry["card"])  # the Omen card itself (Sagu Wildling), not the spell
+        state.record_event("move", card=entry["card"], owner=owner_idx, from_zone="stack", to_zone="library",
+                           reason="omen")
         shuffle_library(state, owner_idx)
         # The generic stack-resolution log (resolve_top_of_stack) only logs
         # "left the stack," not where it landed -- webapp's replay_engine

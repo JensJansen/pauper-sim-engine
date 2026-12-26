@@ -5,7 +5,7 @@ Two tiers, each a folder. Unit tests mirror `src/`; components are named for the
 | Tier | What it is | Where |
 |---|---|---|
 | **Unit** | One card, function or rule, with fabricated inputs. Deterministic. | `tests/unit/` (`unit/game/catalog/…`, `unit/game/effects/…`, `unit/drl_env/…`) |
-| **Component** | A subsystem tested against its *contract* over real games: independent oracles, invariance checks, coverage gates, exhaustive searches, planted bugs. | `tests/component/<name>/` (today: `action_space`, `state_integrity`, `determinism`) |
+| **Component** | A subsystem tested against its *contract* over real games: independent oracles, invariance checks, coverage gates, exhaustive searches, planted bugs. | `tests/component/<name>/` (today: `action_space`, `state_integrity`, `determinism`, `record`) |
 | **Oracle** (opt-in) | Every card against its Scryfall oracle text: castable with resources and targets, not castable without, and the result on resolution. Skipped unless `--run-oracle` is given. Known deviations are failing tests marked `deviation("D-xx")`, listed in `tests/oracle/REPORT.md`. | `tests/oracle/` |
 
 The tier marker (`unit` / `component`) is applied automatically from the folder, so `pytest -m unit` and
@@ -17,6 +17,7 @@ pytest tests/unit                          # seconds
 pytest tests/component/action_space        # the action-space component
 pytest tests/component/state_integrity     # whole-game invariants over real self-play
 pytest tests/component/determinism         # same seed + actions => same game, state for state
+pytest tests/component/record              # the public game record: who sees what, completeness, per-card events
 pytest tests                               # everything but the oracle suite
 pytest tests --run-oracle                  # every tier, the deviation tests' expected failures included
 pytest tests --run-oracle -m "not deviation"  # every test that should pass (about 9 minutes)
@@ -54,6 +55,10 @@ Nothing in this repo imports the policy stack. Tests that need to play real game
 ## Shared infrastructure: `tests/support/`
 `paths`, `fixtures` (cwd = `src/`), `pool` (the deck pools -- coverage and real -- + fixed tables), `agents` (the decision builder and agents above),
 `action_corpus` (seeded random-legal self-play with an on-decision hook, compared against `action_oracle`, an independent
-rules oracle), `fingerprint` (deep identity-canonical state fingerprint), `fork` (throw-away forks of live positions),
-`search` (exhaustive search over mask-legal move sequences), `cache` (corpus cache keys: a hash of all of `src/`, the decks
-and the corpus/oracle code), `mutation_sweep`. Board builders for hand-made positions are `game.scenario`.
+rules oracle; `record=True` turns the public game record on), `fingerprint` (deep identity-canonical state fingerprint;
+the event log, the record and its open-payment bookkeeping are logging, left out), `fork` (throw-away forks of live
+positions), `search` (exhaustive search over mask-legal move sequences), `cache` (corpus cache keys: a hash of all of
+`src/`, the decks and the corpus/oracle code), `record_check` (the record corpus: each seat's rebuild, the leak check,
+the triggered check and the reasons and choices emitted, over self-play), `record_scenes` (the record's per-card
+scenarios: a board, the action rows, the expected events and each seat's view of them), `mutation_sweep`. Board
+builders for hand-made positions are `game.scenario`.

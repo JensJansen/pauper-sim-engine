@@ -101,9 +101,10 @@ def cast_deem_inferior(state, card_def):
             leave_battlefield(state, state.players[owner_idx], permanent)
             remove_from_combat(state, permanent)  # tucking an attacker removes it from combat
             if is_token(departing_card_def(permanent).name):
+                state.record_event("move", perm=permanent, from_zone="battlefield", to_zone=None, reason="tuck")
                 return  # a token put into the library ceases to exist (111.7): no position to choose
             # a tucked DFC reverts to its front face
-            begin_tuck_to_library(state, departing_card_def(permanent), owner_idx)
+            begin_tuck_to_library(state, permanent, departing_card_def(permanent), owner_idx)
 
         push_to_stack(state, card_def, _resolve, targets=() if captured is None else (captured,))
 
@@ -155,6 +156,8 @@ def _exile_n_other_from_graveyard(state, n, exclude, on_complete):
             state.graveyard.remove(chosen)
             state.players[state.active_idx].put_in_exile(chosen)
             state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="escape")
+            state.record_event("move", card=chosen, owner=state.active_idx, from_zone="graveyard", to_zone="exile",
+                               reason="cost")
             _step(remaining - 1)
 
         begin_choose_graveyard_card(state, lambda c: c is not exclude, _chosen)
@@ -203,7 +206,7 @@ def escape_sleep_of_the_dead(state, inst):
     )
 
 
-def sewer_cam_tap_or_untap(state, source_card_def):
+def sewer_cam_tap_or_untap(state, source_card_def, permanent=None):
     """Sewer-veillance Cam ETB/LTB: you may tap or untap target creature.
     The target is chosen as the trigger goes on the stack, and must be
     chosen while any creature can be targeted ("may" is no "up to one");
@@ -212,7 +215,8 @@ def sewer_cam_tap_or_untap(state, source_card_def):
     doing it flips the target's tapped state, since one of the two always
     changes nothing. Fizzles if the target's gone by resolution. Untapping
     also discounts any mana the target could have produced
-    (mana.discount_departing_source)."""
+    (mana.discount_departing_source). permanent: the Cam, for the public
+    game record's ability event."""
     idx = state.active_idx
 
     def _on_target(state, descriptor):
@@ -222,6 +226,7 @@ def sewer_cam_tap_or_untap(state, source_card_def):
 
         def _resolve(st, cd):
             if not target_still_legal(st, captured):
+                st.record_event("fizzle", card=cd, controller=st.active_idx)  # 608.2b; the record only
                 return
             perm = captured[1]
 
@@ -235,7 +240,8 @@ def sewer_cam_tap_or_untap(state, source_card_def):
 
             begin_may_tap_or_untap(st, _decided)
 
-        push_to_stack(state, source_card_def, _resolve, reserves_hand_card=False, is_spell=False, targets=(captured,))
+        push_to_stack(state, source_card_def, _resolve, reserves_hand_card=False, is_spell=False, targets=(captured,),
+                      triggered=True, source=permanent)
 
     begin_choose_any_target(
         state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, idx),
@@ -247,7 +253,7 @@ def sewer_cam_sac(state, permanent):
     """{3}{U}, Sacrifice this artifact: Draw two cards. Sacrificing also fires
     its own LTB (tap/untap)."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))
-    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(2))
+    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(2), source=permanent)
 
 
 def _has_stack_spell(state, predicate):
@@ -323,7 +329,7 @@ def cast_thought_scour(state, card_def):
             mill(state, 2, idx)
             state.draw(1)  # the caster draws, regardless of who's milled
 
-        push_to_stack(state, card_def, _resolve)
+        push_to_stack(state, card_def, _resolve, targets=(("player", idx),))
 
     begin_choose_target_player(state, _on_player)
 
@@ -376,7 +382,8 @@ def _deep_analysis_choose_and_push(state, card_def, to_graveyard, reserves_hand_
             to_graveyard(state, card_def)
             _target_player_draws(state, idx, 2)
 
-        push_to_stack(state, card_def, _resolve, reserves_hand_card=reserves_hand_card, exiles_on_resolve=exiles_on_resolve)
+        push_to_stack(state, card_def, _resolve, reserves_hand_card=reserves_hand_card, exiles_on_resolve=exiles_on_resolve,
+                      targets=(("player", idx),))
 
     begin_choose_target_player(state, _on_player)
 
@@ -505,9 +512,9 @@ BLUE_EFFECT_REGISTRY = {
             "resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def),
             "speed": Speed.INSTANT,  # Flash
         },
-        "etb_trigger": lambda state, permanent: sewer_cam_tap_or_untap(state, permanent.card_def),
+        "etb_trigger": lambda state, permanent: sewer_cam_tap_or_untap(state, permanent.card_def, permanent=permanent),
         "etb_targets": True,  # target creature chosen at promotion
-        "ltb_trigger": lambda state, permanent: sewer_cam_tap_or_untap(state, permanent.card_def),
+        "ltb_trigger": lambda state, permanent: sewer_cam_tap_or_untap(state, permanent.card_def, permanent=permanent),
         "ltb_targets": True,
         "ltb_any_zone": True,  # "leaves the battlefield": whatever zone it goes to (603.6c)
         "activated_abilities": {

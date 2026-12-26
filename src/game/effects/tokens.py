@@ -38,7 +38,7 @@ def activate_blood_sac(state, permanent):
         resolution.begin_discard(s, 1, optional=False, on_complete=lambda s2, _cards: done(s2))
 
     add_cast_cost(state, _pay)
-    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1))
+    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1), source=permanent)
 
 
 def activate_clue_sac(state, permanent):
@@ -47,7 +47,7 @@ def activate_clue_sac(state, permanent):
     Sacrifice a token (ceases to exist) after the {2}, then the draw is the
     effect and goes on the stack."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # dies-trigger queued (Gixian Infiltrator)
-    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1))
+    push_ability_to_stack(state, permanent.card_def, lambda st: st.draw(1), source=permanent)
 
 
 def activate_food_sac(state, permanent):
@@ -55,7 +55,7 @@ def activate_food_sac(state, permanent):
     Ent's ETB makes one). Sacrifice a token (ceases to exist), then the
     gain-3 is the effect and goes on the stack."""
     add_cast_cost(state, lambda s, done: (sacrifice_to_graveyard(s, permanent), done(s)))  # dies-trigger queued (Gixian Infiltrator)
-    push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3))
+    push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, 3), source=permanent)
 
 
 BLOOD_TOKEN_CARD_DEF = CardDef("Blood", CardType.ARTIFACT, None, EffectId.BLOOD_TOKEN, sac_ability_cost={"generic": 1}, subtypes=("Blood",))
@@ -90,8 +90,11 @@ def activate_map_sac(state, permanent):
         def _effect(st):
             if captured is not None and any(captured is p for p in st.battlefield):
                 resolution.explore(st, captured)
+            else:
+                st.record_event("fizzle", card=permanent.card_def, controller=st.active_idx)  # record only (608.2b)
 
-        push_ability_to_stack(state, permanent.card_def, _effect)
+        push_ability_to_stack(state, permanent.card_def, _effect,
+                              targets=() if captured is None else (("creature", captured),), source=permanent)
 
     from .stats import can_be_targeted
     idx = state.active_idx

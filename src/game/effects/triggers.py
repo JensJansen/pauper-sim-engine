@@ -201,7 +201,8 @@ def promote_triggers_to_stack(state):
         if _promotion_targets(e):
             hook = registry.EFFECT_REGISTRY[e["card_def"].effect_id]["etb_trigger" if e["type"] == "etb" else "ltb_trigger"]
             return {"card_def": e["card_def"], "place": lambda s: hook(s, e["permanent"])}
-        return {"card_def": e["card_def"], "resolve": _trigger_resolve(e)}
+        # source: the permanent whose ability it is, if any, for the public game record (push_to_stack's)
+        return {"card_def": e["card_def"], "resolve": _trigger_resolve(e), "source": e.get("permanent")}
 
     groups = []
     for player_idx in player_indices:
@@ -260,7 +261,8 @@ def _place_trigger_groups(state, groups, original_active_idx):
                 state.pending_resolution["on_complete"] = _continue
                 return
         else:
-            push_to_stack(state, entry["card_def"], entry["resolve"], reserves_hand_card=False, is_spell=False)  # a triggered ability, not a spell
+            push_to_stack(state, entry["card_def"], entry["resolve"], reserves_hand_card=False, is_spell=False,
+                          triggered=True, source=entry["source"])  # a triggered ability, not a spell
         _place_trigger_groups(state, rest, original_active_idx)
     else:
         resolution.begin_order_triggers(

@@ -49,16 +49,21 @@ def _check_end_of_game(state):
         state.winner = 1 - active_idx if len(state.players) > 1 else None
 
 
-def _apply_life(state, player_idx, delta, reason):
+def _apply_life(state, player_idx, delta, reason, record_reason=None):
     """Choke point every life-total change flows through; one log_event
-    here captures all of them. `reason` ("gain"/"damage"/"cost"/...) lets a
-    log reader tell them apart."""
+    here captures all of them, and one "life" event in the public game
+    record (game.record). `reason` ("gain"/"damage"/"cost"/...) lets a
+    log reader tell them apart. record_reason: the record's reason when it
+    is not the event log's ("loss": a "loses N life" the engine deals as
+    damage, Vampire's Kiss and Alms of the Vein)."""
     if not delta:
         return  # skip logging a no-op 0-life change
     player = state.players[player_idx]
     player.life_total += delta
     state.log_event("life_change", player_idx=player_idx, amount=delta,
                     new_total=player.life_total, reason=reason)
+    state.record_event("life", player=player_idx, amount=delta, total=player.life_total,
+                       reason=record_reason or reason)
 
 
 def gain_life(state, n, player_idx=None):
@@ -78,12 +83,13 @@ def lose_life(state, n, reason="cost"):
     _check_end_of_game(state)
 
 
-def deal_damage_to_opponent(state, n):
+def deal_damage_to_opponent(state, n, record_reason=None):
     """'Deals N damage to the opponent' from a spell or combat -- a
     permanent's own damage goes through deal_damage, for its lifelink and
-    deathtouch. A no-op in a 1-player state (beyond the end-of-game check)."""
+    deathtouch. A no-op in a 1-player state (beyond the end-of-game check).
+    record_reason: _apply_life's."""
     if len(state.players) > 1:
-        _apply_life(state, 1 - state.active_idx, -n, "damage")
+        _apply_life(state, 1 - state.active_idx, -n, "damage", record_reason=record_reason)
     _check_end_of_game(state)
 
 
@@ -114,6 +120,7 @@ def deal_damage(state, source, n, player_idx=None, permanent=None, life_triggers
         controller = source.flags.get("owner_idx", state.active_idx)
     if permanent is not None:
         permanent.damage_marked += n
+        state.record_event("damage", source=source, target=permanent, amount=n)
         if deathtouch:
             permanent.flags["deathtouched"] = True
     else:
@@ -135,13 +142,14 @@ def queue_damage_life_triggers(state, source, n):
         owner.trigger_queue.append({"type": "damage_life", "card_def": aura.card_def, "permanent": aura, "amount": n})
 
 
-def deal_damage_to_player(state, player_idx, n):
+def deal_damage_to_player(state, player_idx, n, record_reason=None):
     """"N damage to target player" for an arbitrary player -- the opponent
     or yourself. Damaging the opponent routes through
     deal_damage_to_opponent; damaging yourself is pure life loss, same
-    shape as lose_life but attributed as "damage"."""
+    shape as lose_life but attributed as "damage". record_reason:
+    _apply_life's (a "loses N life" card passes "loss")."""
     if len(state.players) > 1 and player_idx == 1 - state.active_idx:
-        deal_damage_to_opponent(state, n)
+        deal_damage_to_opponent(state, n, record_reason=record_reason)
     else:
-        _apply_life(state, player_idx, -n, "damage")
+        _apply_life(state, player_idx, -n, "damage", record_reason=record_reason)
         _check_end_of_game(state)

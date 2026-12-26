@@ -129,7 +129,7 @@ def wellwisher_activate(state, permanent):
     """{T}: You gain 1 life for each Elf on the battlefield (counted at
     resolution)."""
     tap_for_cost(state, permanent)
-    push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, _count_elves(st)))
+    push_ability_to_stack(state, permanent.card_def, lambda st: gain_life(st, _count_elves(st)), source=permanent)
 
 
 def timberwatch_elf_activate(state, permanent):
@@ -152,7 +152,7 @@ def timberwatch_elf_activate(state, permanent):
             st.log_event("pump", target=(captured[1].card_def.name, captured[1].slot), amount=x)
 
         push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
-                      targets=() if captured is None else (captured,))
+                      targets=() if captured is None else (captured,), source=permanent)
 
     resolution.begin_choose_any_target(
         state, lambda p: p.card_type == CardType.CREATURE and can_be_targeted(state, p, idx),
@@ -279,15 +279,19 @@ def cast_land_grant(state, card_def):
 def cast_land_grant_alt(state, card_def):
     """Free alt-cost path: nothing to pay, so pushes itself to the stack
     immediately (drl_env._alt_cast_execute begins the cast with an empty
-    cost, as for Snuff Out's alternative cost)."""
+    cost, as for Snuff Out's alternative cost). The hand it reveals goes
+    into the public game record (game.record) before its cast event, as
+    every cost does (601.2h, before 601.2i), and is the rest of the hand:
+    the card moved to the stack first (601.2a), so the record leaves it out
+    (`without`)."""
+    state.record_event("reveal", owner=state.active_idx, cards=state.hand, zone="hand", reason="cost", without=card_def)
     push_to_stack(state, card_def, cast_land_grant)
 
 
 def land_grant_alt_cost_legal(state):
     """Free alt-cost ("reveal your hand" instead of paying) is legal only
-    with no land cards in hand. Revealing shows the opponent nothing: the
-    observation keeps no memory of revealed cards (open deviation D-50,
-    tests/oracle/REPORT.md)."""
+    with no land cards in hand. The reveal is the public game record's
+    (cast_land_grant_alt; D-50, closed by it)."""
     return not any(c.card_type == CardType.LAND for c in state.hand)
 
 
@@ -319,6 +323,7 @@ def quirion_ranger_untap_resolve(state, permanent):
                 "zone_move", permanent=(forest.card_def.name, forest.slot), from_zone="battlefield", to_zone="hand",
                 reason="quirion_ranger_bounce",
             )
+            state.record_event("move", perm=forest, from_zone="battlefield", to_zone="hand", reason="cost")
             done(state)
 
         resolution.begin_choose_permanent(state, lambda p: _is_forest_card(p.card_def), _on_forest_chosen)
@@ -341,7 +346,7 @@ def quirion_ranger_untap_resolve(state, permanent):
             set_tapped(state, target, False, reason="quirion_ranger")
 
         push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,  # activated ability -- not a spell
-                      targets=() if captured is None else (captured,))
+                      targets=() if captured is None else (captured,), source=permanent)
 
     resolution.begin_choose_any_target(
         state,
@@ -363,11 +368,17 @@ def cast_winding_way(state, card_def):
 def _winding_way_reveal(state, chosen_type):
     revealed = state.library[:4]
     del state.library[:4]
+    if revealed:
+        state.record_event("reveal", owner=state.active_idx, cards=revealed, zone="library", reason="effect")
     for card in revealed:
         if card.card_type == chosen_type:
             state.hand.append(card)
+            state.record_event("move", card=card, owner=state.active_idx, from_zone="library", to_zone="hand",
+                               reveal=True, reason="effect")
         else:
             state.move_card(card, state.graveyard)
+            state.record_event("move", card=card, owner=state.active_idx, from_zone="library", to_zone="graveyard",
+                               reason="effect")
 
 
 def begin_select_to_hand(state, n, eligible_predicate, on_complete):
@@ -377,6 +388,8 @@ def begin_select_to_hand(state, n, eligible_predicate, on_complete):
     only eligible cards may be kept."""
     revealed = state.library[:n]
     del state.library[:n]
+    if revealed:  # looked at: the caster's alone, in the public game record
+        state.record_event("look", owner=state.active_idx, looker=state.active_idx, cards=revealed)
     resolution.begin_resolution(
         state, "select_to_hand", on_complete,
         remaining=revealed, eligible=eligible_predicate, kept=[], disposed=[], ordered=None,
@@ -400,9 +413,19 @@ def select_to_hand_options(state):
 
 def _finish_select_to_hand(state):
     pending = state.pending_resolution
+    # "You may reveal any number of creature cards": the public game record's choice, True if any was
+    state.record_event("choice", player=state.active_idx, what="reveal", value=bool(pending["kept"]))
+    # UNAUTHORIZED DEVIATION (D-89): "put the revealed cards into your hand. Put the rest on the bottom of your library
+    # in any order": the kept cards are in hand while that order is chosen (608.2c, the text's order); here they reach
+    # it only once the order is chosen -- recorded 2026-12-26.
     state.hand.extend(pending["kept"])
     disposed_final = pending["ordered"] if pending["ordered"] is not None else pending["disposed"]
     state.library.extend(disposed_final)
+    # Public game record: the kept creatures are revealed; the rest go to the bottom, how many public, which not.
+    state.record_event("move", cards=pending["kept"], owner=state.active_idx, from_zone="library", to_zone="hand",
+                       reveal=True, reason="effect")
+    state.record_event("move", cards=disposed_final, owner=state.active_idx, from_zone="library", to_zone="library",
+                       to_pos="bottom", reason="effect")
     resolution.complete_resolution(state)
 
 
@@ -456,9 +479,10 @@ def cast_crop_rotation(state, card_def):
 
             def _on_fetch_chosen(state, land_name):
                 found = find_and_remove_by_name(state, land_name)
-                shuffle_library(state)
+                shuffle_library(state, record=False)
                 if found:
-                    enters_battlefield(state, found)
+                    enters_battlefield(state, found, record_from_zone="library")
+                state.record_event("shuffle", owner=state.active_idx)  # "put that card onto the battlefield, then shuffle"
 
             resolution.begin_search_fetch(state, lambda c: c.card_type == CardType.LAND, _on_fetch_chosen)
 
@@ -477,7 +501,10 @@ def begin_ancient_stirrings(state, revealed, on_complete):
     -- a single decision, not a sequential walk like scry/surveil -- then,
     with 2+ cards left, orders them onto the bottom one name at a time
     ("in any order"; `ordered` is None until then). on_complete(state,
-    chosen_card_or_None) runs once the last card is bottomed."""
+    chosen_card_or_None) runs once the last card is bottomed. `revealed`
+    is looked at, the caster's alone in the public game record."""
+    if revealed:
+        state.record_event("look", owner=state.active_idx, looker=state.active_idx, cards=revealed)
     resolution.begin_resolution(state, "ancient_stirrings", on_complete, revealed=revealed, ordered=None, chosen=None)
 
 
@@ -491,7 +518,10 @@ def ancient_stirrings_options(state):
 
 def _finish_ancient_stirrings(state):
     pending = state.pending_resolution
-    state.library.extend((pending["ordered"] or []) + pending["revealed"])
+    bottomed = (pending["ordered"] or []) + pending["revealed"]
+    state.library.extend(bottomed)
+    state.record_event("move", cards=bottomed, owner=state.active_idx, from_zone="library", to_zone="library",
+                       to_pos="bottom", reason="effect")
     resolution.complete_resolution(state, pending["chosen"])
 
 
@@ -503,6 +533,8 @@ def execute_ancient_stirrings_option(state, option):
         if len(revealed) <= 1:
             _finish_ancient_stirrings(state)
         return
+    # "You may reveal a colorless card from among them": the public game record's choice
+    state.record_event("choice", player=state.active_idx, what="reveal", value=option != "decline")
     if option != "decline":
         pending["chosen"] = revealed.pop(next(i for i, c in enumerate(revealed) if c.name == option))
     if len(revealed) <= 1:
@@ -519,8 +551,13 @@ def cast_ancient_stirrings(state, card_def):
     del state.library[:5]
 
     def _on_chosen(state, chosen):
+        # UNAUTHORIZED DEVIATION (D-89): "put it into your hand. Then put the rest on the bottom of your library in any
+        # order": the chosen card is in hand while that order is chosen; here it reaches it only once the order is
+        # chosen (_finish_ancient_stirrings runs first) -- recorded 2026-12-26.
         if chosen is not None:
             state.hand.append(chosen)
+            state.record_event("move", card=chosen, owner=state.active_idx, from_zone="library", to_zone="hand",
+                               reveal=True, reason="effect")
 
     begin_ancient_stirrings(state, top, _on_chosen)
 
@@ -535,6 +572,7 @@ def rancor_return(state, permanent):
         owner.graveyard.remove(inst)
         owner.hand.append(inst.card_def)
         state.log_event("zone_move", card=inst.name, from_zone="graveyard", to_zone="hand", reason="rancor")
+        state.record_event("move", card=inst, owner=owner, from_zone="graveyard", to_zone="hand", reason="return")
 
 
 def cast_rancor(state, card_def):
@@ -568,10 +606,13 @@ def cast_abundant_growth(state, card_def):
 
 
 def begin_malevolent_rumble(state, revealed, on_complete):
-    """Reveal top 4; model may take one permanent card to hand, rest to
-    graveyard. Its own resolution kind, distinct from ancient_stirrings'
+    """Reveal top 4; model may take one permanent card to hand, then the
+    rest go to the graveyard, in the printed order (D-91). Its own
+    resolution kind, distinct from ancient_stirrings'
     similar-looking shape (the disposal zone differs: graveyard here,
     library bottom there)."""
+    if revealed:
+        state.record_event("reveal", owner=state.active_idx, cards=revealed, zone="library", reason="effect")
     resolution.begin_resolution(state, "malevolent_rumble", on_complete, revealed=revealed)
 
 
@@ -585,31 +626,33 @@ def malevolent_rumble_options(state):
 
 
 def execute_malevolent_rumble_option(state, option):
+    # "You may put a permanent card from among them into your hand. Put the rest into your graveyard.": the public
+    # game record's choice, then the card into the hand, then the rest into the graveyard, in that order (D-91)
+    state.record_event("choice", player=state.active_idx, what="put_in_hand", value=option != "decline")
     revealed = state.pending_resolution["revealed"]
-    if option == "decline":
-        chosen = None
-    else:
-        idx = next(i for i, c in enumerate(revealed) if c.name == option)
-        chosen = revealed.pop(idx)
+    chosen = None
+    if option != "decline":
+        chosen = revealed.pop(next(i for i, c in enumerate(revealed) if c.name == option))
+        state.hand.append(chosen)
+        state.record_event("move", card=chosen, owner=state.active_idx, from_zone="library", to_zone="hand",
+                           reveal=True, reason="effect")
     for c in revealed:  # order is never read again
         state.move_card(c, state.graveyard)
+    state.record_event("move", cards=revealed, owner=state.active_idx, from_zone="library", to_zone="graveyard",
+                       reason="effect")
     resolution.complete_resolution(state, chosen)
 
 
 def cast_malevolent_rumble(state, card_def):
     """{1}{G}: reveal top 4, may take one permanent card to hand, rest to
-    graveyard, create a 0/1 Eldrazi Spawn token. No Madness (real card has
-    none)."""
+    graveyard, then create a 0/1 Eldrazi Spawn token: the printed order, all
+    as it resolves (D-91: the token came first, before the choice). The
+    spell itself goes to its graveyard last (608.2n). No Madness (real card
+    has none)."""
     discard_from_hand_to_graveyard(state, card_def)
-    create_token(state, ELDRAZI_SPAWN_TOKEN_CARD_DEF)
     top = state.library[:4]
     del state.library[:4]
-
-    def _on_chosen(state, chosen):
-        if chosen is not None:
-            state.hand.append(chosen)
-
-    begin_malevolent_rumble(state, top, _on_chosen)
+    begin_malevolent_rumble(state, top, lambda s, _chosen: create_token(s, ELDRAZI_SPAWN_TOKEN_CARD_DEF))
 
 
 def activate_bramble_wurm_gy(state, inst):
@@ -621,6 +664,8 @@ def activate_bramble_wurm_gy(state, inst):
     black_cards.flashback_dread_return."""
     state.graveyard.remove(inst)
     state.players[state.active_idx].put_in_exile(inst)
+    state.record_event("move", card=inst, owner=state.active_idx, from_zone="graveyard", to_zone="exile",
+                       reason="cost")
     push_ability_to_stack(state, inst, lambda st: gain_life(st, 5))
 
 
@@ -640,11 +685,12 @@ def cast_ram_through(state, card_def):
     power to target creature you don't control; trample overflow goes to
     that creature's controller instead.
 
-    Both targets locked at cast, rechecked at resolution -- the spell
-    fizzles if either has left the battlefield or become illegal by then
-    (608.2b). Damage goes through win_check.deal_damage (deathtouch, lifelink:
-    D-12), the overflow to the creature's controller included, and lethality
-    is resolved by the shared state-based-action check."""
+    Both targets locked at cast, rechecked at resolution -- nothing happens
+    if either has left the battlefield or become illegal by then, and the
+    spell fizzles only if both have (608.2b). Damage goes through
+    win_check.deal_damage (deathtouch, lifelink: D-12), the overflow to the
+    creature's controller included, and lethality is resolved by the shared
+    state-based-action check."""
     idx = state.active_idx
 
     def _on_source_chosen(state, source_descriptor):
@@ -655,10 +701,12 @@ def cast_ram_through(state, card_def):
 
             def _resolve(state, card_def):
                 discard_from_hand_to_graveyard(state, card_def)  # Ram Through itself -> graveyard
-                if (cap_source is None or cap_target is None
-                        or not target_still_legal(state, cap_source) or not target_still_legal(state, cap_target)):
+                source_legal = cap_source is not None and target_still_legal(state, cap_source)
+                target_legal = cap_target is not None and target_still_legal(state, cap_target)
+                if not (source_legal and target_legal):
                     where = (cap_target[1].card_def.name, cap_target[1].slot) if cap_target is not None else None
-                    _log_target_fizzle(state, card_def, where)
+                    # one target still legal: it resolves and does nothing; neither: it fizzles (608.2b)
+                    _log_target_fizzle(state, card_def, where, record=not (source_legal or target_legal))
                     return
                 source, target = cap_source[1], cap_target[1]
                 power = permanent_power(state, source)
@@ -681,7 +729,7 @@ def cast_ram_through(state, card_def):
                 if to_controller > 0:
                     deal_damage(state, source, to_controller, player_idx=controller_idx(state, target), life_triggers=False)
                 queue_damage_life_triggers(state, source, power)  # one damage event: one Armadillo Cloak trigger
-                check_state_based_actions(state)  # kills the target if the damage was lethal
+                check_state_based_actions(state)  # a no-op while this resolves: the priority round's check kills (704.3)
 
             push_to_stack(state, card_def, _resolve, targets=tuple(t for t in (cap_source, cap_target) if t is not None))
 
@@ -711,8 +759,11 @@ def masked_vandal_etb(state, permanent):
     The target (opponent artifact/enchantment) is chosen and captured at
     trigger time; with no legal target the ability isn't put on the stack
     (603.3d). At resolution: the "may exile" choice, and if taken, exile
-    the captured target if still legal (else fizzle, 608.2b). Declining
-    the graveyard exile is not itself a fizzle."""
+    the captured target if still legal (else fizzle). Declining the
+    graveyard exile is not itself a fizzle. The choice is offered, and the
+    exile done, even when the target has already left: D-84, an
+    unauthorized deviation (608.2b: with its only target gone the ability
+    doesn't resolve)."""
     if len(state.players) < 2:
         return
 
@@ -730,12 +781,16 @@ def masked_vandal_etb(state, permanent):
         target = next(p for p in state.opponent.battlefield if p.card_def.name == tname and p.slot == tslot)  # captured at promotion
 
         def _resolve(state, card_def):
+            # UNAUTHORIZED DEVIATION (D-84): the graveyard exile is offered, and done, even when the only target
+            # has left, where the ability should not resolve at all (608.2b) -- recorded 2026-12-25.
             def _after_gy(state, chosen):
                 if chosen is None:
                     return  # declined -- "if you do" doesn't happen
                 state.graveyard.remove(chosen)  # exile the chosen creature
                 state.players[state.active_idx].put_in_exile(chosen)
                 state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="masked_vandal")
+                state.record_event("move", card=chosen, owner=state.active_idx, from_zone="graveyard",
+                                   to_zone="exile", reason="exile")
                 # exile the captured target if still legal (608.2b)
                 owner = next((pl for pl in state.players if target in pl.battlefield), None)
                 if owner is None:
@@ -747,10 +802,13 @@ def masked_vandal_etb(state, permanent):
                     "zone_move", permanent=(target.card_def.name, target.slot), from_zone="battlefield",
                     to_zone="exile", reason="masked_vandal",
                 )
+                state.record_event("move", perm=target, from_zone="battlefield", to_zone="exile", reason="exile")
 
-            resolution.begin_choose_graveyard_card(state, lambda c: c.card_type == CardType.CREATURE, _after_gy, optional=True)
+            resolution.begin_choose_graveyard_card(state, lambda c: c.card_type == CardType.CREATURE, _after_gy, optional=True,
+                                                   may="exile")
 
-        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False)  # ETB effect -- not a spell
+        push_to_stack(state, permanent.card_def, _resolve, reserves_hand_card=False, is_spell=False,
+                      triggered=True, targets=(("creature", target),), source=permanent)  # ETB effect -- not a spell
 
     resolution.begin_choose_opponent_permanent(state, _targetable, _on_target)
 
@@ -794,9 +852,11 @@ def cast_pulse_of_murasa(state, card_def):
             state.players[owner_idx].graveyard.remove(chosen)
             state.players[owner_idx].hand.append(chosen.card_def)  # to its OWNER's hand (hand DEFERRED -- CardDef)
             state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="hand", reason="pulse_of_murasa")
+            state.record_event("move", card=chosen, owner=owner_idx, from_zone="graveyard", to_zone="hand",
+                               reason="return")
             gain_life(state, 6)  # caster (active_idx at resolution) gains
 
-        push_to_stack(state, card_def, _resolve)
+        push_to_stack(state, card_def, _resolve, targets=() if chosen is None else (("graveyard_card", chosen),))
 
     combined = [c for pl in state.players for c in pl.graveyard]  # A graveyard = either player's
     resolution.begin_choose_graveyard_card(state, _pulse_of_murasa_eligible, _on_chosen, graveyard=combined)

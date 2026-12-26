@@ -105,6 +105,7 @@ def declare_attacker(state, permanent):
         permanent.tapped = True
     state.attackers.append(permanent)
     state.log_event("attack_declared", attacker=(permanent.card_def.name, permanent.slot), tapped=permanent.tapped)
+    state.record_event("attack", attacker=permanent, tapped=permanent.tapped)
 
 
 def declare_attackers_step(state):
@@ -148,7 +149,9 @@ def _attacker_deal_damage(state, attacker, blockers, amounts, opponent_amount, a
             "combat_damage", source=(attacker.card_def.name, attacker.slot),
             target=(blocker.card_def.name, blocker.slot), amount=amount, trample_excess_to_opponent=0,
         )
+        state.record_event("combat_damage", source=attacker, target=blocker, amount=amount)
     if opponent_amount > 0:  # trample (attacker's controller assigned this share to the defending player)
+        state.record_event("combat_damage", source=attacker, target=state.opponent, amount=opponent_amount)
         deal_damage_to_opponent(state, opponent_amount)
         state.log_event(
             "combat_damage", source=(attacker.card_def.name, attacker.slot),
@@ -179,6 +182,7 @@ def _blocker_deal_damage(state, blocker, attacker, blocker_facts):
         "combat_damage", source=(blocker.card_def.name, blocker.slot), target=(attacker.card_def.name, attacker.slot),
         amount=power, trample_excess_to_opponent=0,
     )
+    state.record_event("combat_damage", source=blocker, target=attacker, amount=power)  # none stored for power <= 0
     if blocker_facts["lifelink"]:
         gain_life(state, power, player_idx=1 - state.active_idx)
     queue_damage_life_triggers(state, blocker, power)
@@ -296,11 +300,13 @@ def combat_damage_step(state):
     state.attackers, not in state.blocked_by) deal their total power to
     the opponent at once.
 
-    Blocked pairs fight in up to two sub-steps (real Magic first-strike
-    order): first-strikers deal, then an SBA check clears the dead; then
-    the non-first-strikers deal, if both are still alive, and a second SBA
-    check. With no first strike this collapses to one simultaneous
-    exchange.
+    Blocked pairs fight in up to two sub-steps: first-strikers deal, then
+    an SBA check clears the dead; then the non-first-strikers deal, if
+    both are still alive, and a second SBA check. With no first strike
+    this collapses to one simultaneous exchange. Real Magic makes the two
+    sub-steps two combat damage steps, each with its triggers and priority,
+    and an unblocked attacker deals its damage in its own one (510.4):
+    D-88, below.
 
     lifelink on an unblocked attacker is gained here, batched; an
     Armadillo Cloak on one triggers for its power.
@@ -309,6 +315,11 @@ def combat_damage_step(state):
     lifelink} is fetched once up front and reused, avoiding redundant
     per-pair Aura scans. Safe since nothing here casts or (de)attaches an
     Aura mid-resolution."""
+    # UNAUTHORIZED DEVIATION (D-88): with a first striker in combat the phase has two combat damage steps (510.4): in
+    # the first only the first strikers deal combat damage, unblocked ones included, and in the second the rest; each
+    # step ends with state-based actions, triggers put on the stack, and priority (510.3). Here one step deals it all:
+    # every unblocked attacker's damage at once, then the blocked first strikers', an SBA check, the rest's, with no
+    # trigger or priority in between -- recorded 2026-12-26.
     # The Initiative: keyed on combat damage actually dealt to the
     # defending player (unblocked hits + trample overflow), tracked below
     # as damage_dealt_to_defender -- not a net life-total delta, which
@@ -350,6 +361,9 @@ def combat_damage_step(state):
             "combat_damage", source=[(p.card_def.name, p.slot) for p in unblocked], target="opponent",
             amount=unblocked_total,
         )
+    if defender_idx is not None:
+        for p in unblocked:  # the record: one event per attacker (none for power <= 0), then one life event for all
+            state.record_event("combat_damage", source=p, target=state.opponent, amount=creature_facts[id(p)]["power"])
     # UNAUTHORIZED DEVIATION (D-74): a combat damage step is one simultaneous event (510.2), and a lifelink source's
     # damage gains its controller life as part of it (702.15b), so the defending player's life total should be judged
     # once, after the whole event (704.5a). Here it is applied in parts -- this unblocked total, then each blocked
@@ -435,11 +449,13 @@ def enforce_menace(state):
     (no second blocker available, and no Unassign Blocker action to
     reconsider a commitment). Either way, drops any lone menace-block so
     the outcome stays faithful. active_idx is back on the attacker here,
-    so state.blocked_by is the attacker's own."""
+    so state.blocked_by is the attacker's own. The public game record
+    (game.record) shows the drop as a "block" event with no blocker."""
     for attacker, blockers in list(state.blocked_by.items()):
         if len(blockers) == 1 and stats.has_keyword(state, attacker, "menace"):
             del state.blocked_by[attacker]
             state.log_event("menace_unblocked", attacker=(attacker.card_def.name, attacker.slot))
+            state.record_event("block", blocker=None, attacker=attacker)
 
 
 def has_unfulfilled_goad(state):

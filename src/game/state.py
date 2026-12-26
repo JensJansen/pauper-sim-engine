@@ -351,7 +351,7 @@ class GameState:
     sorcery-speed rules gate on "your own turn," not just phase, so those
     checks need turn_player_idx specifically, never active_idx."""
 
-    def __init__(self, on_the_play, rng=None, players=None, event_log=None):
+    def __init__(self, on_the_play, rng=None, players=None, event_log=None, record_log=None):
         # `players`, if given, replaces the single-player list built from
         # on_the_play (used by new_multiplayer_game_state, where each
         # player supplies their own on_the_play instead).
@@ -364,6 +364,19 @@ class GameState:
         # logging on: log_event appends one structured dict per state
         # change, in order, making the whole game reconstructible.
         self.event_log = event_log
+
+        # The public game record (game.record), separate from event_log (the
+        # replay log, which it never changes): None (default) is off; a list
+        # turns it on, and record_event appends one plain-data event per
+        # thing a player could know of, in order.
+        self.record_log = record_log
+        # The record's open payment, folded into the event it pays for
+        # (game.record's Payments): {"refs": the (name, slot, owner) of each
+        # permanent whose mana ability or cost has paid in it so far, "held":
+        # a pay_unless window's events, kept until it is paid or declined, or
+        # None}. None while no payment holds one, and always with the record
+        # off. Logging, never game state.
+        self.record_payment = None
 
         # Optional (state, player_idx) -> bool hook, consulted by
         # game.turn._empty_mana_pools right before a genuinely-unattributed
@@ -594,11 +607,13 @@ class GameState:
     def draw(self, n=1):
         # Single generic draw-logging hook: every card entering a hand from
         # its library (draw_step, Faithless Looting, opening 7, a mulligan
-        # redraw) is recorded as one "zone_move" (library->hand,
-        # reason="draw") naming the cards. try/finally so a draw that decks
-        # out partway still logs whatever reached hand first.
+        # redraw) is logged as one "zone_move" (library->hand,
+        # reason="draw") naming the cards, and recorded (game.record) as one
+        # move per card off the top, its name shown to the drawer only.
+        # try/finally so a draw that decks out partway still logs whatever
+        # reached hand first.
         player = self.players[self.active_idx]
-        if self.event_log is None:
+        if self.event_log is None and self.record_log is None:
             return player.draw(n)
         before = len(player.hand)
         try:
@@ -608,6 +623,8 @@ class GameState:
             if drawn:
                 self.log_event("zone_move", cards=[c.name for c in drawn],
                                from_zone="library", to_zone="hand", reason="draw")
+                self.record_event("move", cards=drawn, owner=self.active_idx, from_zone="library", from_pos=0,
+                                  to_zone="hand", reason="draw")
 
     def mint_iid(self):
         """Next never-reused per-game instance id. The single source of iids
@@ -685,6 +702,34 @@ class GameState:
             **{k: _safe(v) for k, v in fields.items()},
         })
 
+    def record_event(self, kind, **fields):
+        """Appends one event to the public game record (self.record_log), if
+        it is on -- else an immediate no-op. game.record builds the event as
+        plain data and decides what each player sees of it (seat_view).
+
+        The record's only writer, and the only name card code adds: a
+        GameState method is invisible to the card-behavior features
+        (pauper_sim src/rl/model/card_behavior.py walks module functions
+        only), so recording can never move a card's features. Never mutates
+        the game or draws from its rng: a game plays the same with the
+        record on or off."""
+        if self.record_log is None:
+            return
+        from . import record  # lazy: game.record reads the effects modules, which import this one
+        record.append(self, kind, fields)
+
+    def record_spend(self, color, filtered=False):
+        """Tells the public game record that one floating pip of `color` was
+        spent while a payment is open -- toward its cost, or (filtered) into a
+        mana filter -- so a paid_with lists only the permanents whose mana
+        paid (game.record.spend). Writes no event; a no-op with the record
+        off, invisible to the card-behavior features and to the game, like
+        record_event."""
+        if self.record_log is None:
+            return
+        from . import record
+        record.spend(self, color, filtered)
+
 
 def build_shuffled_library(decklist, rng, force_land_count=None):
     """Expands a decklist's quantities into CardDef refs (via
@@ -716,7 +761,7 @@ def build_shuffled_library(decklist, rng, force_land_count=None):
     return hand + rest
 
 
-def new_multiplayer_game_state(decklists, starting_player_idx, rng, event_log=None, stratify=None):
+def new_multiplayer_game_state(decklists, starting_player_idx, rng, event_log=None, stratify=None, record_log=None):
     """N-player entry point -- one decklist per player, decks may differ.
     Only starting_player_idx is "on the play" (skips their first draw --
     see turn.draw_step) and takes the first turn; every other player
@@ -725,13 +770,17 @@ def new_multiplayer_game_state(decklists, starting_player_idx, rng, event_log=No
     stratify=None (default): every seat gets a plain uniform shuffle.
     stratify=(seat_idx, land_count): TRAINING-ONLY (see
     build_shuffled_library's force_land_count) -- forces just that seat's
-    opening hand to land_count lands."""
+    opening hand to land_count lands.
+
+    record_log: the public game record's list (game.record), or None (off);
+    set before the opening draws, so the record starts with them."""
     players = [
         PlayerState(on_the_play=(i == starting_player_idx))
         for i in range(len(decklists))
     ]
     state = GameState(
         on_the_play=players[starting_player_idx].on_the_play, rng=rng, players=players, event_log=event_log,
+        record_log=record_log,
     )
     state.turn_player_idx = starting_player_idx
     for idx, decklist in enumerate(decklists):

@@ -40,12 +40,16 @@ def execute_mulligan_keep(state):
 def execute_mulligan_take(state):
     """Take a mulligan: shuffle the current hand back into the library,
     redraw a fresh 7, increment mulligans_taken, then offer the same
-    keep-or-mulligan decision again."""
+    keep-or-mulligan decision again. The public game record has the choice
+    first, then the hand's moves and the shuffle (103.5)."""
     mulliganed = [c.name for c in state.hand]
+    state.mulligans_taken += 1
+    state.record_event("choice", player=state.active_idx, what="mulligan", value=state.mulligans_taken)
+    state.record_event("move", cards=state.hand, owner=state.active_idx, from_zone="hand", to_zone="library",
+                       reason="mulligan")
     state.library.extend(state.hand)
     state.hand = []
     shuffle_library(state)
-    state.mulligans_taken += 1
     state.log_event("zone_move", cards=mulliganed, from_zone="hand", to_zone="library", reason="mulligan_take")
     on_complete = state.pending_resolution["on_complete"]
     state.pending_resolution = None
@@ -75,6 +79,8 @@ def execute_bottom_option(state, name):
     state.hand.remove(card)
     state.library.append(card)
     state.log_event("zone_move", card=name, from_zone="hand", to_zone="library_bottom", reason="mulligan_bottom")
+    state.record_event("move", card=card, owner=state.active_idx, from_zone="hand", to_zone="library",
+                       to_pos="bottom", reason="mulligan")
     pending["remaining"] -= 1
     if pending["remaining"] <= 0 or not bottom_options(state):
         complete_resolution(state)

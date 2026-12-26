@@ -10,6 +10,7 @@ from game.effects.casting import cast_permanent_from_hand, enters_battlefield
 from game.effects.combat import can_block
 from game.effects.shared import affinity_reduction
 from game.effects.stack import begin_cast, push_to_stack, resolve_top_of_stack
+from game.effects.state_based import check_state_based_actions
 from game.effects.stats import can_be_targeted, permanent_power, permanent_toughness
 from game.effects.triggers import promote_triggers_to_stack
 from game.state import GameState, Permanent, PlayerState
@@ -45,6 +46,7 @@ def test_agony_warp_split_targets_survives_and_dies():
     resolution.execute_choose_any_target_creature(state, 1, "Big", 1)     # -3/-0
     resolution.execute_choose_any_target_creature(state, 1, "Small", 1)   # -0/-3
     resolve_top_of_stack(state)
+    check_state_based_actions(state)  # 704.3 / D-85: deaths wait for the next state-based check
     assert big in state.players[1].battlefield and permanent_power(state, big) == 2 and permanent_toughness(state, big) == 5
     assert small not in state.players[1].battlefield  # 3 - 3 = 0 toughness -> dead
 

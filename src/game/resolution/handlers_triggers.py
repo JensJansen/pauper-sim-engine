@@ -74,5 +74,9 @@ def execute_order_triggers_option(state, name):
     else:
         entry["controller"] = state.active_idx  # active_idx is still the trigger owner here
         entry["is_spell"] = False  # a triggered ability, never a Counterspell target
+        source = entry.pop("source", None)  # its permanent, for the public game record only
         state.stack.append(entry)  # already the stack's native {"card_def", "resolve"} shape
+        # Placed here, not by push_to_stack, so the public game record's event is too.
+        state.record_event("ability", card=entry["card_def"], controller=state.active_idx, targets=(), triggered=True,
+                           source=source)
     _finish()

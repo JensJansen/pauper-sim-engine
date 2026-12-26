@@ -45,6 +45,7 @@ def declare_blocker_assignment(state, blocker, on_complete, extra_predicate=lamb
             s.log_event(
                 "block_assigned", blocker=(blocker.card_def.name, blocker.slot), attacker=(name, slot),
             )
+            s.record_event("block", blocker=blocker, attacker=attacker)
         on_complete(s)
 
     # Gang-blocking: an already-blocked attacker is still a legal choice.

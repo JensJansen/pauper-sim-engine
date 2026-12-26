@@ -23,7 +23,7 @@ code keeps a plain note, and the id is not reused. And the owner widened D-80 fr
 damage-split model, authorized for now (2026-12-24); a pool game can show that, so it got a test of the real rule, failing
 by design.
 
-**Status (2026-12-26, branch `memory-record`):** 1422 passed, 21 failed by design: the authorized D-41, D-63 and D-71
+**Status (2026-12-26):** 1422 passed, 22 failed by design: the authorized D-41, D-63 and D-71
 (8 tests, as before), D-75, D-76, D-77 and D-80, the unauthorized D-74, D-78, D-82, D-84, D-88 and D-93 (one test
 each) and D-89 (two), and the open D-92 and D-94 (one each). On 2026-12-25 D-83 (but for Lotleth Giant) and D-85 to D-87 were fixed (History), and D-84 was found
 and ruled unauthorized; on 2026-12-26 Lotleth Giant's part of D-83, D-90 and D-91 were fixed, and D-88 and D-89

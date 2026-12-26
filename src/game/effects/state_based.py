@@ -171,7 +171,10 @@ def orphan_unattached_auras(state):
     EITHER battlefield (an Aura may enchant the other player's permanent). Called when a creature dies and from every
     state-based check; a state-based action itself, it does nothing while something resolves (704.3, as
     check_state_based_actions): an Aura whose creature a resolving spell destroyed waits for the priority round's
-    check (D-85)."""
+    check (D-85), a bestowed one too (D-94, open)."""
+    # D-94 (open, REPORT.md): a bestowed Aura (becomes_creature_when_orphaned) waits here too, though 702.103f ("If a
+    # bestowed Aura becomes unattached, it ceases to be bestowed") reverts it at once: the coordinator's reading, for
+    # the owner's ruling -- recorded 2026-12-26.
     if state.resolving_entry is not None:
         return
     on_bf = {id(p) for pl in state.players for p in pl.battlefield}

@@ -376,6 +376,26 @@ def test_nyxborn_hydra_bestow_falls_off_becomes_creature():
     assert h is not None and h.card_type == CardType.CREATURE and g.power(h) == 1 and g.toughness(h) == 2
 
 
+@XF("D-94")
+def test_nyxborn_hydra_whose_host_a_spell_destroys_is_a_creature_once_that_spell_has_resolved():
+    """D-94, open (REPORT.md). "If a bestowed Aura becomes unattached, it ceases to be bestowed" (702.103f), at once:
+    unlike an ordinary Aura's trip to the graveyard (704.5m), that is no state-based action, so as Cast Down destroys
+    the host, the Hydra is an enchantment creature again before the spell has finished resolving. Since D-85 the
+    engine leaves it an Aura until the priority round's state-based check. The coordinator's reading; the owner to
+    confirm. Fails by design."""
+    from game.cards import CardType
+    from game.effects.stack import resolve_top_of_stack
+    g = Game(me=seat(bf=["Forest", "Forest", "Forest", "Llanowar Elves"], hand=["Nyxborn Hydra"]),
+             opp=seat(bf=["Swamp", "Swamp"], hand=["Cast Down"]))
+    g.cast("Cast Nyxborn Hydra", "Mode 2", "X=1", g.perm("Llanowar Elves"), taps=["Tap Forest", "Tap Forest", "Tap Forest"])
+    g.resolve()
+    g.give_turn_to(1)
+    g.cast("Cast Cast Down", g.perm("Llanowar Elves"))
+    resolve_top_of_stack(g.state)  # Cast Down resolves; no player has received priority since
+    assert g.gy_names(0) == ["Llanowar Elves"] and g.gy_names(1) == ["Cast Down"]
+    assert g.perm("Nyxborn Hydra").card_type == CardType.CREATURE, "D-94: a creature as soon as its host has left"
+
+
 # ---------------------------------------------------------------- Ancient Stirrings
 # "Look at the top five cards of your library. You may reveal a colorless card from among them and put it into your hand.
 #  Then put the rest on the bottom of your library in any order."  Sorcery {G}.

@@ -5,8 +5,10 @@ code written from the owner's rulings, independent of game.record.seat_view's. E
 seat's view is scanned, in any nesting, for card and token names. Each name must come from:
 
 - a move: one to or from a public zone (a battlefield, a graveyard, exile, the stack, or nowhere: a token made or
-  gone), a revealed one, or one of the seat's own cards (its zones, owner and reveal flag as recorded: R3's rebuild
-  checks the zones and owners);
+  gone), a revealed one, or one of the seat's own cards moved to or from its hand (its zones, owner and reveal flag
+  as recorded: R3's rebuild checks the zones and owners); one of its own cards moved within its library only once
+  the seat looked at it or saw it revealed during the current action, so the record never tells a player the order
+  of its own library either;
 - a look: only the looker's view names its cards;
 - a reveal: shown to all;
 - any other kind: a card shown in a public zone (or the command zone: the Undercity, The Initiative) during the
@@ -39,6 +41,11 @@ def test_the_check_flags_each_kind_of_leak():
     assert not RC.leak_problems(_move(card=None), 0, seen, NAMES)          # the opponent's draw, hidden
     assert not RC.leak_problems(_move(reveal=True), 0, seen, NAMES)        # a search's revealed find
     assert not RC.leak_problems(_move(to_zone="graveyard"), 0, seen, NAMES)  # a mill
+    shuffled = _move(to_zone="library", to_pos=3, reason="shuffle")       # its own library's order, unlooked
+    assert RC.leak_problems(shuffled, 1, seen, NAMES)
+    assert RC.leak_problems(shuffled, 1, seen | {"Counterspell"}, NAMES)     # public elsewhere is no look
+    assert not RC.leak_problems(shuffled, 1, seen, NAMES, {"Counterspell"})  # a scry of a card it looked at
+    assert not RC.leak_problems(_move(from_zone="hand", to_zone="library"), 1, seen, NAMES)  # put back from its hand
     look = {"kind": "look", "owner": 1, "looker": 1, "cards": ["Counterspell"]}
     assert RC.leak_problems(look, 0, seen, NAMES) and not RC.leak_problems(look, 1, seen, NAMES)
     assert not RC.leak_problems({**look, "cards": [None]}, 0, seen, NAMES)
@@ -57,3 +64,20 @@ def test_the_corpus_check_notices_a_seat_view_that_shows_everything(monkeypatch)
     monkeypatch.setattr(R, "seat_view", lambda ev, seat: ev)
     c = RC.Checker().play(P.build_pool(), [("coverage_1", "coverage_2"), ("coverage_3", "coverage_4")])
     assert c.leaks["move"] > 10 and c.leaks["look"] > 0, dict(c.leaks)
+
+
+def test_the_corpus_check_notices_a_record_that_tells_a_player_its_own_library_order(monkeypatch):
+    """Planted: after every shuffle the record lists the library's new order, card by card, as moves within it. Each
+    is its owner's own card, so only the looked-at rule can catch it; seat_view, untouched, shows the owner every one."""
+    real = R.append
+
+    def append(state, kind, fields):
+        real(state, kind, fields)
+        if kind == "shuffle":
+            real(state, "move", {"cards": list(state.players[fields["owner"]].library), "owner": fields["owner"],
+                                 "from_zone": "library", "to_zone": "library", "to_pos": 0, "reason": "shuffle"})
+
+    monkeypatch.setattr(R, "append", append)
+    c = RC.Checker().play(P.build_pool(), [("coverage_1", "coverage_2"), ("coverage_3", "coverage_4")])
+    assert c.events["shuffle"] > 0 and c.leaks["move"] > 10, (dict(c.events), dict(c.leaks))
+    assert all("never looked at" in msg for _game, msg in c.leak_samples), c.leak_samples

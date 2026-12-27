@@ -11,7 +11,8 @@ they play:
   outside the record is what both players know before the game begins: the size of each library (the decklists) and
   the starting life total. A component that differs is reported once and then set to the truth, so a later, separate
   problem still shows.
-- leak (leak_problems): as each event is stored, no seat's view of it names a card that seat could not have seen.
+- leak (leak_problems): as each event is stored, no seat's view of it names a card that seat could not have seen, nor
+  a card of its own library it never looked at.
 - triggered (TriggerTruth): an ability event is `triggered` unless it puts on the stack an ability a player began to
   activate with an action-table activation row (ACTIVATION_PREFIXES).
 - reasons, choices: every (kind, reason) and every choice's what emitted, for the vocabulary tests.
@@ -307,14 +308,17 @@ def named(value, all_names, key=None):
     return []
 
 
-def leak_problems(view, seat, seen, all_names):
+def leak_problems(view, seat, seen, all_names, looked=frozenset()):
     """The card names in `seat`'s view of one event that the seat could not have seen, by the owner's rulings
     (2026-12-24): a card shows as it moves to or from a public zone (battlefield, graveyard, exile, stack, or nowhere:
     a token made or gone), when it is revealed, and always to its owner; a look shows its cards to the looker only.
     So, in `seat`'s view:
 
-    - move: its card, if named, moved to or from a public zone, or was revealed, or is the seat's own. (The event's
-      zones, owner and reveal flag are taken as given here; the rebuild test checks the zones and owners.)
+    - move: its card, if named, moved to or from a public zone, or was revealed, or is the seat's own and moved to or
+      from its hand (a draw, a card put back), or is the seat's own and moved within its library only after the seat
+      looked at it or saw it revealed this action (`looked`: a scry, Ponder, cards put on the bottom): no player knows
+      a library's order unless an effect shows it, its owner included. (The event's zones, owner and reveal flag are
+      taken as given here; the rebuild test checks the zones and owners.)
     - look: its cards are named only for the looker.
     - reveal: every card is shown to all.
     - every other kind: each card name anywhere in it was shown in a public zone during the current action, `seen`:
@@ -325,11 +329,14 @@ def leak_problems(view, seat, seen, all_names):
     Returns a list of messages."""
     kind = view["kind"]
     if kind == "move":
-        name = view["card"]
-        if name is None or view["from_zone"] in PUBLIC or view["to_zone"] in PUBLIC or view["reveal"] \
-                or view["owner"] == seat:
+        name, frm, to = view["card"], view["from_zone"], view["to_zone"]
+        if name is None or frm in PUBLIC or to in PUBLIC or view["reveal"]:
             return []
-        return [f"seat {seat} sees {name!r} move {view['from_zone']}->{view['to_zone']} of seat {view['owner']}"]
+        if view["owner"] != seat:
+            return [f"seat {seat} sees {name!r} move {frm}->{to} of seat {view['owner']}"]
+        if "hand" in (frm, to) or name in looked:
+            return []
+        return [f"seat {seat} sees its own {name!r} move {frm}->{to}, never looked at: a library's order is hidden"]
     if kind == "look":
         shown = [c for c in view["cards"] if c is not None]
         return [] if not shown or view["looker"] == seat else [f"seat {seat} sees seat {view['looker']}'s look {shown}"]
@@ -382,7 +389,9 @@ class Checker:
     def __init__(self):
         self.corpus = RecordCorpus()
         self.all_names = card_names()
-        self.run = {"seen": set()}   # the current game's checking state
+        # the current game's checking state: seen (public names this action), looked (per seat, the names it looked at
+        # or saw revealed this action)
+        self.run = {"seen": set(), "looked": (set(), set())}
         self.real_append = None
 
     @contextmanager
@@ -397,7 +406,7 @@ class Checker:
     def append(self, state, kind, fields):
         corpus, run = self.corpus, self.run
         if not state.record_log:   # a new game's first event
-            run["seen"] = set()
+            run["seen"], run["looked"] = set(), (set(), set())
         start = len(state.record_log)
         run["seen"] |= public_names(state)
         self.real_append(state, kind, fields)
@@ -409,8 +418,14 @@ class Checker:
                 corpus.reasons[(ev["kind"], ev["reason"])] += 1
             if ev["kind"] == "choice":
                 corpus.choices[ev["what"]] += 1
+            # from the omniscient event, not seat_view: who looked is the event's, a reveal is everyone's
+            if ev["kind"] == "look":
+                run["looked"][ev["looker"]].update(ev["cards"])
+            elif ev["kind"] == "reveal":
+                for s in (0, 1):
+                    run["looked"][s].update(ev["cards"])
             for seat in (0, 1):
-                for msg in leak_problems(R.seat_view(ev, seat), seat, run["seen"], self.all_names):
+                for msg in leak_problems(R.seat_view(ev, seat), seat, run["seen"], self.all_names, run["looked"][seat]):
                     corpus.leaks[ev["kind"]] += 1
                     _sample(corpus.leak_samples, (run.get("game"), msg))
             if ev["kind"] == "ability" and trigger is not None:
@@ -447,6 +462,7 @@ class Checker:
             corpus.pending_skipped[pend["kind"] if pend else None] += 1
             return
         run["seen"] = public_names(state)   # nothing in flight: a new action begins here
+        run["looked"] = (set(), set())
         corpus.compared += 1
         corpus.pending_compared[pend["kind"] if pend else None] += 1
         for s in (0, 1):

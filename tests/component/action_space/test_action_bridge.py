@@ -812,14 +812,17 @@ def test_order_triggers_unrepresentable_candidate_raises():
     assert raised, "a by-name kind returning a candidate outside this deck's own table must raise immediately, not silently mask-fail"
 
 
-def _saruli_payment(names, cost):
-    """A payment of `cost` opened with `names` on my battlefield (none summoning sick), and the action table."""
+def _open_payment(names, cost, setup=None):
+    """A payment of `cost` opened with `names` on my battlefield (none summoning sick; `setup(battlefield)` runs before
+    it opens), and the action table."""
     table = drl_env.build_action_table([(n, 4) for n in sorted(set(names))], game.EFFECT_REGISTRY)
     st = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     st.phase = game.turn.Phase.MAIN1
     st.battlefield = [Permanent(game.CARD_DEFS[n]) for n in names]
     for i, p in enumerate(st.battlefield):
         p.slot, p.summoning_sick = i, False
+    if setup is not None:
+        setup(st.battlefield)
     assert game.plan_payment(st, cost) is not None
     done = []
     game.begin_pay_cost(st, dict(cost), on_complete=lambda s: done.append(True))
@@ -834,7 +837,7 @@ def test_saruli_pays_the_red_only_it_can_make_and_nothing_strands():
     """D-82: Saruli Caretaker is supply. {R} with only Saruli and Llanowar Elves: tapping the Elves for {G} is refused
     (no creature would be left for Saruli's cost, and no {R}); Saruli's ability is offered, may tap only the Elves, and
     only Produce R keeps the payment finishable."""
-    st, table, done = _saruli_payment(["Saruli Caretaker", "Llanowar Elves"], {"R": 1})
+    st, table, done = _open_payment(["Saruli Caretaker", "Llanowar Elves"], {"R": 1})
     saruli, elves = st.battlefield
     mask = drl_env.legal_action_mask(st, table)
     assert not mask[_row(table, "Tap Llanowar Elves")]
@@ -854,9 +857,23 @@ def test_saruli_pays_the_red_only_it_can_make_and_nothing_strands():
 def test_saruli_s_cost_may_not_tap_the_other_saruli_it_needs():
     """{R}{U} from two Sarulis and two Masked Vandals: each Saruli must tap a Vandal. Tapping the other Saruli for the
     first one's cost would leave one mana for two pips, so the pointer offers only the Vandals."""
-    st, table, _done = _saruli_payment(["Saruli Caretaker", "Saruli Caretaker", "Masked Vandal", "Masked Vandal"],
-                                       {"R": 1, "U": 1})
+    st, table, _done = _open_payment(["Saruli Caretaker", "Saruli Caretaker", "Masked Vandal", "Masked Vandal"],
+                                     {"R": 1, "U": 1})
     _a, _b, v1, v2 = st.battlefield
     table[_row(table, "Tap Saruli Caretaker")][2](st)
     ids = pointer_identities(st, 0)
     assert {p for p, ok in zip(ids, pointer_legal_mask(st, ids)) if ok} == {v1, v2}
+
+
+def test_a_tron_land_is_not_tapped_for_a_colour_it_cannot_make():
+    """D-101: with Abundant Growth on one of two Urza's Mines, "Tap Urza's Mine for B" can only mean the enchanted Mine,
+    and while {G} is owed that strands the payment, so it is refused. The plain Mine is no candidate for {B}: it used to
+    count as one, answering {C}."""
+    def grow(bf):
+        bf[2].flags["enchanting"] = bf[1]
+        bf[2].flags["bonus_mana_colors"] = set(game.COLORS)
+
+    st, table, _done = _open_payment(["Urza's Mine", "Urza's Mine", "Abundant Growth"], {"G": 1}, setup=grow)
+    mask = drl_env.legal_action_mask(st, table)
+    assert not mask[_row(table, "Tap Urza's Mine for B")]
+    assert mask[_row(table, "Tap Urza's Mine for G")] and mask[_row(table, "Tap Urza's Mine")]

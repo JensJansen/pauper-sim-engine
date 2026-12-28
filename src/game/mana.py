@@ -145,6 +145,8 @@ def mana_output(permanent, state, color_choice=None, exclude=()):
         return [color_choice] + _bonus_mana_symbols(state, permanent)
     kind = spec[0]
     if kind == "tron":
+        if color_choice is not None:
+            raise ValueError(f"{permanent.card_def.name} has no color choice")
         if not controls_all_tron_types(state):
             output = ["C"]
         else:

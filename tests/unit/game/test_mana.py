@@ -393,6 +393,21 @@ def test_an_either_or_unit_is_removed_from_a_unit_list_by_value():
     assert units == [frozenset("G")]
 
 
+def test_an_urza_land_has_no_colour_choice_unless_an_aura_grants_one():
+    """D-101: Urza's Mine makes {C} (or {C}{C} with Tron); only an enchanting Abundant Growth adds "one mana of any
+    color". A plain Mine asked for {B} used to answer {C}, so "Tap Urza's Mine for B" could tap it."""
+    state = GameState(on_the_play=True)
+    plain, grown = Permanent(registry.CARD_DEFS["Urza's Mine"]), Permanent(registry.CARD_DEFS["Urza's Mine"])
+    growth = Permanent(registry.CARD_DEFS["Abundant Growth"])
+    growth.flags["enchanting"] = grown
+    growth.flags["bonus_mana_colors"] = {"W", "U", "B", "R", "G"}
+    state.battlefield = [plain, grown, growth]
+    assert mana.mana_output(plain, state) == ["C"]
+    with pytest.raises(ValueError):
+        mana.mana_output(plain, state, "B")
+    assert mana.mana_output(grown, state, "B") == ["B"]
+
+
 # ---- Saruli Caretaker: "{T}, Tap an untapped creature you control: Add one mana of any color" (game.mana.Convert) ----
 # A mana ability like any other (605.1a), so it counts toward affordability (D-82, fixed 2026-12-28): unused, or
 # tapping one creature, which then stops making its own mana.

@@ -378,11 +378,11 @@ def test_nyxborn_hydra_bestow_falls_off_becomes_creature():
 
 @XF("D-94")
 def test_nyxborn_hydra_whose_host_a_spell_destroys_is_a_creature_once_that_spell_has_resolved():
-    """D-94, open (REPORT.md). "If a bestowed Aura becomes unattached, it ceases to be bestowed" (702.103f), at once:
+    """D-94, authorized (REPORT.md). "If a bestowed Aura becomes unattached, it ceases to be bestowed" (702.103f), at once:
     unlike an ordinary Aura's trip to the graveyard (704.5m), that is no state-based action, so as Cast Down destroys
     the host, the Hydra is an enchantment creature again before the spell has finished resolving. Since D-85 the
-    engine leaves it an Aura until the priority round's state-based check. The coordinator's reading; the owner to
-    confirm. Fails by design."""
+    engine leaves it an Aura until the priority round's state-based check: authorized by the owner, 2026-12-28, since
+    no card in the pool reads it mid-resolution. Fails by design."""
     from game.cards import CardType
     from game.effects.stack import resolve_top_of_stack
     g = Game(me=seat(bf=["Forest", "Forest", "Forest", "Llanowar Elves"], hand=["Nyxborn Hydra"]),

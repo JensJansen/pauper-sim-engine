@@ -73,7 +73,7 @@ MUTATIONS = [
     # --- mana ---
     (M, "        or (state.phase in game.turn.SORCERY_SPEED_PHASES and state.active_idx == state.turn_player_idx)",
      "        or (state.phase in game.turn.SORCERY_SPEED_PHASES)", "speculative mana ability allowed on the opponent's turn"),
-    (M, "    return any(\n        game.payment_survives(state, game.units_after(\n            state, tapped=[source, *held_back], produced=produced, own_ability_tap=source))\n        for held_back in unusable_for_extra_cost(state, extra, gone=gone))",
+    (M, "    return any(\n        game.payment_survives(state, game.units_after(\n            state, tapped=[*tapped, *held_back], spent=spent, produced=produced, own_ability_tap=own_ability_tap))\n        for held_back in unusable_for_extra_cost(state, extra, gone=gone))",
      "    return True", "strand rule removed: a tap that makes the payment impossible is offered"),
     (R, '            and color in game.pool_spend_options(state)', "", "spend-from-pool offered for any color"),
     (GM, "if state.mana_pool.get(color, 0) > 0 and (remaining.get(color, 0) > 0 or generic_needed)",

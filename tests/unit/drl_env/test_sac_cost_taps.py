@@ -87,6 +87,28 @@ def test_two_petals_as_the_only_fodder_cannot_both_be_tapped():
     assert game.payment_survives(state, game.available_mana_units(state))  # and the payment is still finishable
 
 
+
+def test_a_mana_filter_is_refused_when_only_the_held_back_fodder_could_finish_the_payment():
+    """Found 2026-12-28 with D-82: the mana-filter gate did not hold the only fodder back the way a tap's does. {1}{B}
+    from a floating {B} and Conduit Pylons' {C} is payable, but filtering the {B} through the Pylons ("{1}, {T}: Add one
+    mana of any color") leaves one unit, and only the Lotus Petal -- the only thing to sacrifice -- could make the
+    second; the Petal's tap is then refused, and the payment strands."""
+    state = _state("Conduit Pylons", "Lotus Petal")
+    state.mana_pool["B"] = 1
+    legal, execute = _cast_row(state)
+    assert legal(state)
+    execute(state)
+    assert state.pending_resolution["kind"] == "pay_cost"
+    assert not _actions_mana._filter_mana_legal("Conduit Pylons", "B")(state)
+
+
+def test_with_a_second_fodder_the_filter_may_lean_on_the_petal():
+    state = _state("Conduit Pylons", "Lotus Petal", _creature())
+    state.mana_pool["B"] = 1
+    _legal, execute = _cast_row(state)
+    execute(state)
+    assert _actions_mana._filter_mana_legal("Conduit Pylons", "B")(state)
+
 def test_a_target_gate_does_not_hold_back_the_target_as_a_mana_source():
     """D-48: only a non-mana COST's precondition (cost_legal) holds a self-removing source back. Ancestral Mask's only
     legal target is an Eldrazi Spawn whose {C} the {2}{G} needs: the target is locked first (601.2c), sacrificing it for

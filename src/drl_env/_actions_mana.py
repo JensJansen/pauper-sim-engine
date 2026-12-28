@@ -84,19 +84,25 @@ def _mana_timing_legal(state):
     )
 
 
-def _tap_survives(state, source, color):
-    """Would tapping `source` for `color` leave an open payment finishable (the strand rule)? True when none is open.
-    For a spell or ability with a non-mana cost (pending["extra_legal"]: its cost_legal, stamped by game.effects.stack.
-    pay_cast_cost_then) the
-    sources that would break it if tapped too (a Lotus Petal that is the only sacrifice fodder) are held back."""
-    produced = [frozenset({symbol}) for symbol in game.mana_output(source, state, color)]
+def _payment_survives_after(state, tapped, produced, spent=(), own_ability_tap=None, gone=()):
+    """Would a mana action -- `tapped` tapped, `spent` spent from the pool, `produced` made (game.units_after) -- leave
+    an open payment finishable (the strand rule)? True when none is open. For a spell or ability with a non-mana cost
+    (pending["extra_legal"]: its cost_legal, stamped by game.effects.stack.pay_cast_cost_then) the sources that would
+    break it if tapped too (a Lotus Petal that is the only sacrifice fodder) are held back; `gone`: permanents the
+    action itself removes. The mana-ability and mana-filter gates call this."""
     pending = state.pending_resolution
     extra = pending.get("extra_legal") if pending is not None and pending["kind"] == "pay_cost" else None
-    gone = [source] if extra is not None and taps_away(state, source) else []
     return any(
         game.payment_survives(state, game.units_after(
-            state, tapped=[source, *held_back], produced=produced, own_ability_tap=source))
+            state, tapped=[*tapped, *held_back], spent=spent, produced=produced, own_ability_tap=own_ability_tap))
         for held_back in unusable_for_extra_cost(state, extra, gone=gone))
+
+
+def _tap_survives(state, source, color):
+    """Would tapping `source` for `color` leave an open payment finishable (_payment_survives_after)?"""
+    produced = [frozenset({symbol}) for symbol in game.mana_output(source, state, color)]
+    gone = [source] if taps_away(state, source) else []
+    return _payment_survives_after(state, [source], produced, own_ability_tap=source, gone=gone)
 
 
 def _mana_ability_legal(name, color):
@@ -347,7 +353,7 @@ def _filter_would_strand_payment(state, name, input_color):
 
     A filter changes three things -- the input pip is spent, the source is
     tapped, and one pip of an output color arrives -- so this rebuilds the
-    unit list as it would be afterward and asks game.payment_survives,
+    unit list as it would be afterward and asks _payment_survives_after,
     rather than reasoning about pool size alone. The source-tapping part
     matters because a filter source (e.g. Conduit Pylons) can also be a
     plain mana source counted toward affordability: filtering with it can
@@ -356,7 +362,9 @@ def _filter_would_strand_payment(state, name, input_color):
 
     A filter that sacrifices itself (Chromatic Star) is also refused when it
     is needed for an open payment's non-mana cost (pending["extra_legal"]),
-    as _tap_survives does for a Lotus Petal."""
+    as _tap_survives does for a Lotus Petal; and, as for a tap, a filter
+    whose payment could then only be finished with the mana of that cost's
+    only fodder is refused (_payment_survives_after holds it back)."""
     source = _cached_filter_source(state, name)
     if source is None:
         return False
@@ -365,8 +373,8 @@ def _filter_would_strand_payment(state, name, input_color):
     if extra is not None and taps_away(state, source) and not extra_cost_holds_without(state, extra, [source]):
         return True
     output_colors = game.EFFECT_REGISTRY[source.card_def.effect_id]["filter_mana"]["colors"]
-    return not game.payment_survives(state, game.units_after(
-        state, tapped=[source], spent=[input_color], produced=[output_colors]))
+    gone = [source] if taps_away(state, source) else []
+    return not _payment_survives_after(state, [source], [output_colors], spent=[input_color], gone=gone)
 
 
 def _filter_mana_execute(name, input_color):

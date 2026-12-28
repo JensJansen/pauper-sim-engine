@@ -50,10 +50,11 @@ AUTHORIZED = {
 # deviation the oracle cannot judge by the real rule yet. The oracle follows the engine here so it does not drown real
 # findings in known noise.
 ASSUMPTIONS = {
-    "saruli-supply-excluded":
-        "A mana_extra_choose source (Saruli Caretaker) is never counted as free supply when judging affordability "
-        "(game/mana.py::source_mana_units). D-82, an unauthorized deviation (owner, 2026-12-24; accepted 2026-08-17). "
-        "Mirrored because the oracle has no real-rule model of Saruli's supply; writing one is part of the fix.",
+    "dying-source-gone-mid-payment":
+        "A mana source whose own ability kills it (Wall of Roots taking its last -0/-1 counter) counts as gone at once "
+        "when a mid-payment tap is judged (game/mana.py::units_after's own_ability_tap): another source counting it "
+        "(Overgrown Battlement) makes one less, and Saruli Caretaker can't tap it. State-based actions wait until the "
+        "payment is over (704.3, 601.2), so it is still there. D-100, open (found 2026-12-28 while fixing D-82).",
 }
 
 # Findings: engine behaviours that differ from the real rules and are not authorized. Each is a MODE the oracle can switch
@@ -213,7 +214,7 @@ def source_alternatives(state, p, exclude=()):
 
 def _source_alternatives(state, p, exclude=()):
     entry = REG.get(p.card_def.effect_id, {})
-    if entry.get("mana_extra_choose") is not None:  # ASSUMPTIONS saruli-supply-excluded (D-82, unauthorized)
+    if entry.get("mana_extra_choose") is not None:  # its cost taps another creature too: _saruli_plans, not plain supply
         return None
     if not source_gate_open(state, p):
         return None
@@ -252,16 +253,58 @@ def _pool_symbols(me):
     return [c for c, n in me.mana_pool.items() for _ in range(n)]
 
 
-def _all_sources(state, exclude=(), skip=()):
+def _all_sources(state, exclude=(), skip=(), as_tapped=()):
+    """Every source's alternatives (source_alternatives), less `exclude` (gone) and `skip` (its own mana unused); one in
+    `as_tapped` is judged as if tapped: only a mana ability with no {T} (Wall of Roots) still works."""
     me = _me(state)
     out = []
     for p in me.battlefield:
         if p in skip or p in exclude:
             continue
-        alts = source_alternatives(state, p, exclude=exclude)
+        lift = p in as_tapped and not p.tapped
+        if lift:
+            p.tapped = True
+        try:
+            alts = source_alternatives(state, p, exclude=exclude)
+        finally:
+            if lift:
+                p.tapped = False
         if alts is not None:
             out.append(alts)
     return out
+
+
+def _saruli_plans(state, exclude=(), skip=(), tapped=()):
+    """Every way the active player's Saruli Caretakers ("{T}, Tap an untapped creature you control: Add one mana of any
+    color", a mana ability, 605.1a) could be used toward a cost: a set of Sarulis used, each tapping itself and one other
+    untapped creature of its controller's (a summoning-sick one too, 302.6) that no other Saruli taps and that is not a
+    Saruli used. As (the creatures tapped, one alternatives list per Saruli used). A Saruli can be used when its own {T}
+    is free (source_gate_open) and it is not gone (`exclude`), skipped or tapped by the action (`tapped`); a creature
+    can be tapped when it is untapped, not gone, not tapped by the action, and not paying {T} for the cost (601.2h).
+    Only which creatures are tapped matters, so each set is listed once.
+    # ponytail: every subset of Sarulis and of creatures; a board holds one or two Sarulis and a handful of creatures."""
+    me = _me(state)
+    sarulis = [p for p in me.battlefield if REG.get(p.card_def.effect_id, {}).get("mana_extra_choose") is not None
+               and p not in exclude and p not in skip and p not in tapped and source_gate_open(state, p)]
+    plans = [((), [])]
+    for k in range(1, len(sarulis) + 1):
+        for used in itertools.combinations(sarulis, k):
+            fodder = [q for q in me.battlefield
+                      if q not in used and not q.tapped and q not in exclude and q not in tapped and not _paying_tap(state, q)
+                      and all(REG[s.card_def.effect_id]["mana_extra_choose"](q) for s in used)]
+            outputs = [[[c] for c in sorted(REG[s.card_def.effect_id]["mana"][1])] for s in used]
+            for chosen in itertools.combinations(fodder, k):
+                plans.append((used + chosen, outputs))
+    return plans
+
+
+def _payable_any(state, pool, cost, exclude=(), skip=(), tapped=()):
+    """`payable` under some Saruli plan (_saruli_plans): the creatures a plan taps make only what they still could tapped,
+    and each Saruli used adds one mana of any of its colours. `exclude`: permanents gone; `skip`: sources whose own mana
+    stays unused (the source an action is using, a Lotus Petal kept as sacrifice fodder); `tapped`: permanents the
+    action taps."""
+    return any(payable(pool, _all_sources(state, exclude=exclude, skip=skip, as_tapped=plan_tapped) + outputs, cost)
+               for plan_tapped, outputs in _saruli_plans(state, exclude=exclude, skip=skip, tapped=tapped))
 
 
 def can_afford(state, cost, modes=()):
@@ -269,7 +312,7 @@ def can_afford(state, cost, modes=()):
     global MODES
     prev, MODES = MODES, frozenset(modes)
     try:
-        return payable(_pool_symbols(_me(state)), _all_sources(state), cost)
+        return _payable_any(state, _pool_symbols(_me(state)), cost)
     finally:
         MODES = prev
 
@@ -642,8 +685,9 @@ def _battlefield_ability_labels(state, me):
             eligible = [p for p in perms if not spec["taps"] or _can_pay_tap_cost(state, p)]
             if "cost_key" in spec:
                 # 601.2h: a permanent paying {T} can't also tap for mana toward the rest of the cost
-                ok = any(payable(_pool_symbols(me), _all_sources(state, skip={p} if spec["taps"] else set()),
-                                 p.card_def.extra[spec["cost_key"]]) for p in eligible)
+                ok = any(_payable_any(state, _pool_symbols(me), p.card_def.extra[spec["cost_key"]],
+                                      skip={p} if spec["taps"] else set(), tapped={p} if spec["taps"] else set())
+                         for p in eligible)
                 ok = ok and (spec.get("extra_legal") is None or spec["extra_legal"](state))
                 cost_legal = spec.get("cost_legal")  # a sacrifice's fodder, kept through the mana (Makeshift Munitions)
                 if cost_legal is not None and not spec["taps"]:
@@ -693,7 +737,9 @@ def _tap_labels(state, me, pend):
             dying = entry.get("mana_tap_removes_self") is not None and entry["mana_tap_removes_self"](state, p)
             extra = pend.get("extra_legal")
             gone = [p] if extra is not None and _tap_sacrifices(state, p) else []
-            if any(payable(pool + produced, _all_sources(state, exclude={p} if dying else set(), skip={p} | skip), remaining)
+            taps = set() if entry.get("mana_no_tap", False) else {p}  # Wall of Roots' ability doesn't tap it
+            if any(_payable_any(state, pool + produced, remaining, exclude={p} if dying else set(), skip={p} | skip,
+                                tapped=taps)
                    for skip in _skip_sets(state, extra, gone=gone)):
                 out.add(label)
                 break
@@ -737,7 +783,7 @@ def _skip_sets(state, extra, gone=()):
 
 def can_afford_keeping(state, cost, extra):
     """can_afford, but leaving the spell's own non-mana cost (`extra`) payable (see _skip_sets)."""
-    return any(payable(_pool_symbols(_me(state)), _all_sources(state, skip=skip), cost) for skip in _skip_sets(state, extra))
+    return any(_payable_any(state, _pool_symbols(_me(state)), cost, skip=skip) for skip in _skip_sets(state, extra))
 
 
 def _native_output(state, me, p, spec):

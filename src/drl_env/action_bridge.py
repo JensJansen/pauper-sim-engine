@@ -97,11 +97,10 @@ def pointer_legal_mask(state, identities_row):
         elif mana_sub["stage"] == "choose_target":
             # Excludes any tap that would leave the payment unpayable.
             from drl_env._actions_mana import mana_extra_choose_target_safe
-            source, predicate = mana_sub["source"], mana_sub["target_predicate"]
+            source = mana_sub["source"]
+            fodder = game.extra_choose_fodder(state, source)
             for i, p in enumerate(identities_row):
-                if (p is not None and p in state.battlefield and p is not source
-                        and not p.tapped and predicate(p)
-                        and mana_extra_choose_target_safe(state, p)):
+                if p is not None and p in fodder and mana_extra_choose_target_safe(state, source, p):
                     mask[i] = True
         return mask  # choose_color stage is a fixed button, not a pointer choice
 

@@ -208,7 +208,7 @@ def execute_choose_delve_amount_option(state, n):
     complete_resolution(state, n)
 
 
-def begin_mana_subdecision(state, source, target_predicate):
+def begin_mana_subdecision(state, source):
     """Opens a gate-free mana ability's own multi-step choice (currently:
     Saruli Caretaker's "tap another creature, then choose a color") --
     deliberately NOT begin_resolution/state.pending_resolution (a single
@@ -216,7 +216,7 @@ def begin_mana_subdecision(state, source, target_predicate):
     state.mana_subdecision = {
         # owner: the seat opening this. A subdecision claims exclusive priority
         # -- see GameState.active_mana_subdecision.
-        "stage": "choose_target", "source": source, "target_predicate": target_predicate, "target": None,
+        "stage": "choose_target", "source": source, "target": None,
         "owner": state.active_idx,
     }
     state.log_event("mana_subdecision_begin", source=(source.card_def.name, source.slot))

@@ -266,6 +266,36 @@ def mana_tap_gate_open(state, permanent):
     return not ((permanent.tapped and not no_tap) or tap_summoning_locked(state, permanent))
 
 
+def extra_choose_usable(state, permanent):
+    """Can `permanent`'s mana_extra_choose ability (Saruli Caretaker: "{T},
+    Tap an untapped creature you control: Add one mana of any color") be
+    activated right now, fodder aside? mana_tap_gate_open (untapped, not
+    summoning-locked: its own {T}), plus any mana_extra_available condition.
+    Shared by the supply model (convert_unit) and drl_env's activation gate
+    (_find_mana_extra_source), so the two can't disagree."""
+    entry = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {})
+    if entry.get("mana_extra_choose") is None or not mana_tap_gate_open(state, permanent):
+        return False
+    extra = entry.get("mana_extra_available")
+    return extra is None or extra(state, permanent)
+
+
+def extra_choose_fodder(state, source, tapped=()):
+    """The creatures `source`'s mana_extra_choose cost may tap right now
+    ("Tap an untapped creature you control"): untapped, not `source`
+    itself, passing its predicate, and not paying {T} for the cost being
+    paid (_reserved). Summoning sickness doesn't matter: the cost taps the
+    creature, not through its own {T} ability (302.6). `tapped`: permanents
+    to treat as tapped already (units_after's hypothetical). The one place
+    this condition lives: the supply model (convert_unit), drl_env's
+    activation gate and the pointer mask over the target all call it."""
+    pred = registry.EFFECT_REGISTRY.get(source.card_def.effect_id, {}).get("mana_extra_choose")
+    if pred is None:
+        return []
+    return [q for q in state.battlefield
+            if q is not source and not q.tapped and q not in tapped and pred(q) and not _reserved(state, q)]
+
+
 def tappable_for_mana(state, permanent):
     """Can `permanent` be tapped for mana RIGHT NOW? mana_tap_gate_open,
     plus its extra availability condition (Wall of Roots' once-per-turn,
@@ -275,8 +305,8 @@ def tappable_for_mana(state, permanent):
     Both mana_ability_options and source_mana_units call this, so they
     can't disagree about what's usable. Excludes mana_extra_choose (Saruli
     Caretaker), whose activation needs a choice enumerated atomically
-    alongside it -- see mana_tap_gate_open for where THAT source instead
-    gets its tap/sickness check from."""
+    alongside it: its availability is extra_choose_usable, and its supply a
+    Convert unit (convert_unit), not plain units."""
     entry = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {})
     if not mana_tap_gate_open(state, permanent):
         return False
@@ -491,6 +521,29 @@ class Filter(tuple):
         return self[1]
 
 
+class Convert(tuple):
+    """A Saruli Caretaker's supply (registry "mana_extra_choose"): "{T}, Tap
+    an untapped creature you control: Add one mana of any color", a mana
+    ability usable mid-payment like any other (605.1a). Using it taps one of
+    its `fodder` creatures -- each (key, units): that creature's id and the
+    units it would stop making -- and adds one unit of `output`. `key` is
+    this Saruli's id, so another Saruli tapping it as fodder takes this
+    supply away. Equal by value, like Filter; can_pay tries it unused or
+    with each fodder."""
+
+    @property
+    def key(self):
+        return self[0]
+
+    @property
+    def fodder(self):
+        return self[1]
+
+    @property
+    def output(self):
+        return self[2]
+
+
 def filter_usable(state, permanent):
     """Can `permanent`'s mana filter be activated now? Unused this turn for a
     once-each-turn filter (Barrels), else untapped and not summoning-locked."""
@@ -527,21 +580,10 @@ def source_mana_units(state, permanent, exclude=()):
     Shares tappable_for_mana with mana_ability_options, so the two can't
     disagree about what's usable.
 
-    That shared gate excludes mana_extra_choose (Saruli Caretaker), and here the
-    exclusion is load-bearing rather than incidental: Saruli's cost taps ANOTHER
-    creature, which in spy_combo is
-    usually itself a mana source (Overgrown Battlement, Wall of Roots, Lotus
-    Petal). Counting Saruli as free supply would say two units are available
-    where only one is -- Saruli CONSUMES the other creature -- and an
-    overcount strands the payment. Deliberately conservative: it can hide a
-    line where Saruli upgrades a mana creature's fixed color into any color,
-    so a spell castable only that way is refused. That is an UNAUTHORIZED
-    DEVIATION, D-82: accepted 2026-08-17 as a known false negative; owner,
-    2026-12-24: a strict failure, to be fixed in the next round of unauthorized
-    deviations with extreme caution, since an overcount here strands a payment.
-    The agent can still float Saruli by hand in its own main phase and then cast."""
-    # UNAUTHORIZED DEVIATION (D-82): tappable_for_mana leaves Saruli Caretaker out, so it never counts as supply
-    # here and a spell castable only through it is refused -- recorded 2026-12-24.
+    That shared gate excludes mana_extra_choose (Saruli Caretaker): its
+    supply is no plain unit, since its cost taps ANOTHER creature, often
+    itself a mana source (Overgrown Battlement, Llanowar Elves) -- a swap,
+    not a gain. convert_unit expresses it, and can_pay resolves it."""
     if not tappable_for_mana(state, permanent):
         return ()
     spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("mana")
@@ -574,11 +616,42 @@ def source_mana_units(state, permanent, exclude=()):
     return [frozenset(colors) for colors in native] + bonus
 
 
-def available_mana_units(state, exclude=()):
+def convert_unit(state, permanent, exclude=(), tapped=(), withheld=()):
+    """`permanent`'s Convert unit (a usable mana_extra_choose ability: Saruli
+    Caretaker), or None. Each fodder creature (extra_choose_fodder, less
+    `exclude`) comes with the units tapping it takes away: its own mana
+    (source_mana_units) and its Filter, as units_after takes them -- none of
+    its mana for a mana_no_tap source (Wall of Roots), whose mana ability
+    doesn't need it untapped, and nothing for one in `withheld`, whose units
+    the caller has already taken out. `tapped` (units_after's hypothetical):
+    such a Saruli has no unit, and such a creature is no fodder."""
+    if permanent in tapped or not extra_choose_usable(state, permanent):
+        return None
+    fodder = []
+    for q in extra_choose_fodder(state, permanent, tapped=tapped):
+        if q in exclude:
+            continue
+        lost = []
+        if q not in withheld:
+            if not registry.EFFECT_REGISTRY.get(q.card_def.effect_id, {}).get("mana_no_tap", False):
+                lost.extend(source_mana_units(state, q, exclude=exclude))
+            f = filter_unit(state, q, exclude=exclude)
+            if f is not None:
+                lost.append(f)
+        fodder.append((id(q), tuple(lost)))
+    if not fodder:
+        return None
+    output = frozenset(registry.EFFECT_REGISTRY[permanent.card_def.effect_id]["mana"][1])
+    return Convert((id(permanent), tuple(fodder), output))
+
+
+def available_mana_units(state, exclude=(), tapped=(), withheld=()):
     """Every mana unit the ACTIVE player could still put toward a cost right
     now: one per floating pool pip, plus whatever each untapped, available
     source would produce (source_mana_units), plus a Filter per usable mana
-    filter (filter_unit).
+    filter (filter_unit), plus a Convert per usable Saruli Caretaker
+    (convert_unit; `tapped` and `withheld`, units_after's, are forwarded to
+    it).
 
     exclude: permanents to treat as already gone from the battlefield --
     both their own contribution AND any OTHER source's "count"/"count_all"
@@ -600,6 +673,9 @@ def available_mana_units(state, exclude=()):
         f = filter_unit(state, p, exclude=exclude)
         if f is not None:
             units.append(f)
+        c = convert_unit(state, p, exclude=exclude, tapped=tapped, withheld=withheld)
+        if c is not None:
+            units.append(c)
     return units
 
 
@@ -625,9 +701,13 @@ def can_pay(units, cost):
 
     An EitherOr unit (a multi-symbol source with a granted ability) is resolved by trying each of its alternatives and
     asking the two conditions above of the resulting flat list: exact, and exponential only in the number of such
-    sources (one or two at most). A Filter unit is resolved first, the same way: unused, or used on each distinct
-    input unit (that unit and the filter's own mana out, one unit of its output in).
+    sources (one or two at most). A Filter unit is resolved before them, the same way: unused, or used on each distinct
+    input unit (that unit and the filter's own mana out, one unit of its output in). A Convert unit (Saruli Caretaker)
+    is resolved first of all: unused, or tapping each of its fodder creatures (_can_pay_converted).
     Pure (no mutation)."""
+    converts = [u for u in units if isinstance(u, Convert)]
+    if converts:
+        return _can_pay_converted([u for u in units if not isinstance(u, Convert)], converts, cost, frozenset())
     filters = [u for u in units if isinstance(u, Filter)]
     if filters:
         return _can_pay_filtered([u for u in units if not isinstance(u, Filter)], filters, cost)
@@ -638,6 +718,39 @@ def can_pay(units, cost):
             _can_pay_flat(plain + [unit for alt in combo for unit in alt], cost)
             for combo in product(*(c.alternatives for c in choices)))
     return _can_pay_flat(units, cost)
+
+
+def _can_pay_converted(units, converts, cost, tapped):
+    """can_pay with each Saruli (Convert) unused or tapping one of its fodder
+    creatures: that creature's units leave, one unit of the Saruli's output
+    joins. `tapped` holds the keys of the creatures tapped so far (a Saruli
+    used, or one tapped as fodder): no other Saruli's fodder, and, a Saruli
+    itself, no supply. Two fodder creatures that are no Saruli still to be
+    decided and lose the same units are interchangeable (each is every other
+    Saruli's fodder too), so one of them is tried.
+    # ponytail: tries each kind of fodder per Saruli; a game holds one or two Sarulis."""
+    if not converts:
+        return can_pay(units, cost)
+    c, rest = converts[0], converts[1:]
+    if _can_pay_converted(units, rest, cost, tapped):
+        return True
+    if c.key in tapped:
+        return False
+    undecided = {other.key for other in rest}
+    tried = set()
+    for key, lost in c.fodder:
+        if key in tapped:
+            continue
+        if key not in undecided:
+            if lost in tried:
+                continue
+            tried.add(lost)
+        after = list(units)
+        for unit in lost:
+            after.remove(unit)  # its own units are in the list: a missing one is a bug, not a no
+        if _can_pay_converted(after + [c.output], rest, cost, tapped | {c.key, key}):
+            return True
+    return False
 
 
 def _can_pay_filtered(units, filters, cost):
@@ -761,7 +874,7 @@ def _mana_tap_removes_self(state, permanent):
     return spec is not None and spec(state, permanent)
 
 
-def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None):
+def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None, withheld=()):
     """available_mana_units as it WOULD be after a hypothetical mana action:
     every permanent in `tapped` loses its still-available units (its Filter
     included), every color
@@ -773,7 +886,20 @@ def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None):
       tap a source   tapped=[source], produced=[{s} for s in mana_output(...)],
                      own_ability_tap=source
       mana filter    tapped=[source], spent=[input], produced=[output_colors]
-      Saruli's cost  tapped=[the creature it taps], produced=[COLORS]
+      Saruli's cost  tapped=[Saruli, the creature it taps], produced=[COLORS]
+
+    A permanent the action taps is no Saruli's fodder afterward, and a Saruli
+    it taps has no Convert unit (available_mana_units' `tapped`); a
+    mana_no_tap source's own ability (Wall of Roots) doesn't tap it, so it
+    stays fodder. Tapped other than by its own ability -- as Saruli's
+    fodder -- such a source keeps its units: its mana ability doesn't need
+    it untapped.
+
+    withheld: permanents whose own mana must stay unused (a Lotus Petal
+    kept as the sacrifice an open payment's non-mana cost needs,
+    drl_env._actions_common.unusable_for_extra_cost). They lose their units
+    like `tapped` ones, but stay untapped: still Saruli's fodder, losing
+    nothing more.
 
     A tap can strand a payment: a source with a color CHOICE counts while
     untapped as one unit that could be ANY of its colors, and tapping
@@ -798,15 +924,24 @@ def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None):
 
     Removal is by VALUE, so an entry from the pool and one from a same-color
     source are interchangeable. Pure (no mutation)."""
+    # D-100 (open, tests/oracle/REPORT.md): a source its own ability kills is judged gone at once, though state-based
+    # actions wait until the payment is over (704.3) and the engine leaves it on the battlefield until then.
     dying = own_ability_tap is not None and _mana_tap_removes_self(state, own_ability_tap)
     excl = {own_ability_tap} if dying else ()
-    units = list(available_mana_units(state, exclude=excl))
-    for permanent in tapped:
+
+    def no_tap(p):
+        return registry.EFFECT_REGISTRY.get(p.card_def.effect_id, {}).get("mana_no_tap", False)
+
+    now_tapped = [p for p in tapped if not (p is own_ability_tap and no_tap(p))]
+    units = list(available_mana_units(state, exclude=excl, tapped=now_tapped, withheld=withheld))
+    for permanent in [*tapped, *withheld]:
         f = filter_unit(state, permanent, exclude=excl)
         if f is not None and f in units:
             units.remove(f)  # tapped (or used): its filter is gone too
         if dying and permanent is own_ability_tap:
             continue  # already excluded from the baseline above -- don't double-subtract
+        if permanent is not own_ability_tap and permanent not in withheld and no_tap(permanent):
+            continue  # tapped as a cost (Saruli's fodder): its no-{T} mana ability is still there
         for unit in source_mana_units(state, permanent, exclude=excl):
             units.remove(unit)
     for color in spent:

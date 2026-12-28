@@ -109,6 +109,10 @@ six colours can be demanded, so the subset sweep is <=63 iterations. A mana
 filter (Conduit Pylons, Barrels of Blasting Jelly, Chromatic Star: "{1}: Add
 one mana of any colour") is a mana ability too, so it counts: the solver tries
 each filter unused or used on each distinct input (`game.mana.Filter`).
+Saruli Caretaker ("{T}, Tap an untapped creature you control: Add one mana of
+any colour") counts the same way: the solver tries each Saruli unused or
+tapping each creature it may tap, which loses that creature's own mana
+(`game.mana.Convert`).
 
 **Stranding invariant** (AUTHORIZED SIMPLIFICATION D-77). A payment can't be abandoned, so any action taken
 mid-payment that reduces available mana is gated on the payment surviving

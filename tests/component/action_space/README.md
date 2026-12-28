@@ -31,11 +31,12 @@ attributed to a named finding (mimic modes in `support/action_oracle.py`).
   sacrifice with no fodder because a Lotus Petal / Treasure that was the only fodder had been tapped for mana mid-payment).
   A tap that would remove permanents the spell's own cost needs is now refused, and such a cast is not offered when it could only
   be paid by consuming its own fodder (`drl_env/_actions_common.py`); the oracle mirrors it (`_skip_sets`), covered by the same
-  strand-rule authorization. Regression: `tests/unit/drl_env/test_sac_cost_taps.py`; planted bugs 64-65; no xfail left in A2.
+  strand-rule authorization. Regression: `tests/unit/drl_env/test_sac_cost_taps.py`; planted bugs 66-67; no xfail left in A2.
 
 Authorized deviations the oracle follows are listed in `support/action_oracle.AUTHORIZED` (speculative floating only in your
 own main phase, D-75; the strand rule, D-77, owner-accepted 2026-11-12; no-undo blocking, D-76). It also mirrors one
-unauthorized deviation, listed in `ASSUMPTIONS`: Saruli excluded from supply (D-82), which it has no real-rule model for yet.
+open deviation, listed in `ASSUMPTIONS`: a mana source its own ability kills counts as gone at once when a mid-payment tap
+is judged (D-100). Saruli Caretaker's supply it models by brute force (`_saruli_plans`; D-82, fixed 2026-12-28).
 
 **Cost.** ~6 min (corpus ~1 min, cached under `tests/.cache/`, key = all of `src/` + decklists + corpus/oracle code;
 A1 ~35 s; A3 ~1 min; A5 see below; A6 ~20 s). Knobs: `ACTION_CORPUS_GAMES`, `ACTION_CORPUS_NOCACHE`, `ACTION_PURITY_EVERY`,

@@ -122,7 +122,7 @@ def payable_keeping_extra_cost(state, cost, extra_legal):
         if not held_back:
             if game.plan_payment(state, cost) is not None:
                 return True
-        elif game.can_pay(game.units_after(state, tapped=held_back), cost):
+        elif game.can_pay(game.units_after(state, withheld=held_back), cost):
             return True
     return False
 

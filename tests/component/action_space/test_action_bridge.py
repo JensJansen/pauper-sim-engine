@@ -176,8 +176,7 @@ def test_saruli_mana_subdecision_pointer():
     tapped_other.tapped = True
     sd_me.battlefield = [saruli_a, saruli_b, other, tapped_other]
     sd_state = GameState(on_the_play=True, players=[sd_me, sd_opp])
-    extra_pred = game.EFFECT_REGISTRY[saruli_a.card_def.effect_id]["mana_extra_choose"]
-    game.begin_mana_subdecision(sd_state, saruli_a, extra_pred)
+    game.begin_mana_subdecision(sd_state, saruli_a)
     sd_ids = pointer_identities(sd_state, 0)
     sd_legal = [r for r, ok in zip(sd_ids, pointer_legal_mask(sd_state, sd_ids)) if ok]
     assert set(sd_legal) == {saruli_b, other}, (
@@ -811,3 +810,53 @@ def test_order_triggers_unrepresentable_candidate_raises():
     except RuntimeError as e:
         raised = "Sagu Wildling" in str(e) and "order_triggers" in str(e)
     assert raised, "a by-name kind returning a candidate outside this deck's own table must raise immediately, not silently mask-fail"
+
+
+def _saruli_payment(names, cost):
+    """A payment of `cost` opened with `names` on my battlefield (none summoning sick), and the action table."""
+    table = drl_env.build_action_table([(n, 4) for n in sorted(set(names))], game.EFFECT_REGISTRY)
+    st = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    st.phase = game.turn.Phase.MAIN1
+    st.battlefield = [Permanent(game.CARD_DEFS[n]) for n in names]
+    for i, p in enumerate(st.battlefield):
+        p.slot, p.summoning_sick = i, False
+    assert game.plan_payment(st, cost) is not None
+    done = []
+    game.begin_pay_cost(st, dict(cost), on_complete=lambda s: done.append(True))
+    return st, table, done
+
+
+def _row(table, name):
+    return next(i for i, (n, _l, _e) in enumerate(table) if n == name)
+
+
+def test_saruli_pays_the_red_only_it_can_make_and_nothing_strands():
+    """D-82: Saruli Caretaker is supply. {R} with only Saruli and Llanowar Elves: tapping the Elves for {G} is refused
+    (no creature would be left for Saruli's cost, and no {R}); Saruli's ability is offered, may tap only the Elves, and
+    only Produce R keeps the payment finishable."""
+    st, table, done = _saruli_payment(["Saruli Caretaker", "Llanowar Elves"], {"R": 1})
+    saruli, elves = st.battlefield
+    mask = drl_env.legal_action_mask(st, table)
+    assert not mask[_row(table, "Tap Llanowar Elves")]
+    assert mask[_row(table, "Tap Saruli Caretaker")]
+    table[_row(table, "Tap Saruli Caretaker")][2](st)
+    ids = pointer_identities(st, 0)
+    assert [p for p, ok in zip(ids, pointer_legal_mask(st, ids)) if ok] == [elves]
+    execute_pointer_choice(st, elves)
+    mask = drl_env.legal_action_mask(st, table)
+    assert mask[_row(table, "Produce R")] and not mask[_row(table, "Produce G")]
+    table[_row(table, "Produce R")][2](st)
+    assert saruli.tapped and elves.tapped and st.mana_pool == {"R": 1}
+    game.execute_pool_spend(st, "R")
+    assert done == [True]
+
+
+def test_saruli_s_cost_may_not_tap_the_other_saruli_it_needs():
+    """{R}{U} from two Sarulis and two Masked Vandals: each Saruli must tap a Vandal. Tapping the other Saruli for the
+    first one's cost would leave one mana for two pips, so the pointer offers only the Vandals."""
+    st, table, _done = _saruli_payment(["Saruli Caretaker", "Saruli Caretaker", "Masked Vandal", "Masked Vandal"],
+                                       {"R": 1, "U": 1})
+    _a, _b, v1, v2 = st.battlefield
+    table[_row(table, "Tap Saruli Caretaker")][2](st)
+    ids = pointer_identities(st, 0)
+    assert {p for p, ok in zip(ids, pointer_legal_mask(st, ids)) if ok} == {v1, v2}

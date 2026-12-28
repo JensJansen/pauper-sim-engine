@@ -103,6 +103,8 @@ from .mana import (
     available_mana_units,
     begin_pay_cost,
     can_pay,
+    extra_choose_fodder,
+    extra_choose_usable,
     controls_all_tron_types,
     execute_pool_spend,
     filter_usable,

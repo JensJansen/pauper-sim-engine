@@ -88,13 +88,14 @@ def _payment_survives_after(state, tapped, produced, spent=(), own_ability_tap=N
     """Would a mana action -- `tapped` tapped, `spent` spent from the pool, `produced` made (game.units_after) -- leave
     an open payment finishable (the strand rule)? True when none is open. For a spell or ability with a non-mana cost
     (pending["extra_legal"]: its cost_legal, stamped by game.effects.stack.pay_cast_cost_then) the sources that would
-    break it if tapped too (a Lotus Petal that is the only sacrifice fodder) are held back; `gone`: permanents the
-    action itself removes. The mana-ability and mana-filter gates call this."""
+    break it if tapped too (a Lotus Petal that is the only sacrifice fodder) are held back (units_after's `withheld`:
+    their mana unused, though Saruli may still tap them); `gone`: permanents the action itself removes. Every
+    mid-payment mana action's gate calls this: a tap, a mana filter, Saruli's target and color."""
     pending = state.pending_resolution
     extra = pending.get("extra_legal") if pending is not None and pending["kind"] == "pay_cost" else None
     return any(
         game.payment_survives(state, game.units_after(
-            state, tapped=[*tapped, *held_back], spent=spent, produced=produced, own_ability_tap=own_ability_tap))
+            state, tapped=tapped, spent=spent, produced=produced, own_ability_tap=own_ability_tap, withheld=held_back))
         for held_back in unusable_for_extra_cost(state, extra, gone=gone))
 
 
@@ -186,20 +187,13 @@ def _find_mana_extra_source(state, name):
 
     Can't delegate to game.tappable_for_mana like _find_mana_source does:
     that function deliberately EXCLUDES mana_extra_choose sources (this
-    function's whole subject). It CAN and does delegate the tapped/
-    summoning-lock half to game.mana_tap_gate_open, the same shared
-    function tappable_for_mana itself calls -- so this can no longer drift
-    out of sync with it the way the old hand-copied version of this same
-    condition once did (see mana_tap_gate_open's own docstring for that
-    incident)."""
-    for p in state.battlefield:
-        if p.card_def.name != name or not game.mana_tap_gate_open(state, p):
-            continue
-        extra = game.EFFECT_REGISTRY.get(p.card_def.effect_id, {}).get("mana_extra_available")
-        if extra is not None and not extra(state, p):
-            continue
-        return p
-    return None
+    function's whole subject). It delegates to game.extra_choose_usable,
+    the one place that condition lives (on game.mana_tap_gate_open, the
+    shared function tappable_for_mana itself calls), so it can't drift out
+    of sync the way the old hand-copied version once did (see
+    mana_tap_gate_open's own docstring for that incident), nor from the
+    supply model (game.mana.convert_unit)."""
+    return next((p for p in state.battlefield if p.card_def.name == name and game.extra_choose_usable(state, p)), None)
 
 
 def _mana_extra_choose_legal(name):
@@ -208,8 +202,8 @@ def _mana_extra_choose_legal(name):
     cost choice (601.2h), decided as the first stage of a
     mana_subdecision. No pending-resolution gate: a mana ability is legal
     in any priority window (605.1a/605.3b). Legal iff a source of this
-    name is untapped/available and at least one other creature satisfies
-    the source's mana_extra_choose predicate. Timing follows the shared
+    name is untapped/available and at least one creature it may tap
+    (game.extra_choose_fodder) exists. Timing follows the shared
     _mana_timing_legal rule.
 
     Mid-payment a candidate only counts if tapping it specifically leaves
@@ -223,40 +217,31 @@ def _mana_extra_choose_legal(name):
         p = _find_mana_extra_source(state, name)
         if p is None:
             return False
-        extra_pred = game.EFFECT_REGISTRY.get(p.card_def.effect_id, {}).get("mana_extra_choose")
-        if extra_pred is None:
-            return False
-        return any(
-            q is not p and not q.tapped and extra_pred(q) and mana_extra_choose_target_safe(state, q)
-            for q in state.battlefield
-        )
+        return any(mana_extra_choose_target_safe(state, p, q) for q in game.extra_choose_fodder(state, p))
     return legal
 
 
-def mana_extra_choose_target_safe(state, target):
-    """Would tapping `target` as a mana_extra_choose source's additional
-    cost (e.g. Saruli Caretaker's "tap another untapped creature") leave an
-    open payment still finishable? `target` loses whatever it could still
-    have produced, and one pip of any color arrives once the color stage
-    resolves -- a swap, not a gain, which is a real loss if `target` is
-    itself a mana source (e.g. Overgrown Battlement). Shared with
-    drl_env.action_bridge, which masks the target choice with this same
-    predicate."""
-    return game.payment_survives(state, game.units_after(
-        state, tapped=[target], produced=[game.COLORS]))
+def mana_extra_choose_target_safe(state, source, target):
+    """Would tapping `target` as `source`'s mana_extra_choose cost (Saruli
+    Caretaker's "tap an untapped creature you control") leave an open
+    payment still finishable (_payment_survives_after)? `target` loses
+    whatever it could still have produced, `source` taps too (so its own
+    Convert supply is spent), and one pip of any color arrives once the
+    color stage resolves -- a swap, not a gain, which is a real loss if
+    `target` is itself a mana source (e.g. Overgrown Battlement). Shared
+    with drl_env.action_bridge, which masks the target choice with this
+    same predicate."""
+    return _payment_survives_after(state, [source, target], [game.COLORS])
 
 
 def _mana_extra_choose_execute(name):
     """Resolves the specific source permanent now (not deferred): the
     target-choice step must identity-exclude this exact copy, not just any
     creature named `name` (two Saruli Caretakers: tapping the other is
-    legal, tapping itself is not). extra_pred is looked up off the
-    resolved permanent's card_def.effect_id, not game.CARD_DEFS[name],
-    since a token-sourced name has no CARD_DEFS entry."""
+    legal, tapping itself is not); the target step asks
+    game.extra_choose_fodder of this permanent."""
     def execute(state):
-        p = _find_mana_extra_source(state, name)
-        extra_pred = game.EFFECT_REGISTRY[p.card_def.effect_id]["mana_extra_choose"]
-        game.begin_mana_subdecision(state, p, extra_pred)
+        game.begin_mana_subdecision(state, _find_mana_extra_source(state, name))
     return execute
 
 
@@ -278,7 +263,8 @@ def _mana_subdecision_color_legal(color):
     deliberately leaves it untapped until a color is actually chosen (see
     execute_mana_subdecision_target) -- so a color choice that finishes
     the subdecision taps that target as a side effect THIS SAME ACTION
-    performs, not something already reflected in state. Omitting
+    performs, not something already reflected in state; the source taps
+    then too, spending its own Convert supply. Omitting
     tapped=[target] here let `available_mana_units` keep counting a
     target that was itself a needed mana source (e.g. Overgrown
     Battlement) as still available right up to the moment choosing a
@@ -291,8 +277,8 @@ def _mana_subdecision_color_legal(color):
         if not sub["can_produce"](state, color):
             return False
         target = sub.get("target")
-        tapped = [target] if target is not None else []
-        return game.payment_survives(state, game.units_after(state, tapped=tapped, produced=[{color}]))
+        tapped = [sub["source"], target] if target is not None else []
+        return _payment_survives_after(state, tapped, [{color}])
     legal._mana_subdecision_gate = "choose_color"
     return legal
 

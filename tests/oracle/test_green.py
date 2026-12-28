@@ -104,15 +104,25 @@ def test_saruli_caretaker_taps_itself_and_another_creature_even_a_summoning_sick
     assert not Game(me=seat(bf=[("Saruli Caretaker", {"sick": True}), "Llanowar Elves"])).can("Tap Saruli Caretaker")
 
 
-@XF("D-82")
 def test_saruli_caretaker_pays_for_a_spell_in_a_colour_only_it_can_make():
-    """D-82, an unauthorized deviation (REPORT.md). Saruli's ability is a mana ability like any other (605.1a), so a
-    spell whose colour only Saruli can make is castable: with Saruli and Llanowar Elves, Lightning Bolt's {R} comes from
-    Saruli tapping itself and the Elves during the payment (601.2g). The engine never counts Saruli when it judges
-    whether a cost can be paid, so it does not offer the cast (floating Saruli's mana first, in my main phase, still
-    works). Fails by design."""
+    """Saruli's ability is a mana ability like any other (605.1a), so a spell whose colour only Saruli can make is
+    castable: with Saruli and Llanowar Elves, Lightning Bolt's {R} comes from Saruli tapping itself and the Elves during
+    the payment (601.2g). D-82, fixed 2026-12-28 (the engine never counted Saruli when it judged a cost payable)."""
     g = Game(me=seat(bf=["Saruli Caretaker", "Llanowar Elves"], hand=["Lightning Bolt"]))
     assert g.can("Cast Lightning Bolt"), "D-82: Saruli is the only source of {R}"
+
+
+@XF("D-100")
+def test_a_wall_of_roots_its_own_counter_kills_mid_payment_is_there_until_the_payment_is_over():
+    """D-100, open (REPORT.md). No player gets priority during a payment (601.2), so state-based actions wait until it is
+    over (704.3): a Wall of Roots that its own ability gives a lethal -0/-1 counter mid-payment is still on the
+    battlefield, and Overgrown Battlement still counts it. Lead the Stampede's {2}{G} from the Battlement ({G}{G}, two
+    defenders) and a Wall on its last counter ({G}) can be paid in either order; the engine refuses the Wall's tap first,
+    judging the Battlement's count as if the Wall were already gone. Fails by design."""
+    g = Game(me=seat(bf=["Overgrown Battlement", ("Wall of Roots", {"counters": {"-0/-1": 4}})], hand=["Lead the Stampede"]))
+    g.do("Cast Lead the Stampede")
+    assert g.paying()
+    assert g.can("Tap Wall of Roots"), "D-100: the Wall stays until the payment is over, and the Battlement counts it"
 
 
 # ---------------------------------------------------------------- Wellwisher / Timberwatch Elf

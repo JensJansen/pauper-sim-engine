@@ -391,3 +391,117 @@ def test_an_either_or_unit_is_removed_from_a_unit_list_by_value():
     units = [either, frozenset("G")]
     units.remove(either)
     assert units == [frozenset("G")]
+
+
+# ---- Saruli Caretaker: "{T}, Tap an untapped creature you control: Add one mana of any color" (game.mana.Convert) ----
+# A mana ability like any other (605.1a), so it counts toward affordability (D-82, fixed 2026-12-28): unused, or
+# tapping one creature, which then stops making its own mana.
+
+ANY = frozenset("WUBRG")
+
+
+def _board(*names, sick=(), tapped=()):
+    state = GameState(on_the_play=True)
+    state.battlefield = [Permanent(registry.CARD_DEFS[n]) for n in names]
+    for i, p in enumerate(state.battlefield):
+        p.slot = i
+        p.summoning_sick = i in sick
+        p.tapped = i in tapped
+    return state
+
+
+def test_can_pay_resolves_a_convert_unit_unused_or_tapping_each_fodder():
+    a_vandal = mana.Convert((1, ((2, ()),), ANY))  # its one fodder makes no mana: a gain
+    assert mana.can_pay([a_vandal], {"R": 1})
+    assert not mana.can_pay([a_vandal], {"generic": 2})
+    elves = mana.Convert((1, ((2, (_u("G"),)),), ANY))  # its one fodder makes {G}: a swap, not a gain
+    assert mana.can_pay([_u("G"), elves], {"R": 1})
+    assert mana.can_pay([_u("G"), elves], {"G": 1})  # unused
+    assert not mana.can_pay([_u("G"), elves], {"R": 1, "G": 1})
+    assert not mana.can_pay([_u("G"), elves], {"generic": 2})
+
+
+def test_two_converts_never_tap_one_creature_twice_nor_a_saruli_that_is_used():
+    s1 = mana.Convert((1, ((2, ()), (3, ())), ANY))  # Saruli 1 may tap Saruli 2 or creature 3
+    s2 = mana.Convert((2, ((1, ()), (3, ())), ANY))
+    assert mana.can_pay([s1, s2], {"generic": 1})
+    assert not mana.can_pay([s1, s2], {"generic": 2}), "one creature besides the Sarulis: only one Saruli can be used"
+    s1 = mana.Convert((1, ((2, ()), (3, ()), (4, ())), ANY))
+    s2 = mana.Convert((2, ((1, ()), (3, ()), (4, ())), ANY))
+    assert mana.can_pay([s1, s2], {"R": 1, "U": 1}), "two creatures that lose the same (nothing): each Saruli taps one"
+
+
+def test_saruli_counts_toward_a_cost_only_by_tapping_another_creature():
+    state = _board("Saruli Caretaker", "Llanowar Elves")
+    assert mana.plan_payment(state, {"R": 1})  # Saruli taps itself and the Elves
+    assert mana.plan_payment(state, {"G": 1})
+    assert mana.plan_payment(state, {"R": 1, "G": 1}) is None, "the Elves can't both make {G} and pay Saruli's cost"
+    assert mana.plan_payment(state, {"generic": 2}) is None
+
+
+def test_saruli_is_no_supply_when_its_own_tap_is_not_free_or_it_has_nothing_to_tap():
+    assert mana.plan_payment(_board("Saruli Caretaker", "Llanowar Elves", sick=(0,)), {"R": 1}) is None  # 302.6
+    assert mana.plan_payment(_board("Saruli Caretaker", "Llanowar Elves", tapped=(0,)), {"R": 1}) is None
+    assert mana.plan_payment(_board("Saruli Caretaker"), {"R": 1}) is None
+    assert mana.plan_payment(_board("Saruli Caretaker", "Llanowar Elves", tapped=(1,)), {"R": 1}) is None
+
+
+def test_saruli_may_tap_a_summoning_sick_creature():
+    assert mana.plan_payment(_board("Saruli Caretaker", "Masked Vandal", sick=(1,)), {"R": 1})  # not its own {T}: 302.6
+
+
+def test_wall_of_roots_tapped_for_saruli_s_cost_still_makes_its_mana():
+    # Wall of Roots' ability has no {T} (the Lotleth Giant crash, 2026-08-23): Saruli may tap it, and it still adds {G}
+    state = _board("Saruli Caretaker", "Wall of Roots")
+    assert mana.plan_payment(state, {"R": 1, "G": 1})
+    assert mana.plan_payment(state, {"generic": 3}) is None
+
+
+def test_overgrown_battlement_or_wall_of_roots_as_saruli_s_fodder():
+    # Battlement {G}{G}{G} (three defenders: Saruli is one) + Wall {G} + Saruli tapping the Wall (which keeps its {G}):
+    # one of any colour. Tapping the Battlement instead would trade its three for one.
+    state = _board("Saruli Caretaker", "Overgrown Battlement", "Wall of Roots")
+    assert mana.plan_payment(state, {"R": 1, "generic": 4})
+    assert mana.plan_payment(state, {"generic": 6}) is None
+    assert mana.plan_payment(state, {"R": 1, "U": 1}) is None  # one Saruli, one non-green mana
+
+
+def test_two_sarulis_need_a_creature_each():
+    assert mana.plan_payment(_board("Saruli Caretaker", "Saruli Caretaker"), {"R": 1})  # one taps the other
+    assert mana.plan_payment(_board("Saruli Caretaker", "Saruli Caretaker"), {"generic": 2}) is None
+    assert mana.plan_payment(_board("Saruli Caretaker", "Saruli Caretaker", "Masked Vandal"), {"generic": 2}) is None
+    assert mana.plan_payment(_board("Saruli Caretaker", "Saruli Caretaker", "Masked Vandal", "Masked Vandal"),
+                             {"R": 1, "U": 1})
+
+
+def test_a_creature_paying_t_for_the_cost_is_no_saruli_fodder():
+    state = _board("Saruli Caretaker", "Llanowar Elves")
+    saruli, elves = state.battlefield
+    state.pending_resolution = {"kind": "pay_cost", "reserved": [elves], "remaining": {"R": 1}}
+    assert mana.extra_choose_fodder(state, saruli) == []  # 601.2h
+    assert not mana.can_pay(mana.available_mana_units(state), {"R": 1})
+
+
+def test_units_after_saruli_s_cost_spends_its_supply_and_the_creature_s():
+    state = _board("Saruli Caretaker", "Llanowar Elves", "Forest")
+    saruli, elves, _forest = state.battlefield
+    after = mana.units_after(state, tapped=[saruli, elves], produced=[mana.COLORS])
+    assert sorted("".join(sorted(u)) for u in after) == ["BGRUW", "G"]  # the Forest's {G} and the one of any colour
+
+
+def test_units_after_wall_of_roots_s_own_ability_leaves_it_saruli_s_fodder():
+    state = _board("Saruli Caretaker", "Wall of Roots")
+    _saruli, wall = state.battlefield
+    after = mana.units_after(state, tapped=[wall], produced=[_u("G")], own_ability_tap=wall)  # it doesn't tap
+    assert mana.can_pay(after, {"R": 1, "G": 1})
+
+
+def test_units_after_a_withheld_creature_is_still_saruli_s_fodder():
+    from game.effects.tokens import ELDRAZI_SPAWN_TOKEN_CARD_DEF
+    state = _board("Saruli Caretaker")
+    spawn = Permanent(ELDRAZI_SPAWN_TOKEN_CARD_DEF)
+    state.battlefield.append(spawn)
+    after = mana.units_after(state, withheld=[spawn])  # its own {C} kept unused (a sacrifice cost's only fodder)
+    assert mana.can_pay(after, {"R": 1})  # Saruli may still tap it
+    assert not mana.can_pay(after, {"generic": 2})
+    assert not mana.can_pay(mana.units_after(state, tapped=[spawn]), {"R": 1})  # tapped: no fodder

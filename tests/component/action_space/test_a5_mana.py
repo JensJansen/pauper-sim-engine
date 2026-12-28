@@ -62,7 +62,7 @@ def test_can_pay_agrees_with_brute_force_on_random_larger_problems():
 # ---- A5b: real boards -----------------------------------------------------------------------------------------------
 
 # Cards that make mana (the oracle models each from the registry). Saruli Caretaker is deliberately in the pool: both sides
-# must refuse to count it as free supply (D-82, an unauthorized deviation the oracle mirrors until it is fixed).
+# count it only as tapping another creature, which then can't use a {T} mana ability of its own (D-82, fixed 2026-12-28).
 MANA_CARDS = [n for n, cd in sorted(game.CARD_DEFS.items())
               if any(k in game.EFFECT_REGISTRY.get(cd.effect_id, {}) for k in ("mana", "filter_mana", "mana_extra_choose"))]
 LAND_NAMES = [n for n in MANA_CARDS if game.CARD_DEFS[n].card_type == game.CardType.LAND]

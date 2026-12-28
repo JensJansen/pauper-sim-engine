@@ -13,7 +13,7 @@ TIMEOUT = 900  # seconds per mutation; a survivor runs the whole component (~6 m
 
 AS = "tests/component/action_space"
 TEST_PATHS = [
-    f"{AS}/test_a0_structure.py", f"{AS}/test_a4_copies_and_costs.py", f"{AS}/test_a2_oracle.py", f"{AS}/test_a1_purity.py",
+    "tests/unit/game/test_mana.py", f"{AS}/test_a0_structure.py", f"{AS}/test_a4_copies_and_costs.py", f"{AS}/test_a2_oracle.py", f"{AS}/test_a1_purity.py",
     f"{AS}/test_a6_combat.py", f"{AS}/test_a7_scenarios.py", f"{AS}/test_a3_execute.py", f"{AS}/test_a5_mana.py",
     f"{AS}/test_action_table.py", f"{AS}/test_action_bridge.py", "tests/unit/drl_env/test_sac_cost_taps.py",
 ]
@@ -73,7 +73,7 @@ MUTATIONS = [
     # --- mana ---
     (M, "        or (state.phase in game.turn.SORCERY_SPEED_PHASES and state.active_idx == state.turn_player_idx)",
      "        or (state.phase in game.turn.SORCERY_SPEED_PHASES)", "speculative mana ability allowed on the opponent's turn"),
-    (M, "    return any(\n        game.payment_survives(state, game.units_after(\n            state, tapped=[*tapped, *held_back], spent=spent, produced=produced, own_ability_tap=own_ability_tap))\n        for held_back in unusable_for_extra_cost(state, extra, gone=gone))",
+    (M, "    return any(\n        game.payment_survives(state, game.units_after(\n            state, tapped=tapped, spent=spent, produced=produced, own_ability_tap=own_ability_tap, withheld=held_back))\n        for held_back in unusable_for_extra_cost(state, extra, gone=gone))",
      "    return True", "strand rule removed: a tap that makes the payment impossible is offered"),
     (R, '            and color in game.pool_spend_options(state)', "", "spend-from-pool offered for any color"),
     (GM, "if state.mana_pool.get(color, 0) > 0 and (remaining.get(color, 0) > 0 or generic_needed)",
@@ -182,4 +182,15 @@ MUTATIONS = [
     (R, "    return pending is not None and pending[\"kind\"] == \"search_fetch\"\n", "    return False\n",
      "a search can never find nothing (D-64)"),
     (R, " and bool(pending.get(\"optional\"))\n", "\n", "a search that must be made may be declined, skipping its shuffle (D-68)"),
+    # --- Saruli Caretaker's supply (game.mana.Convert, D-82) ---
+    (GM, "        c = convert_unit(state, p, exclude=exclude, tapped=tapped, withheld=withheld)\n        if c is not None:",
+     "        c = None\n        if c is not None:", "Saruli never counted as supply (D-82 back)"),
+    (GM, "                lost.extend(source_mana_units(state, q, exclude=exclude))", "                pass",
+     "a creature tapped for Saruli's cost keeps its own mana (an overcount that strands payments)"),
+    (GM, "        if key in tapped:\n            continue\n        if key not in undecided:", "        if False:\n            continue\n        if key not in undecided:",
+     "two Sarulis may tap the same creature, or a used Saruli"),
+    (GM, "        if key not in undecided:\n            if lost in tried:", "        if True:\n            if lost in tried:",
+     "a Saruli still to be decided is merged with plain fodder losing the same mana"),
+    (M, "    return _payment_survives_after(state, [source, target], [game.COLORS])", "    return _payment_survives_after(state, [target], [game.COLORS])",
+     "Saruli's target gate forgets that Saruli taps too (its own supply counted after use)"),
 ]

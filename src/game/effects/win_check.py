@@ -24,9 +24,9 @@ def _check_end_of_game(state):
     it; here the game is over the moment an effect leaves a life total at 0
     or less, and the first life total to get there loses (the other player
     wins) unless the same effect also takes the other player to 0 or less
-    (draw). Not part of it: a combat damage step reaching this check in
-    parts, before a lifelink blocker's gain from the same simultaneous event
-    (D-74, an unauthorized deviation, at game.effects.combat.combat_damage_step)."""
+    (draw). A combat damage step is one such effect: it makes this check
+    once, after all of its damage and lifelink gains (510.2, 702.15b;
+    game.effects.combat.combat_damage_step)."""
     if len(state.players) > 1 and all(p.life_total <= 0 for p in state.players):
         if state.turn_won is None:
             state.turn_won = state.turn_number
@@ -83,14 +83,17 @@ def lose_life(state, n, reason="cost"):
     _check_end_of_game(state)
 
 
-def deal_damage_to_opponent(state, n, record_reason=None):
+def deal_damage_to_opponent(state, n, record_reason=None, check=True):
     """'Deals N damage to the opponent' from a spell or combat -- a
     permanent's own damage goes through deal_damage, for its lifelink and
     deathtouch. A no-op in a 1-player state (beyond the end-of-game check).
-    record_reason: _apply_life's."""
+    record_reason: _apply_life's. check=False: one part of a combat damage
+    step, which makes the end-of-game check itself, once the whole
+    simultaneous event is applied (combat.combat_damage_step)."""
     if len(state.players) > 1:
         _apply_life(state, 1 - state.active_idx, -n, "damage", record_reason=record_reason)
-    _check_end_of_game(state)
+    if check:
+        _check_end_of_game(state)
 
 
 def deal_damage(state, source, n, player_idx=None, permanent=None, life_triggers=True):

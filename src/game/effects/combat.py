@@ -5,7 +5,7 @@ opponent-facing damage effect (and, for "lifelink", the life-gaining one).
 Non-combat damage from a permanent is win_check.deal_damage's."""
 
 from . import stats, state_based
-from .win_check import deal_damage_to_opponent, gain_life, queue_damage_life_triggers
+from .win_check import _check_end_of_game, deal_damage_to_opponent, gain_life, queue_damage_life_triggers
 from ..cards import CardType
 
 
@@ -167,7 +167,7 @@ def _attacker_deal_damage(state, attacker, blockers, amounts, opponent_amount, a
         state.record_event("combat_damage", source=attacker, target=blocker, amount=amount)
     if opponent_amount > 0:  # trample (attacker's controller assigned this share to the defending player)
         state.record_event("combat_damage", source=attacker, target=state.opponent, amount=opponent_amount)
-        deal_damage_to_opponent(state, opponent_amount)
+        deal_damage_to_opponent(state, opponent_amount, check=False)  # the step checks once, after all of it
         state.log_event(
             "combat_damage", source=(attacker.card_def.name, attacker.slot),
             target="opponent", amount=opponent_amount, trample_excess_to_opponent=opponent_amount,
@@ -363,12 +363,10 @@ def combat_damage_step(state, first_strike=False):
     if defender_idx is not None:
         for p in unblocked:  # the record: one event per attacker (none for power <= 0), then one life event for all
             state.record_event("combat_damage", source=p, target=state.opponent, amount=creature_facts[id(p)]["power"])
-    # UNAUTHORIZED DEVIATION (D-74): a combat damage step is one simultaneous event (510.2), and a lifelink source's
-    # damage gains its controller life as part of it (702.15b), so the defending player's life total should be judged
-    # once, after the whole event (704.5a). Here it is applied in parts -- this unblocked total, then each blocked
-    # pair's trample overflow -- with the end-of-game check after each, so a lifelink blocker's gain from later in the
-    # same event (Unexpected Fangs' counter) comes after the defender has already lost -- recorded 2026-12-24.
-    deal_damage_to_opponent(state, unblocked_total)
+    # A combat damage step is one simultaneous event (510.2), a lifelink source's gain part of it (702.15b): the life
+    # totals are applied in parts here -- this unblocked total, each blocked pair's trample excess, the gains -- and
+    # judged once, after all of them (the end-of-game check below).
+    deal_damage_to_opponent(state, unblocked_total, check=False)
     damage_dealt_to_defender += unblocked_total
     if lifelink_total:
         gain_life(state, lifelink_total)
@@ -389,6 +387,7 @@ def combat_damage_step(state, first_strike=False):
         for blocker in living:
             if deals(blocker):
                 _blocker_deal_damage(state, blocker, attacker, creature_facts[id(blocker)])
+    _check_end_of_game(state)  # once, for the whole event (510.2, 704.5a; D-73's timing)
     state_based.check_state_based_actions(state)
 
     # The Initiative transfer: if the current holder was the defender and

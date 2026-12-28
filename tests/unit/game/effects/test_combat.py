@@ -644,3 +644,44 @@ def test_attacker_killed_by_state_based_actions_is_removed_from_combat():
 
     combat_damage_step(state)
     assert state.players[1].life_total == 18, "only the survivor's 2 power connects"
+
+
+def test_one_end_of_game_check_for_the_whole_combat_damage_step():
+    # 510.2: a combat damage step's damage is one simultaneous event, and a
+    # lifelink source's gain is part of it (702.15b), so the defender's life
+    # is judged once, after all of it (704.5a; D-73's timing). At 3 life the
+    # defender takes a trampler's 3 excess (first group) and gains 2 from a
+    # lifelink blocker (second group): 3 - 3 + 2 = 2, still in the game.
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    trampler = Permanent(CardDef("Stomper", CardType.CREATURE, None, None, power=4, toughness=4))
+    trampler.temp_keywords.add("trample")
+    bear = Permanent(CardDef("Bear", CardType.CREATURE, None, None, power=2, toughness=2))
+    chump = Permanent(CardDef("Chump", CardType.CREATURE, None, None, power=1, toughness=1))
+    healer = Permanent(CardDef("Healer", CardType.CREATURE, None, None, power=2, toughness=3))
+    healer.temp_keywords.add("lifelink")
+    for p in (trampler, bear):
+        p.summoning_sick = False
+    state.players[0].battlefield = [trampler, bear]
+    state.players[1].battlefield = [chump, healer]
+    state.players[1].life_total = 3
+    declare_attacker(state, trampler)
+    declare_attacker(state, bear)
+    state.blocked_by[trampler] = [chump]
+    state.blocked_by[bear] = [healer]
+    trampler.flags["combat_damage_split"] = ({chump: 1}, 3)  # lethal to the chump, the rest to the player
+    combat_damage_step(state)
+    assert state.players[1].life_total == 2
+    assert state.turn_won is None and state.winner is None
+
+
+def test_a_combat_damage_step_that_leaves_the_defender_at_zero_ends_the_game():
+    # The one check after the step still ends the game when the event as a
+    # whole leaves the defender at 0 or less.
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    bear = Permanent(CardDef("Bear", CardType.CREATURE, None, None, power=2, toughness=2))
+    bear.summoning_sick = False
+    state.players[0].battlefield = [bear]
+    state.players[1].life_total = 2
+    declare_attacker(state, bear)
+    combat_damage_step(state)
+    assert state.players[1].life_total == 0 and state.turn_won is not None and state.winner == 0

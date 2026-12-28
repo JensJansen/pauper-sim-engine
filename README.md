@@ -90,13 +90,9 @@ Self-contained, no ML dependency.
 > soon as the effect that took a life total to 0 has finished resolving, not
 > at the next state-based-action check (704.5a), so a life total cannot
 > recover above 0 first; the first player to reach 0 loses unless the same
-> effect also takes the other player to 0 (a draw, 104.4a).
->
-> **UNAUTHORIZED DEVIATION, D-74** (recorded 2026-12-24, fixed between
-> experiments): a combat damage step is one simultaneous event (510.2, with
-> lifelink's gain part of it, 702.15b), but the engine checks the defender's
-> life after each part of it, so a lifelink blocker's gain from the same step
-> comes after the defender has already lost (`tests/oracle/REPORT.md`).
+> effect also takes the other player to 0 (a draw, 104.4a). A combat damage
+> step is one such effect: its damage and lifelink gains are all applied
+> before the check (510.2, 702.15b).
 
 ### Mana: cast then pay
 

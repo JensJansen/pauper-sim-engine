@@ -176,8 +176,8 @@ class PlayerState:
 
         self.decked_out = False
 
-        # Decremented only by game.effects.win_check.deal_damage_to_opponent
-        # acting on the *other* player's PlayerState. Unused in 1-player mode.
+        # Changed only through game.effects.win_check._apply_life (damage,
+        # life loss, life gain, costs).
         self.life_total = life_total
 
         self.attackers = []  # declared attackers (Phase.DECLARE_ATTACKERS through END_OF_COMBAT); empty outside combat

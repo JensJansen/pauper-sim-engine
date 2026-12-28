@@ -50,7 +50,7 @@ Event fields, by kind (every event also has kind, turn, phase and tp, the turn p
             controller, targets, triggered, paid_with ([] for a triggered one).
   resolve   card, controller, spell.          countered  card, controller.
   fizzle    card, controller: what began resolving did nothing, every one of its targets gone (608.2b); a spell's
-            card then goes to its graveyard, reason fizzle (D-84: Masked Vandal's trigger still offers its exile).
+            card then goes to its graveyard, reason fizzle.
   look      owner, looker, cards (the top of owner's library, top first).
   reveal    owner, cards, zone (hand or library; a library reveal is its top, top first), reason.
   shuffle   owner.

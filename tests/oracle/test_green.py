@@ -762,13 +762,11 @@ def test_masked_vandal_decline_keeps_both():
     assert g.opp_perm("Chromatic Star") is not None and g.gy_names() == ["Guttersnipe"]
 
 
-@XF("D-84")
 def test_masked_vandal_trigger_whose_only_target_left_does_not_resolve():
-    """D-84, an unauthorized deviation (REPORT.md). 608.2b: an ability whose targets have all become illegal doesn't
-    resolve, so none of its effect happens, the "you may exile a creature card from your graveyard" included. The
-    trigger targets the opponent's only artifact, which leaves before the trigger resolves (removed here directly): I
-    am not asked, and Guttersnipe stays in my graveyard. The engine still offers the exile, carries it out if taken,
-    and only then finds the target gone. Fails by design."""
+    """608.2b: an ability whose targets have all become illegal doesn't resolve, so none of its effect happens, the
+    "you may exile a creature card from your graveyard" included. The trigger targets the opponent's only artifact,
+    which leaves before the trigger resolves (removed here directly): I am not asked, and Guttersnipe stays in my
+    graveyard. D-84, fixed in the deviation batch (owner, 2026-12-28)."""
     g = Game(me=seat(bf=["Forest", "Island"], hand=["Masked Vandal"], gy=["Guttersnipe"]), opp=seat(bf=["Chromatic Star"]))
     g.cast("Cast Masked Vandal")
     g.resolve()
@@ -776,7 +774,7 @@ def test_masked_vandal_trigger_whose_only_target_left_does_not_resolve():
     assert g.stack_names() == ["Masked Vandal"]  # the trigger, its target chosen
     g.opp.battlefield.remove(g.opp_perm("Chromatic Star"))
     g.resolve()
-    assert g.pending is None, "D-84: the trigger has no legal target left, so it does not resolve"
+    assert g.pending is None, "the trigger has no legal target left, so it does not resolve"
     assert g.gy_names() == ["Guttersnipe"] and g.exile_names() == []
 
 

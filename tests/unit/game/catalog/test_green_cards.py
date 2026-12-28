@@ -317,16 +317,15 @@ def test_masked_vandal_etb_decline_graveyard_exile():
 
 
 def test_masked_vandal_etb_fizzle_target_removed():
-    """Masked Vandal ETB fizzles the target exile if the target leaves first, but the graveyard cost is
-    still paid."""
+    """Masked Vandal ETB with its only target gone before it resolves doesn't resolve (608.2b): no graveyard
+    choice is offered and the creature card stays. D-84, fixed in the deviation batch (owner, 2026-12-28)."""
     state, opp_artifact = _setup_vandal()
     execute_choose_opponent_permanent_option(state, "Their Relic", 1)
+    gy_before = list(state.players[0].graveyard)
     state.players[1].battlefield.remove(opp_artifact)  # target gone before this resolves
     resolve_top_of_stack(state)
-    execute_choose_graveyard_card_option(state, choose_graveyard_card_options(state)[0])
-    assert state.players[0].graveyard == []  # cost still paid
-    assert opp_artifact not in state.players[1].battlefield  # exile fizzled
-    assert state.pending_resolution is None
+    assert state.pending_resolution is None  # nothing offered
+    assert state.players[0].graveyard == gy_before  # the creature card stays
 
 
 def test_masked_vandal_etb_no_legal_target():

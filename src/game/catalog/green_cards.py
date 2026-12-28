@@ -758,12 +758,12 @@ def masked_vandal_etb(state, permanent):
 
     The target (opponent artifact/enchantment) is chosen and captured at
     trigger time; with no legal target the ability isn't put on the stack
-    (603.3d). At resolution: the "may exile" choice, and if taken, exile
-    the captured target if still legal (else fizzle). Declining the
-    graveyard exile is not itself a fizzle. The choice is offered, and the
-    exile done, even when the target has already left: D-84, an
-    unauthorized deviation (608.2b: with its only target gone the ability
-    doesn't resolve)."""
+    (603.3d). At resolution the target is checked first: with its only
+    target gone the ability doesn't resolve (608.2b), so nothing is
+    offered and nothing is exiled. Otherwise the "may exile" choice, and if
+    taken, the exile of the target. Declining the graveyard exile is not
+    itself a fizzle. D-84, fixed in the deviation batch (owner,
+    2026-12-28)."""
     if len(state.players) < 2:
         return
 
@@ -781,8 +781,10 @@ def masked_vandal_etb(state, permanent):
         target = next(p for p in state.opponent.battlefield if p.card_def.name == tname and p.slot == tslot)  # captured at promotion
 
         def _resolve(state, card_def):
-            # UNAUTHORIZED DEVIATION (D-84): the graveyard exile is offered, and done, even when the only target
-            # has left, where the ability should not resolve at all (608.2b) -- recorded 2026-12-25.
+            if not target_still_legal(state, ("creature", target)):
+                _log_target_fizzle(state, card_def, (target.card_def.name, target.slot))
+                return  # 608.2b: its only target is gone, so none of it happens
+
             def _after_gy(state, chosen):
                 if chosen is None:
                     return  # declined -- "if you do" doesn't happen
@@ -791,11 +793,10 @@ def masked_vandal_etb(state, permanent):
                 state.log_event("zone_move", card=chosen.name, from_zone="graveyard", to_zone="exile", reason="masked_vandal")
                 state.record_event("move", card=chosen, owner=state.active_idx, from_zone="graveyard",
                                    to_zone="exile", reason="exile")
-                # exile the captured target if still legal (608.2b)
+                # The target was legal as the ability began to resolve (checked above).
                 owner = next((pl for pl in state.players if target in pl.battlefield), None)
                 if owner is None:
-                    _log_target_fizzle(state, card_def, (target.card_def.name, target.slot))
-                    return
+                    return  # it left during the resolution itself: a new object, nothing to exile (400.7)
                 leave_battlefield(state, owner, target)
                 owner.put_in_exile(target)  # a token ceases to exist instead
                 state.log_event(

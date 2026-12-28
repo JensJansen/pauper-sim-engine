@@ -23,9 +23,15 @@ code keeps a plain note, and the id is not reused. And the owner widened D-80 fr
 damage-split model, authorized for now (2026-12-24); a pool game can show that, so it got a test of the real rule, failing
 by design.
 
-**Status (2026-12-26):** 1422 passed, 22 failed by design: the authorized D-41, D-63 and D-71
-(8 tests, as before), D-75, D-76, D-77 and D-80, the unauthorized D-74, D-78, D-82, D-84, D-88 and D-93 (one test
-each) and D-89 (two), and the open D-92 and D-94 (one each). On 2026-12-25 D-83 (but for Lotleth Giant) and D-85 to D-87 were fixed (History), and D-84 was found
+**Status (2026-12-28, after the deviation batch):** 1443 passed, 13 failed by design: the authorized D-41, D-63 and
+D-71 (8 tests, as before), D-75, D-76, D-77 and D-94 (one each), and the open D-100 (one); `-m deviation` selects exactly
+these 13. The authorized D-98's test lives in pauper_sim, whose encoder it concerns. The batch
+(`pauper_sim/docs/experiments/2026-12-28_deviation_batch.md`) fixed every unauthorized deviation (D-72, D-74, D-78,
+D-82, D-84, D-88, D-89 and D-93), the open D-92 and, on the owner's word, the authorized D-80, with D-95, D-96, D-97
+and D-99, found during it (History); the owner authorized D-94 and the new D-98. D-100 was found while fixing D-82 and
+is open for the owner's ruling. The unauthorized table is empty.
+
+Before the batch (2026-12-26): 1422 passed, 22 failed by design. On 2026-12-25 D-83 (but for Lotleth Giant) and D-85 to D-87 were fixed (History), and D-84 was found
 and ruled unauthorized; on 2026-12-26 Lotleth Giant's part of D-83, D-90 and D-91 were fixed, and D-88 and D-89
 were found and classed unauthorized, D-92 was found and left open for the owner's ruling, and D-93 was found (by a
 long-game run of the record suite's checks) and classed unauthorized, and D-94 was found and left open. The owner, the

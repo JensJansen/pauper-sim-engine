@@ -385,7 +385,8 @@ def begin_select_to_hand(state, n, eligible_predicate, on_complete):
     """Lead the Stampede: reveal top n; model keeps (if eligible) or bottoms
     each card in turn, then orders any 2+ bottomed cards. Mirrors
     resolution.begin_scry_surveil's shape, except kept cards go to hand and
-    only eligible cards may be kept."""
+    only eligible cards may be kept. The kept cards reach the hand as the
+    walk ends, before the order of the rest is chosen (608.2c)."""
     revealed = state.library[:n]
     del state.library[:n]
     if revealed:  # looked at: the caster's alone, in the public game record
@@ -411,19 +412,23 @@ def select_to_hand_options(state):
     return []
 
 
-def _finish_select_to_hand(state):
+def _put_kept_into_hand(state):
+    """"You may reveal any number of creature cards from among them and put the revealed cards into your hand", as the
+    keep/bottom walk ends: in the text's order (608.2c) the kept cards are in hand while the rest's order is chosen."""
     pending = state.pending_resolution
-    # "You may reveal any number of creature cards": the public game record's choice, True if any was
+    # The public game record's choice, True if any was revealed
     state.record_event("choice", player=state.active_idx, what="reveal", value=bool(pending["kept"]))
-    # UNAUTHORIZED DEVIATION (D-89): "put the revealed cards into your hand. Put the rest on the bottom of your library
-    # in any order": the kept cards are in hand while that order is chosen (608.2c, the text's order); here they reach
-    # it only once the order is chosen -- recorded 2026-12-26.
     state.hand.extend(pending["kept"])
-    disposed_final = pending["ordered"] if pending["ordered"] is not None else pending["disposed"]
-    state.library.extend(disposed_final)
-    # Public game record: the kept creatures are revealed; the rest go to the bottom, how many public, which not.
+    # Public game record: the kept creatures are revealed
     state.record_event("move", cards=pending["kept"], owner=state.active_idx, from_zone="library", to_zone="hand",
                        reveal=True, reason="effect")
+
+
+def _finish_select_to_hand(state):
+    """"Put the rest on the bottom of your library in any order": how many public, which not."""
+    pending = state.pending_resolution
+    disposed_final = pending["ordered"] if pending["ordered"] is not None else pending["disposed"]
+    state.library.extend(disposed_final)
     state.record_event("move", cards=disposed_final, owner=state.active_idx, from_zone="library", to_zone="library",
                        to_pos="bottom", reason="effect")
     resolution.complete_resolution(state)
@@ -436,6 +441,7 @@ def execute_select_to_hand_option(state, option):
         (pending["kept"] if option == "keep" else pending["disposed"]).append(card)
         if pending["remaining"]:
             return  # more cards still to decide
+        _put_kept_into_hand(state)
         if len(pending["disposed"]) <= 1:
             _finish_select_to_hand(state)  # 0 or 1 bottomed -- no ordering choice to make
         else:
@@ -500,9 +506,12 @@ def begin_ancient_stirrings(state, revealed, on_complete):
     """Model picks at most one colorless card from `revealed`, or declines
     -- a single decision, not a sequential walk like scry/surveil -- then,
     with 2+ cards left, orders them onto the bottom one name at a time
-    ("in any order"; `ordered` is None until then). on_complete(state,
-    chosen_card_or_None) runs once the last card is bottomed. `revealed`
-    is looked at, the caster's alone in the public game record."""
+    ("in any order"; `ordered` is None until then). The chosen card goes to
+    the hand as it is picked, before the rest's order is chosen (608.2c:
+    "put it into your hand. Then put the rest on the bottom").
+    on_complete(state, chosen_card_or_None) runs once the last card is
+    bottomed. `revealed` is looked at, the caster's alone in the public
+    game record."""
     if revealed:
         state.record_event("look", owner=state.active_idx, looker=state.active_idx, cards=revealed)
     resolution.begin_resolution(state, "ancient_stirrings", on_complete, revealed=revealed, ordered=None, chosen=None)
@@ -536,7 +545,10 @@ def execute_ancient_stirrings_option(state, option):
     # "You may reveal a colorless card from among them": the public game record's choice
     state.record_event("choice", player=state.active_idx, what="reveal", value=option != "decline")
     if option != "decline":
-        pending["chosen"] = revealed.pop(next(i for i, c in enumerate(revealed) if c.name == option))
+        chosen = pending["chosen"] = revealed.pop(next(i for i, c in enumerate(revealed) if c.name == option))
+        state.hand.append(chosen)
+        state.record_event("move", card=chosen, owner=state.active_idx, from_zone="library", to_zone="hand",
+                           reveal=True, reason="effect")
     if len(revealed) <= 1:
         _finish_ancient_stirrings(state)  # 0 or 1 left -- no order to choose
     else:
@@ -549,17 +561,7 @@ def cast_ancient_stirrings(state, card_def):
     discard_from_hand_to_graveyard(state, card_def)
     top = state.library[:5]
     del state.library[:5]
-
-    def _on_chosen(state, chosen):
-        # UNAUTHORIZED DEVIATION (D-89): "put it into your hand. Then put the rest on the bottom of your library in any
-        # order": the chosen card is in hand while that order is chosen; here it reaches it only once the order is
-        # chosen (_finish_ancient_stirrings runs first) -- recorded 2026-12-26.
-        if chosen is not None:
-            state.hand.append(chosen)
-            state.record_event("move", card=chosen, owner=state.active_idx, from_zone="library", to_zone="hand",
-                               reveal=True, reason="effect")
-
-    begin_ancient_stirrings(state, top, _on_chosen)
+    begin_ancient_stirrings(state, top, lambda s, chosen: None)  # the chosen card is already in hand
 
 
 def rancor_return(state, permanent):

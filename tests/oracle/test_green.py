@@ -421,16 +421,15 @@ def test_ancient_stirrings_can_take_a_colorless_creature():
     assert "Choose: Myr Enforcer" in g.labels()
 
 
-@XF("D-89")
 def test_ancient_stirrings_card_is_in_hand_while_the_rest_are_ordered():
-    """D-89, an unauthorized deviation (REPORT.md). "You may reveal a colorless card from among them and put it into
-    your hand. Then put the rest on the bottom of your library in any order": the card is in hand while that order is
-    chosen. The engine puts it there only once the order is chosen. Fails by design."""
+    """"You may reveal a colorless card from among them and put it into your hand. Then put the rest on the bottom of
+    your library in any order": the card is in hand while that order is chosen (608.2c). D-89, fixed in the deviation
+    batch (owner, 2026-12-28)."""
     g = Game(me=seat(bf=["Forest"], hand=["Ancient Stirrings"], library=["Urza's Tower", "Island", "Plains"]))
     g.cast("Cast Ancient Stirrings")
     g.resolve("Choose: Urza's Tower")
     assert g.pending == "ancient_stirrings"  # ordering Island and Plains
-    assert g.hand_names() == ["Urza's Tower"], "D-89: the card is in hand before the rest go to the bottom"
+    assert g.hand_names() == ["Urza's Tower"], "the card is in hand before the rest go to the bottom"
 
 
 def test_ancient_stirrings_rest_on_the_bottom_in_any_order():
@@ -461,12 +460,10 @@ def test_lead_the_stampede():
     assert g.lib_names()[0] == "Swamp" and sorted(g.lib_names()[1:]) == ["Kitchen Imp", "Lightning Bolt", "Plains"]
 
 
-@XF("D-89")
 def test_lead_the_stampede_kept_cards_are_in_hand_while_the_rest_are_ordered():
-    """D-89, an unauthorized deviation (REPORT.md). "You may reveal any number of creature cards from among them and put
-    the revealed cards into your hand. Put the rest on the bottom of your library in any order": the kept cards are in
-    hand while that order is chosen (608.2c). The engine puts them there only once the order is chosen. Fails by
-    design."""
+    """"You may reveal any number of creature cards from among them and put the revealed cards into your hand. Put the
+    rest on the bottom of your library in any order": the kept cards are in hand while that order is chosen (608.2c).
+    D-89, fixed in the deviation batch (owner, 2026-12-28)."""
     g = Game(me=seat(bf=["Forest", "Island", "Island"], hand=["Lead the Stampede"],
                      library=["Guttersnipe", "Plains", "Lightning Bolt", "Island", "Swamp"]))
     g.cast("Cast Lead the Stampede")
@@ -474,7 +471,7 @@ def test_lead_the_stampede_kept_cards_are_in_hand_while_the_rest_are_ordered():
     g.resolve("Bottom (select to hand)", "Bottom (select to hand)", "Bottom (select to hand)",
               "Bottom (select to hand)")
     assert g.pending == "select_to_hand"  # ordering the four
-    assert g.hand_names() == ["Guttersnipe"], "D-89: the kept card is in hand before the rest go to the bottom"
+    assert g.hand_names() == ["Guttersnipe"], "the kept card is in hand before the rest go to the bottom"
 
 
 # ---------------------------------------------------------------- Winding Way

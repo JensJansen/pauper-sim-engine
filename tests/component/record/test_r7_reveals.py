@@ -6,7 +6,8 @@ A search's "put it into your hand, then shuffle" is recorded in that order."""
 import pytest
 
 from game import resolution, scenario as S
-from game.catalog.green_cards import execute_select_to_hand_option, select_to_hand_options
+from game.catalog.green_cards import (execute_ancient_stirrings_option, execute_select_to_hand_option,
+                                      select_to_hand_options)
 from game.effects.stack import resolve_top_of_stack
 from game.effects.state_based import sacrifice_to_graveyard
 from game.effects.triggers import promote_triggers_to_stack
@@ -36,8 +37,8 @@ def test_winding_way_reveals_four_and_puts_the_chosen_type_into_the_hand():
 def test_lead_the_stampede_shows_its_caster_the_five_cards_and_the_opponent_what_is_revealed():
     """The five looked-at cards are in the caster's record (owner, 2026-12-25: "include them"); the opponent sees the
     "may reveal" decision, the creatures revealed into the hand and only the count and position of the rest put on the
-    bottom. D-89 (unauthorized): the engine puts the creatures into the hand only once the bottom's order is chosen,
-    and records all of it then, in the order of the card's text: the hand's moves, then the bottom's."""
+    bottom. In the order of the card's text (608.2c): the creatures go into the hand as the keep/bottom walk ends, and
+    the rest to the bottom once their order is chosen (D-89, fixed in the deviation batch)."""
     st = board(S.seat(hand=["Lead the Stampede"]), lib0=["Llanowar Elves", "Forest", "Quirion Ranger", "Lightning Bolt",
                                                           "Generous Ent", "Island"], pool0={"G": 3})
     act(st, rows("Lead the Stampede"), "Cast Lead the Stampede")
@@ -61,6 +62,33 @@ def test_lead_the_stampede_shows_its_caster_the_five_cards_and_the_opponent_what
         move("Lead the Stampede", 0, "stack", "graveyard", "resolve"),
     ], hide1=(2, 6, 7, 8))
     assert [c.name for c in st.players[0].library] == ["Island", "Forest", "Lightning Bolt", "Quirion Ranger"]
+
+
+def test_ancient_stirrings_puts_its_card_into_the_hand_before_ordering_the_rest():
+    """"You may reveal a colorless card from among them and put it into your hand. Then put the rest on the bottom of
+    your library in any order": the card's move comes as it is picked, the bottom's once the order is chosen (608.2c,
+    D-89). The opponent sees the revealed card and only the count and position of the rest."""
+    st = board(S.seat(hand=["Ancient Stirrings"]), lib0=["Urza's Tower", "Island", "Plains", "Forest", "Swamp",
+                                                          "Mountain"], pool0={"G": 1})
+    act(st, rows("Ancient Stirrings"), "Cast Ancient Stirrings")
+    pay(st)
+    resolve_top_of_stack(st)
+    execute_ancient_stirrings_option(st, "Urza's Tower")
+    assert [c.name for c in st.players[0].hand] == ["Urza's Tower"] and st.pending_resolution is not None
+    for name in ("Plains", "Island", "Swamp"):  # the bottom's order, top first; Forest is last
+        execute_ancient_stirrings_option(st, name)
+    check(st, [
+        cast("Ancient Stirrings", 0), resolve("Ancient Stirrings", 0),
+        ev("look", owner=0, looker=0, cards=["Urza's Tower", "Island", "Plains", "Forest", "Swamp"]),
+        ev("choice", player=0, what="reveal", value=True),
+        move("Urza's Tower", 0, "library", "hand", "effect", reveal=True),
+        move("Plains", 0, "library", "library", "effect", to_pos="bottom"),
+        move("Island", 0, "library", "library", "effect", to_pos="bottom"),
+        move("Swamp", 0, "library", "library", "effect", to_pos="bottom"),
+        move("Forest", 0, "library", "library", "effect", to_pos="bottom"),
+        move("Ancient Stirrings", 0, "stack", "graveyard", "resolve"),
+    ], hide1=(2, 5, 6, 7, 8))
+    assert [c.name for c in st.players[0].library] == ["Mountain", "Plains", "Island", "Swamp", "Forest"]
 
 
 @pytest.mark.parametrize("card, label, land, pool", [

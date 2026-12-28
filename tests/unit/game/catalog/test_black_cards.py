@@ -30,7 +30,7 @@ from game.catalog.black_cards import (
 )
 from game.effects import madness_and_plot
 from game.effects.casting import enters_battlefield
-from game.effects.combat import combat_damage_step, creature_attack_eligible, declare_attacker, declare_attackers_step
+from game.effects.combat import combat_damage_step, creature_attack_eligible, declare_attacker
 from game.effects.stack import begin_cast, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions, cleanup_step, sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power, permanent_toughness
@@ -623,7 +623,6 @@ def test_kitchen_imp_has_flying_and_haste():
     assert imp.summoning_sick  # just entered
     state.battlefield = [imp]
     assert has_keyword(state, imp, "flying")
-    declare_attackers_step(state)
     assert creature_attack_eligible(state, imp)  # haste overrides summoning sickness
     declare_attacker(state, imp)
     combat_damage_step(state)

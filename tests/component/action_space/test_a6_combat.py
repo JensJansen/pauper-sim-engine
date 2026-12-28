@@ -3,9 +3,11 @@
 Random boards of REAL creatures (every creature in the card pool is sampled, evasion and defenders deliberately seeded in):
 
   A6a  declare attackers: the pointer mask equals the rule (an untapped creature that is not a Defender, not already
-       attacking, not summoning-sick unless it has haste); an attacker taps unless it has vigilance; Pass is refused while a
-       goaded creature that can attack has not been declared. A depth-first search over every declaration sequence reaches
-       EXACTLY the attacker sets the rules allow (every subset of the eligible, containing all goaded-and-able ones).
+       attacking, not summoning-sick unless it has haste); an attacker taps unless it has vigilance; "Done attacking" is
+       refused while a goaded creature that can attack has not been declared. A depth-first search over every declaration
+       sequence reaches EXACTLY the attacker sets the rules allow (every subset of the eligible, containing all
+       goaded-and-able ones). The declaration is the step's turn-based action (508.1): while it is open nothing else is
+       legal, and once it is done no attacker can be added (508.2, D-99).
   A6b  declare blockers: the blocker mask and the nested "which attacker" mask equal the rules (untapped creature, not yet
        committed, can block something; fliers need flying/reach, 'except by flying' needs flying); "Done blocking" is
        refused exactly while a menace attacker has a lone blocker. A depth-first search over every declaration sequence reaches EXACTLY the legal block
@@ -78,6 +80,7 @@ def _board(seed, attackers_declared=False):
         if rng.random() < 0.15:
             p.flags["goaded_by"] = 1
     table = AB.build_fixed_action_table(sorted(set(decklist)))
+    game.begin_declare_attackers(state, on_complete=lambda s: None)  # the step's declaration (508.1)
     if attackers_declared:
         eligible = [p for p in state.players[0].battlefield if _can_attack(state, p)]
         for p in eligible:
@@ -85,6 +88,7 @@ def _board(seed, attackers_declared=False):
                 game.declare_attacker(state, p)
         if not state.players[0].attackers:
             return None, table
+        state.pending_resolution = None  # the declaration is done
         state.active_idx = 1  # the defender decides
         state.phase = game.turn.Phase.DECLARE_BLOCKERS
         game.begin_declare_blockers(state, on_complete=lambda s: None)
@@ -132,7 +136,7 @@ def _legal_assignments(state):
 SEEDS = range(300)
 
 
-def test_attack_mask_equals_the_rule_and_pass_respects_goad():
+def test_attack_mask_equals_the_rule_and_done_attacking_respects_goad():
     checked = 0
     for seed in SEEDS:
         state, table = _board(seed)
@@ -140,11 +144,33 @@ def test_attack_mask_equals_the_rule_and_pass_respects_goad():
         got = AB.pointer_legal_mask(state, [*mine, *theirs])
         want = [_can_attack(state, p) for p in mine] + [False] * len(theirs)
         assert got == want, (seed, [(p.card_def.name, p.tapped, p.summoning_sick) for p in mine])
-        goad_blocks_pass = any(p.flags.get("goaded_by") is not None and _can_attack(state, p) for p in mine)
-        pass_row = next(i for i, r in enumerate(table) if r[0] == "Pass")
-        assert bool(drl_env.legal_action_mask(state, table)[pass_row]) == (not goad_blocks_pass), seed
-        checked += any(want)
+        if not any(want):
+            assert state.pending_resolution is None, seed  # no creature can attack: no declaration to make
+            continue
+        goad_blocks_done = any(p.flags.get("goaded_by") is not None and _can_attack(state, p) for p in mine)
+        mask = drl_env.legal_action_mask(state, table)
+        legal = {table[i][0] for i, ok in enumerate(mask) if ok}
+        assert legal == (set() if goad_blocks_done else {"Done attacking"}), (seed, legal)  # nothing else while declaring
+        checked += 1
     assert checked > 100, "too few boards with an eligible attacker"
+
+
+def test_no_attacker_can_be_declared_once_the_declaration_is_done():
+    """508.2 comes after 508.1: once "Done attacking" closes the declaration, the step's priority round offers no attack,
+    to either player, however the creatures stand (D-99)."""
+    checked = 0
+    for seed in SEEDS:
+        state, table = _board(seed)
+        if state.pending_resolution is None or game.has_unfulfilled_goad(state):
+            continue
+        state.pending_resolution = None  # "Done attacking", with nothing declared
+        for seat in (0, 1):
+            state.active_idx = seat
+            ids = AB.pointer_identities(state, seat)
+            assert not AB.any_pointer_legal(state) and not any(AB.pointer_legal_mask(state, ids)), (seed, seat)
+            assert not any(table[i][0].startswith("Attack") for i, ok in enumerate(drl_env.legal_action_mask(state, table)) if ok)
+        checked += 1
+    assert checked > 100
 
 
 def test_declaring_an_attacker_taps_it_unless_it_has_vigilance():
@@ -168,8 +194,8 @@ def test_every_reachable_attacker_set_is_exactly_what_the_rules_allow():
         want = {frozenset(c) for r in range(len(key) + 1) for c in itertools.combinations(sorted(key), r) if must <= set(c)}
         observed, dead, _n = SR.explore(
             lambda seed=seed: _board(seed)[0], table, lambda s: False,
-            lambda s: frozenset((p.card_def.name, p.slot) for p in s.players[0].attackers), terminal_moves=("Pass",), cap=3000,
-            keep=lambda d: d == "Pass" or d.startswith("pointer "))  # declarations only: tapping a goaded creature first is a separate (legal) line
+            lambda s: frozenset((p.card_def.name, p.slot) for p in s.players[0].attackers), terminal_moves=("Done attacking",),
+            cap=3000, keep=lambda d: d == "Done attacking" or d.startswith("pointer "))
         assert not dead, (seed, dead[:2])
         assert set(observed) == want, (seed, sorted(map(sorted, set(observed) ^ want))[:3])
         done += 1

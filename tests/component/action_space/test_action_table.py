@@ -283,7 +283,9 @@ def test_turn_owner_priority_holder_split():
     # _land_drop_legal (via speed_legal) and _attack_legal must both refuse
     # the non-turn player even when state.phase/lands_played_this_turn/their
     # own eligible creature would otherwise look legal -- simulates a
-    # priority consult (active_idx flipped away from turn_player_idx).
+    # priority consult (active_idx flipped away from turn_player_idx). An
+    # attack is legal only inside the turn player's declaration (508.1),
+    # never in the step's priority round (508.2).
     boggles_decklist = _boggles_decklist()
     my_actions = build_action_table(boggles_decklist, game.EFFECT_REGISTRY, opponent_decklist=boggles_decklist)
 
@@ -300,7 +302,10 @@ def test_turn_owner_priority_holder_split():
     attacking_bogle.summoning_sick = False
     turn_owner_state.players[0].hand = [game.CARD_DEFS["Forest"]]
     turn_owner_state.players[0].battlefield = [attacking_bogle]
-    assert attack_bogle_legal(turn_owner_state)  # the turn player's own creature, their own DECLARE_ATTACKERS -- legal
+    assert not attack_bogle_legal(turn_owner_state)  # DECLARE_ATTACKERS' priority, no declaration open -- refused
+    game.begin_declare_attackers(turn_owner_state, on_complete=lambda s: None)
+    assert attack_bogle_legal(turn_owner_state)  # the turn player's own creature, their own declaration -- legal
+    turn_owner_state.pending_resolution = None
 
     turn_owner_state.phase = game.turn.Phase.MAIN1
     assert play_forest_legal(turn_owner_state)  # the turn player's own MAIN1, land in hand, none played yet -- legal

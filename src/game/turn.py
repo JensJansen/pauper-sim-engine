@@ -9,34 +9,39 @@ from . import registry
 from .effects.shared import set_tapped
 from .effects.combat import (
     attackers_needing_damage_assignment, blocker_lethal_capacities, combat_damage_step, creature_block_eligible,
-    declare_attackers_step, enforce_menace, menace_block_incomplete,
+    end_combat, enforce_menace, menace_block_incomplete,
 )
 from .effects.stack import finish_resolution, resolve_top_of_stack
 from .effects.state_based import check_state_based_actions, cleanup_step
 from .effects.triggers import promote_triggers_to_stack
 from .resolution import (
-    begin_assign_combat_damage, begin_declare_blockers, begin_mulligan,
+    begin_assign_combat_damage, begin_declare_attackers, begin_declare_blockers, begin_mulligan,
     refizzle_if_now_targetless,
 )
 from .state import DeckedOut, new_multiplayer_game_state
 
 
 class Phase(enum.Enum):
-    """One full turn's phases, in order. Phases gate: (1) each phase's own
-    turn-based automatic effect (if any), plus DECLARE_BLOCKERS' own
-    block-assignment decision, both running before that phase's priority
-    round; (2) what "Pass" advances past; and (3) via Speed/speed_legal,
-    which top-level actions are legal at all -- Speed.SORCERY is legal
-    only during MAIN1/MAIN2 of your own turn. UPKEEP has no automatic
-    effect yet (no card here has an upkeep trigger). END's effect
-    (cleanup_step) is real, not a placeholder."""
+    """One full turn's phases and steps, in order. Phases gate: (1) each
+    phase's own turn-based automatic effect (if any), plus the declare
+    attackers and declare blockers steps' own declarations, all running
+    before that step's priority round; (2) what "Pass" advances past; and
+    (3) via Speed/speed_legal, which top-level actions are legal at all --
+    Speed.SORCERY is legal only during MAIN1/MAIN2 of your own turn. The
+    combat phase is its five steps (506.1): BEGINNING_OF_COMBAT and
+    END_OF_COMBAT have no turn-based action, only a priority round (507,
+    511); with no attackers declared, DECLARE_BLOCKERS and COMBAT_DAMAGE are
+    skipped (508.8). END's effect (cleanup_step) is real, not a
+    placeholder."""
     UNTAP = "untap"
     UPKEEP = "upkeep"
     DRAW = "draw"
     MAIN1 = "main1"
+    BEGINNING_OF_COMBAT = "beginning_of_combat"
     DECLARE_ATTACKERS = "declare_attackers"
     DECLARE_BLOCKERS = "declare_blockers"
     COMBAT_DAMAGE = "combat_damage"
+    END_OF_COMBAT = "end_of_combat"
     MAIN2 = "main2"
     END = "end"
 
@@ -257,7 +262,6 @@ _PHASE_AUTO_EFFECTS = {
     Phase.UNTAP: untap_step,
     Phase.UPKEEP: upkeep_step,
     Phase.DRAW: draw_step,
-    Phase.DECLARE_ATTACKERS: declare_attackers_step,
     Phase.COMBAT_DAMAGE: combat_damage_step,
     # Phase.END has no entry -- cleanup_step runs explicitly, mid its own custom handling below.
 }
@@ -279,6 +283,22 @@ def _run_mulligan_gen(state):
             state.players[state.active_idx].actions_taken += 1
             action()  # keep/mulligan/bottom -- None (Pass) is never expected, same as _declare_blockers_gen
     state.active_idx = starting_idx
+
+
+def _declare_attackers_gen(state):
+    """The turn player's declaration of attackers (508.1), the declare
+    attackers step's turn-based action: one "declare_attackers" decision,
+    a pointer pick per attacker, closed by "Done attacking". It comes
+    before the step's priority round (508.2), so no spell or ability is
+    cast or activated while attackers are still being declared, and none
+    can be declared once anyone has had priority. Picks and Done count
+    toward actions_taken, as the blockers' do. No decision if no creature
+    can attack (begin_declare_attackers)."""
+    begin_declare_attackers(state, on_complete=lambda s: None)
+    while state.pending_resolution is not None:
+        action = yield
+        state.players[state.active_idx].actions_taken += 1
+        action()  # "Done attacking" is its own explicit action; None (Pass) is never expected here
 
 
 def _declare_blockers_gen(state):
@@ -507,8 +527,13 @@ def _run_turn_gen(state, combat_enabled=False):
     one Phase value: a normal priority round, then cleanup_step's
     hand-size discard with no priority beyond a Madness decision (see its
     own handling below, and state.in_cleanup's docstring).
-    Phase.DECLARE_BLOCKERS runs the defender's block-assignment decision
-    (_declare_blockers_gen) before its own priority round.
+    Phase.DECLARE_ATTACKERS runs the turn player's declaration
+    (_declare_attackers_gen) and Phase.DECLARE_BLOCKERS the defender's
+    (_declare_blockers_gen), each before its own priority round. With no
+    attacker declared, DECLARE_BLOCKERS and COMBAT_DAMAGE are skipped
+    (508.8): not begun, so no phase event, mana emptying or priority
+    (500.11). Every creature is removed from combat as END_OF_COMBAT
+    ends (511.3).
 
     Every yield uses the same protocol: the caller sends back None
     ("pass") or a zero-arg callable via gen.send(...). This generator is
@@ -527,7 +552,10 @@ def _run_turn_gen(state, combat_enabled=False):
         start_turn(state)
 
         phases = FULL_PHASES if combat_enabled else MINIMAL_PHASES
+        attacked = False  # 508.8: a creature was declared as an attacker this combat
         for phase in phases:
+            if phase in (Phase.DECLARE_BLOCKERS, Phase.COMBAT_DAMAGE) and not attacked:
+                continue
             from_phase = state.phase
             # Rule 500.4: unused mana empties at every step/phase boundary,
             # for both players. Logged BEFORE state.phase advances, tagged
@@ -544,6 +572,12 @@ def _run_turn_gen(state, combat_enabled=False):
 
             if phase is Phase.UNTAP:
                 continue  # rule 4: no priority during Untap, full stop -- not even a check for it
+
+            if phase is Phase.DECLARE_ATTACKERS:
+                yield from _declare_attackers_gen(state)
+                if state.turn_won is not None:
+                    return
+                attacked = bool(state.attackers)  # no one has had priority yet, so none has left combat
 
             if phase is Phase.DECLARE_BLOCKERS:
                 yield from _declare_blockers_gen(state)
@@ -632,6 +666,8 @@ def _run_turn_gen(state, combat_enabled=False):
             yield from _run_priority_round_gen(state)
             if state.turn_won is not None:
                 return
+            if phase is Phase.END_OF_COMBAT:
+                end_combat(state)  # 511.3
     except DeckedOut:
         # Decking out is an instant loss for whoever draws from an empty
         # library. In 2-player the OTHER player wins outright; in 1-player

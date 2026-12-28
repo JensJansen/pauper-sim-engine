@@ -32,7 +32,7 @@ src/
     _actions_common.py       Shared sentinel + hand-count helper.
     _actions_cast.py         Play land / Cast (modal/X/Delve) / Activate / Forestcycle.
     _actions_cast_altzone.py Casting from non-hand zones or alt costs: Flashback, Escape, Plot, Omen, Prototype.
-    _actions_combat.py       Attack / Assign Blocker / Done blocking / trample row.
+    _actions_combat.py       Attack / Done attacking / Assign Blocker / Done blocking / trample row.
     _actions_resolution.py   Generic pending-resolution dispatch (Pass, by-name choices, permanent targeting, mana spend).
     _actions_mana.py         Mana-ability/extra-cost/filter legal/execute pairs.
     _actions_table.py        build_action_table + legal_action_mask.
@@ -56,8 +56,12 @@ the owner's sign-off.
 Self-contained, no ML dependency.
 
 - **Turn structure & priority.** Full phase sequence (untap, upkeep, draw,
-  main1, declare-attackers, declare-blockers, combat-damage, main2, end)
-  with real priority rounds.
+  main1, beginning of combat, declare-attackers, declare-blockers,
+  combat-damage, end of combat, main2, end) with real priority rounds. The
+  declarations of attackers and blockers are turn-based actions made before
+  their step's priority (508.1, 509.1); with no attacker declared, the
+  declare-blockers and combat-damage steps are skipped (508.8), and every
+  creature leaves combat as the end of combat step ends (511.3).
 - **The stack & triggers.** Spells/abilities go on the stack and resolve;
   triggers queue and get promoted to the stack. State-based actions are
   checked, and triggers put on the stack, only when a player would receive

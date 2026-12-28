@@ -128,6 +128,8 @@ from ._actions_combat import (
     _assign_damage_to_opponent_legal,
     _attack_execute,
     _attack_legal,
+    _done_attacking_execute,
+    _done_attacking_legal,
     _done_blocking_execute,
     _done_blocking_legal,
 )
@@ -907,8 +909,10 @@ def build_action_table(decklist, registry, token_card_defs=(),
     # (e.g. Utopia Sprawl targets lands), with legal() gating precisely at
     # runtime against the actual pending choose_permanent resolution.
     actions += _slot_rows(choosable_names, qty_by_name, "Choose target", _choose_permanent_legal, _choose_permanent_execute)
-    # "Attack: X (slot k)" -- legal only during Phase.DECLARE_ATTACKERS.
+    # "Attack: X (slot k)" -- legal only while the turn player's
+    # "declare_attackers" decision is open; "Done attacking" closes it.
     actions += _slot_rows(attackable_names, qty_by_name, "Attack", _attack_legal, _attack_execute)
+    actions.append(("Done attacking", _done_attacking_legal, _done_attacking_execute))
     # "Assign Blocker: X (slot j)" -- same own-creature (name, slot)
     # addressing as "Attack: X (slot k)" above, since blocking is a
     # decision about this player's OWN creatures,

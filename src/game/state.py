@@ -180,12 +180,12 @@ class PlayerState:
         # acting on the *other* player's PlayerState. Unused in 1-player mode.
         self.life_total = life_total
 
-        self.attackers = []  # declared attackers (Phase.DECLARE_ATTACKERS through COMBAT_DAMAGE); empty outside combat
+        self.attackers = []  # declared attackers (Phase.DECLARE_ATTACKERS through END_OF_COMBAT); empty outside combat
 
         # dict[Permanent (attacker) -> list[Permanent]] (the OPPONENT's
         # blockers). An attacker absent from this dict is unblocked;
         # gang-blocking (multiple blockers per attacker) is supported.
-        # Reset alongside attackers, each combat (declare_attackers_step).
+        # Cleared with attackers as the end of combat step ends (511.3, combat.end_combat).
         self.blocked_by = {}
 
         # Whether this player skips their first draw (the player on the

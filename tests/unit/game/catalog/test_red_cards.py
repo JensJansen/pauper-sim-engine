@@ -36,7 +36,7 @@ from game.catalog.red_cards import (
     voldaren_epicure_etb,
 )
 from game.effects.casting import cast_permanent_from_hand
-from game.effects.combat import combat_damage_step, declare_attacker, declare_attackers_step
+from game.effects.combat import combat_damage_step, declare_attacker
 from game.effects.madness_and_plot import execute_madness_cast, plot_to_exile
 from game.effects.stack import begin_cast, on_cast_trigger, push_to_stack, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions, sacrifice_to_graveyard
@@ -492,7 +492,6 @@ def test_reckless_lackey_sac_mid_combat_removes_it_from_combat():
     state.players[0].battlefield = [lackey]
     state.library = [CardDef("Top", CardType.LAND, None, EffectId.MOUNTAIN)]
 
-    declare_attackers_step(state)
     declare_attacker(state, lackey)
     assert lackey in state.attackers
 

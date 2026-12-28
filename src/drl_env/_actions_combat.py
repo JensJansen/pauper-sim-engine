@@ -1,11 +1,9 @@
-"""Combat actions: declaring attackers, assigning blockers (incl. Done and
-Menace), and the permanently-masked trample-to-player row (kept for
-fixed-table shape stability). legal(state)/execute(state) factory pairs
+"""Combat actions: declaring attackers (incl. Done), assigning blockers
+(incl. Done and Menace), and the permanently-masked trample-to-player row
+(kept for fixed-table shape stability). legal(state)/execute(state) factory pairs
 build_action_table calls once per matching creature/slot."""
 
 import game
-
-from ._actions_common import _GATE_NO_PENDING
 
 
 def _find_on_battlefield(state, name, slot):
@@ -25,23 +23,19 @@ def _find_on_battlefield(state, name, slot):
 
 
 def _attack_legal(name, slot):
-    """Legal only during Phase.DECLARE_ATTACKERS, only for the turn owner
-    (active_idx == turn_player_idx, since declaring an attacker is a
-    turn-based special action, not a priority action), and only if the
-    permanent at this (name, slot) is attack-eligible
-    (game.creature_attack_eligible: untapped, not summoning sick unless
-    haste). Attacking is optional; Pass with zero attackers is legal.
-
-    _GATE_NO_PENDING: a DECLARE_ATTACKERS window never coexists with an
-    open pending_resolution."""
+    """Legal only while the turn player's "declare_attackers" decision is
+    open (the declare attackers step's turn-based action, 508.1, before
+    its priority, 508.2), and only if the permanent at this (name, slot)
+    is attack-eligible (game.creature_attack_eligible: untapped, not
+    summoning sick unless haste). Attacking is optional; "Done attacking"
+    with zero attackers is legal, unless goad says otherwise."""
     def legal(state):
-        if state.phase is not game.turn.Phase.DECLARE_ATTACKERS:
-            return False
-        if state.active_idx != state.turn_player_idx:
+        pending = state.pending_resolution
+        if pending is None or pending["kind"] != "declare_attackers":
             return False
         p = _find_on_battlefield(state, name, slot)
         return p is not None and game.creature_attack_eligible(state, p)
-    legal._pending_gate = _GATE_NO_PENDING
+    legal._pending_gate = frozenset({"declare_attackers"})
     return legal
 
 
@@ -56,6 +50,23 @@ def _attack_execute(name, slot):
         )
         game.declare_attacker(state, permanent)
     return execute
+
+
+def _done_attacking_legal(state):
+    """Ends the declaration of attackers -- refused while a goaded creature
+    that can attack hasn't been declared (goad: "attacks each combat if
+    able", game.has_unfulfilled_goad)."""
+    pending = state.pending_resolution
+    if pending is None or pending["kind"] != "declare_attackers":
+        return False
+    return not game.has_unfulfilled_goad(state)
+
+
+_done_attacking_legal._pending_gate = frozenset({"declare_attackers"})
+
+
+def _done_attacking_execute(state):
+    game.complete_resolution(state)
 
 
 def _assign_blocker_legal(name, slot):
@@ -137,6 +148,8 @@ def _assign_damage_to_opponent_execute(state):
 __all__ = [
     '_attack_legal',
     '_attack_execute',
+    '_done_attacking_legal',
+    '_done_attacking_execute',
     '_assign_blocker_legal',
     '_assign_blocker_execute',
     '_done_blocking_legal',

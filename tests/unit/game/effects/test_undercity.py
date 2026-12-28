@@ -2,7 +2,7 @@
 "until your next turn" expiry the Undercity subsystem introduces."""
 from game import resolution
 from game.cards import CardDef, CardType, EffectId
-from game.effects.combat import combat_damage_step, declare_attacker, declare_attackers_step
+from game.effects.combat import combat_damage_step, declare_attacker
 from game.effects.stack import resolve_top_of_stack
 from game.effects.stats import creature_keywords, permanent_power
 from game.effects.triggers import promote_triggers_to_stack
@@ -82,7 +82,6 @@ def test_combat_damage_take_initiative_then_ventures_to_secret_entrance():
     hitter = Permanent(CardDef("Hitter", CardType.CREATURE, None, EffectId.FILLER, power=3, toughness=3))
     hitter.summoning_sick = False
     state.players[0].battlefield = [hitter]
-    declare_attackers_step(state)
     declare_attacker(state, hitter)
 
     combat_damage_step(state)

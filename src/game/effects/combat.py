@@ -108,12 +108,12 @@ def declare_attacker(state, permanent):
     state.record_event("attack", attacker=permanent, tapped=permanent.tapped)
 
 
-def declare_attackers_step(state):
-    """game.turn.Phase.DECLARE_ATTACKERS phase-entry reset: clears last
-    turn's attackers and blocks together, so the model's own "Attack:
-    <name>" actions start this turn's declaration fresh."""
-    state.attackers = []
-    state.blocked_by = {}
+def end_combat(state):
+    """511.3: as the end of combat step ends, every creature is removed
+    from combat -- no attackers and no blocks are left, for either player."""
+    for player in state.players:
+        player.attackers = []
+        player.blocked_by = {}
 
 
 def _is_alive(state, permanent):
@@ -355,7 +355,6 @@ def combat_damage_step(state):
 
     unblocked_total = sum(creature_facts[id(p)]["power"] for p in unblocked)
     lifelink_total = sum(creature_facts[id(p)]["power"] for p in unblocked if creature_facts[id(p)]["lifelink"])
-    state.attackers = []
     if unblocked_total:
         state.log_event(
             "combat_damage", source=[(p.card_def.name, p.slot) for p in unblocked], target="opponent",
@@ -459,20 +458,16 @@ def enforce_menace(state):
 
 
 def has_unfulfilled_goad(state):
-    """True if the turn player, during their own declare-attackers step,
-    controls a goaded creature that can attack but isn't yet declared --
-    goad's "attacks each combat if able" forbids ending that step
-    (drl_env._pass_legal gates Pass on this). creature_attack_eligible
-    already excludes creatures that can't attack and ones already
-    declared, so those never block the Pass.
+    """True if the turn player, declaring attackers, controls a goaded
+    creature that can attack but isn't yet declared -- goad's "attacks
+    each combat if able" forbids ending the declaration (drl_env's "Done
+    attacking" is gated on this). creature_attack_eligible already
+    excludes creatures that can't attack and ones already declared, so
+    those never block it.
 
-    Gated on active_idx == turn_player_idx: the obligation is a turn-based
-    action of the turn player alone. DECLARE_ATTACKERS also hands priority
-    to the non-turn player, so without this guard a non-turn player
-    controlling a goaded creature would have their priority-Pass blocked
-    here while unable to declare an attacker at all (an all-False action
-    mask). Goad binds a creature's controller on that controller's own
-    combat, never a reactive priority window."""
+    Gated on active_idx == turn_player_idx: the declaration is a turn-based
+    action of the turn player alone, and goad binds a creature's controller
+    on that controller's own combat."""
     if state.active_idx != state.turn_player_idx:
         return False
     return any(

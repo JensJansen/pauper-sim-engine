@@ -3,7 +3,7 @@
 from game import mana, registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.catalog.white_cards import cast_cartouche_of_solidarity, cast_ethereal_armor
-from game.effects.combat import combat_damage_step, declare_attacker, declare_attackers_step
+from game.effects.combat import combat_damage_step, declare_attacker
 from game.effects.stack import resolve_top_of_stack
 from game.effects.stats import has_keyword, permanent_power, permanent_toughness
 from game.state import GameState, Permanent, PlayerState
@@ -147,7 +147,6 @@ def test_ethereal_armor_first_strike_kills_before_blocker_deals_damage():
         state.players[0].battlefield = [fs_attacker, armor_on_attacker]
         state.players[1].battlefield = [lethal_blocker]
 
-        declare_attackers_step(state)
         declare_attacker(state, fs_attacker)
         state.blocked_by[fs_attacker] = [lethal_blocker]
         combat_damage_step(state)

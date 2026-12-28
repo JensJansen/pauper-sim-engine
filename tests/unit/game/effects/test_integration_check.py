@@ -85,7 +85,6 @@ def test_combat_and_state_based_mutual_damage_creature_death_handoff():
         state.players[0].battlefield = [attacker_a, attacker_b, unblocked_attacker]
         state.players[1].battlefield = [blocker_a, blocker_b]
 
-        combat.declare_attackers_step(state)
         combat.declare_attacker(state, attacker_a)
         combat.declare_attacker(state, attacker_b)
         combat.declare_attacker(state, unblocked_attacker)
@@ -94,7 +93,7 @@ def test_combat_and_state_based_mutual_damage_creature_death_handoff():
         combat.combat_damage_step(state)
 
         assert state.players[1].life_total == 18  # only the unblocked attacker's power (2) gets through
-        assert state.attackers == []
+        assert state.attackers == [attacker_b, unblocked_attacker]  # still attacking until the end of combat (511.3)
         # pair A: attacker_a (toughness 3) takes 5 -> dies; blocker_a (toughness 2) takes 1 -> survives
         assert attacker_a not in state.players[0].battlefield and blocker_a in state.players[1].battlefield
         assert [c.name for c in state.players[0].graveyard] == ["Attacker A"]  # its own owner's graveyard
@@ -105,9 +104,9 @@ def test_combat_and_state_based_mutual_damage_creature_death_handoff():
         assert [c.name for c in state.players[1].graveyard] == ["Blocker B"]
         assert attacker_b.damage_marked == 1 and attacker_b.tapped
 
-        # a fresh combat resets blocked_by too, not just attackers
-        combat.declare_attackers_step(state)
-        assert state.blocked_by == {}
+        # the end of combat removes every creature from combat, blocked_by too, not just attackers (511.3)
+        combat.end_combat(state)
+        assert state.attackers == [] and state.blocked_by == {}
 
         # cleanup_step clears damage_marked for every permanent, both players
         assert blocker_a.damage_marked == 1

@@ -1,9 +1,23 @@
-"""Combat-specific resolutions: declaring blockers (including gang-blocking)
-and, for a multi-blocked attacker, the controller's combat-damage-split
-assignment."""
+"""Combat-specific resolutions: declaring attackers, declaring blockers
+(including gang-blocking) and, for a multi-blocked attacker, the
+controller's combat-damage-split assignment."""
 
 from ._core import begin_resolution, complete_resolution
 from .handlers_targeting import begin_choose_opponent_permanent
+
+
+def begin_declare_attackers(state, on_complete):
+    """The turn player declares 0+ of their creatures as attackers (508.1),
+    one pointer pick at a time (drl_env's attack pointer, game.
+    declare_attacker), until they choose "Done attacking". Opened by
+    game.turn._declare_attackers_gen as the declare attackers step begins,
+    before anyone has priority (508.2). No decision if no creature can
+    attack: it completes at once."""
+    from ..effects.combat import creature_attack_eligible  # call-time: effects.combat sits above this package
+    if not any(creature_attack_eligible(state, p) for p in state.battlefield):
+        on_complete(state)
+        return
+    begin_resolution(state, "declare_attackers", on_complete)
 
 
 def begin_declare_blockers(state, on_complete):

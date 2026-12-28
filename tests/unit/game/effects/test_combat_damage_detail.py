@@ -5,7 +5,7 @@ combat cases (attack eligibility, trample spill, lifelink, menace, goad, The
 Initiative, gang-block splits) live in test_combat.py."""
 from game import registry
 from game.cards import CardDef, CardType, EffectId
-from game.effects.combat import blocker_lethal_capacities, combat_damage_step, declare_attacker, declare_attackers_step
+from game.effects.combat import blocker_lethal_capacities, combat_damage_step, declare_attacker
 from game.effects.state_based import check_state_based_actions, destroy_permanent
 from game.resolution import assign_combat_damage_options, begin_assign_combat_damage, execute_assign_combat_damage_option
 from game.state import GameState, Permanent, PlayerState
@@ -32,7 +32,6 @@ def test_deathtouch_attacker_kills_a_larger_blocker_through_combat_damage_step()
         state.players[0].battlefield = [assassin]
         state.players[1].battlefield = [giant]
 
-        declare_attackers_step(state)
         declare_attacker(state, assassin)
         state.blocked_by[assassin] = [giant]
         combat_damage_step(state)
@@ -60,7 +59,6 @@ def test_deathtouch_trample_default_split_assigns_one_per_blocker():
         state.players[0].battlefield = [killer]
         state.players[1].battlefield = [wall]
 
-        declare_attackers_step(state)
         declare_attacker(state, killer)
         state.blocked_by[killer] = [wall]
         combat_damage_step(state)
@@ -84,7 +82,6 @@ def test_multi_blocker_split_caps_each_blocker_at_lethal_and_spares_the_rest_onl
     state.players[0].battlefield = [attacker]
     state.players[1].battlefield = [b1, b2]
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [b1, b2]
 
@@ -124,7 +121,6 @@ def test_multi_blocker_trample_spills_to_player_automatically_once_every_blocker
         state.players[0].battlefield = [trampler]
         state.players[1].battlefield = [b1, b2]
 
-        declare_attackers_step(state)
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [b1, b2]
 
@@ -168,7 +164,6 @@ def test_multi_blocker_non_trample_excess_piles_onto_last_blocker_when_all_are_c
     state.players[0].battlefield = [attacker]
     state.players[1].battlefield = [b1, b2]
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [b1, b2]
 
@@ -204,7 +199,6 @@ def test_trample_blocker_departing_after_split_recorded_spills_its_share_to_play
         state.players[0].battlefield = [trampler]
         state.players[1].battlefield = [b1, b2]
 
-        declare_attackers_step(state)
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [b1, b2]
 
@@ -243,7 +237,6 @@ def test_non_trample_blocker_departing_after_split_recorded_does_not_spill():
     state.players[0].battlefield = [attacker]
     state.players[1].battlefield = [c1, c2]
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [c1, c2]
 
@@ -279,7 +272,6 @@ def test_lethal_calculation_uses_aura_modified_toughness():
         state.players[0].battlefield = [trampler]
         state.players[1].battlefield = [blocker, cloak]
 
-        declare_attackers_step(state)
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [blocker]
         combat_damage_step(state)
@@ -308,7 +300,6 @@ def test_first_strike_blocker_kills_attacker_before_it_deals_damage():
         state.players[0].battlefield = [attacker]
         state.players[1].battlefield = [fs_blocker]
 
-        declare_attackers_step(state)
         declare_attacker(state, attacker)
         state.blocked_by[attacker] = [fs_blocker]
         combat_damage_step(state)

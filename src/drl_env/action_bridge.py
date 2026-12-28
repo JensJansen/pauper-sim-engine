@@ -56,7 +56,7 @@ def build_fixed_action_table(decklist, token_card_defs=(), extra_choosable_names
     Filter mana abilities, Cast, Activate, Forestcycle/Cycle, Pass, "Choose:
     X" by-name resolution picks, Spend from pool, Keep/Dispose, the Decline/
     Target/Enter room/Mode/X/Delve/Produce decision buttons, and "Done
-    blocking". The rows addressed by pointer instead -- "Choose target:",
+    attacking" / "Done blocking". The rows addressed by pointer instead -- "Choose target:",
     "Attack:", "Assign Blocker:" and "Choose opponent's:" -- are dropped
     (_TARGETING_PREFIXES). There are no mulligan rows (the MulliganNet owns
     every pregame decision) and no "Abandon payment" (there is no undo).
@@ -108,8 +108,7 @@ def pointer_legal_mask(state, identities_row):
     pending = state.pending_resolution
     mask = [False] * len(identities_row)
 
-    if (state.phase is game.turn.Phase.DECLARE_ATTACKERS and state.active_idx == state.turn_player_idx
-            and pending is None):
+    if pending is not None and pending["kind"] == "declare_attackers":
         for i, p in enumerate(identities_row):
             if p is not None and p in state.battlefield and game.creature_attack_eligible(state, p):
                 mask[i] = True
@@ -196,10 +195,10 @@ def any_pointer_legal(state):
         return mana_sub["stage"] in _POINTER_MANA_STAGES
     pending = state.pending_resolution
     if pending is None:
-        return state.phase is game.turn.Phase.DECLARE_ATTACKERS and state.active_idx == state.turn_player_idx
+        return False
     return pending["kind"] in (
-        "declare_blockers", "choose_permanent", "choose_opponent_permanent", "assign_combat_damage",
-        "choose_any_target", "choose_graveyard_card", "choose_cast_copy", "choose_stack_target",
+        "declare_attackers", "declare_blockers", "choose_permanent", "choose_opponent_permanent",
+        "assign_combat_damage", "choose_any_target", "choose_graveyard_card", "choose_cast_copy", "choose_stack_target",
     )
 
 
@@ -213,12 +212,10 @@ def pointer_kind(state):
         return "mana_subdecision" if mana_sub["stage"] in _POINTER_MANA_STAGES else None
     pending = state.pending_resolution
     if pending is None:
-        if state.phase is game.turn.Phase.DECLARE_ATTACKERS and state.active_idx == state.turn_player_idx:
-            return "declare_attackers"
         return None
     if pending["kind"] in (
-        "declare_blockers", "choose_permanent", "choose_opponent_permanent", "assign_combat_damage",
-        "choose_any_target",
+        "declare_attackers", "declare_blockers", "choose_permanent", "choose_opponent_permanent",
+        "assign_combat_damage", "choose_any_target",
     ) or pending["kind"] in _ID_MATCHED_KINDS:
         return pending["kind"]
     return None
@@ -243,6 +240,8 @@ def execute_pointer_choice(state, chosen):
         return getattr(game, _ID_MATCHED_KINDS[pending["kind"]][1])(state, chosen)
     name, slot = chosen.card_def.name, chosen.slot
     if pending is None:
+        raise ValueError("execute_pointer_choice: no pointer category applies with nothing pending")
+    if pending["kind"] == "declare_attackers":
         return drl_env._attack_execute(name, slot)(state)
     if pending["kind"] == "declare_blockers":
         return drl_env._assign_blocker_execute(name, slot)(state)

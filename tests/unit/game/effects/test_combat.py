@@ -10,7 +10,6 @@ from game.effects.combat import (
     combat_damage_step,
     creature_attack_eligible,
     declare_attacker,
-    declare_attackers_step,
     enforce_menace,
     has_unfulfilled_goad,
     menace_block_incomplete,
@@ -36,8 +35,7 @@ def test_creature_attack_eligibility_and_damage():
     defender.summoning_sick = False
     state.battlefield = [attacker, sick, already_tapped, vanilla, not_a_creature, defender]
 
-    declare_attackers_step(state)
-    assert state.attackers == []  # phase-entry reset -- a fresh combat starts with no attackers declared
+    assert state.attackers == []  # a fresh combat starts with no attackers declared
     assert creature_attack_eligible(state, attacker)
     assert creature_attack_eligible(state, vanilla)  # 0 power still eligible, same as a real 0-power creature
     assert not creature_attack_eligible(state, sick)
@@ -50,7 +48,7 @@ def test_creature_attack_eligibility_and_damage():
     assert not vanilla.tapped and vanilla not in state.attackers  # partial declaration -- vanilla deliberately left back
     combat_damage_step(state)
     assert state.players[1].life_total == 17  # 20 - the lone eligible attacker's power (3)
-    assert state.attackers == []
+    assert state.attackers == []  # toughness 0: dead at the state-based check (704.5f), so out of combat (506.4)
     assert state.turn_won is None
 
 
@@ -69,7 +67,6 @@ def test_haste_registry_spec(spec):
         hasty = Permanent(CardDef("Hasty", CardType.CREATURE, None, EffectId.FILLER, power=2))
         assert hasty.summoning_sick
         state.battlefield = [hasty]
-        declare_attackers_step(state)
         assert creature_attack_eligible(state, hasty)
         declare_attacker(state, hasty)
         combat_damage_step(state)
@@ -85,7 +82,6 @@ def test_vigilance_no_tap_and_no_redeclare():
     ordinary = Permanent(CardDef("Ordinary Attacker", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=1))
     ordinary.summoning_sick = False
     state.battlefield = [vigilant, ordinary]
-    declare_attackers_step(state)
     declare_attacker(state, vigilant)
     declare_attacker(state, ordinary)
     assert not vigilant.tapped and vigilant in state.attackers
@@ -116,7 +112,6 @@ def test_trample_spills_excess_to_defending_player():
         state.players[0].battlefield = [trampler, rancor_on_trampler]
         state.players[1].battlefield = [weak_blocker]
 
-        declare_attackers_step(state)
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [weak_blocker]
         combat_damage_step(state)
@@ -146,7 +141,6 @@ def test_trample_all_through_when_every_blocker_already_gone():
         state.players[0].battlefield = [trampler, rancor_on_trampler]
         # gone_blocker deliberately not on any battlefield -- already dead by combat damage
 
-        declare_attackers_step(state)
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [gone_blocker]
         combat_damage_step(state)
@@ -174,7 +168,6 @@ def test_first_strike_kills_before_blocker_deals_damage():
         state.players[0].battlefield = [fs_attacker, cartouche_on_attacker]
         state.players[1].battlefield = [lethal_blocker]
 
-        declare_attackers_step(state)
         declare_attacker(state, fs_attacker)
         state.blocked_by[fs_attacker] = [lethal_blocker]
         combat_damage_step(state)
@@ -205,7 +198,6 @@ def test_lifelink_unblocked_attacker():
         cloak.flags["enchanting"] = lifelinker
         state.players[0].battlefield = [lifelinker, cloak]
 
-        declare_attackers_step(state)
         declare_attacker(state, lifelinker)
         combat_damage_step(state)  # unblocked
 
@@ -235,7 +227,6 @@ def test_lifelink_stacking_two_cloaks():
         cloak_b.flags["enchanting"] = double_cloaked
         state.players[0].battlefield = [double_cloaked, cloak_a, cloak_b]
 
-        declare_attackers_step(state)
         declare_attacker(state, double_cloaked)
         combat_damage_step(state)  # unblocked
 
@@ -263,7 +254,6 @@ def test_lifelink_blocked_trample_gains_full_effective_power():
         state.players[0].battlefield = [lifelinker2, cloak2]
         state.players[1].battlefield = [blocker]
 
-        declare_attackers_step(state)
         declare_attacker(state, lifelinker2)
         state.blocked_by[lifelinker2] = [blocker]
         combat_damage_step(state)
@@ -291,7 +281,6 @@ def test_lifelink_on_blocking_creature_credits_defender():
         state.players[0].battlefield = [attacker3]
         state.players[1].battlefield = [blocker_lifelinker, cloak3]
 
-        declare_attackers_step(state)
         declare_attacker(state, attacker3)
         state.blocked_by[attacker3] = [blocker_lifelinker]
         combat_damage_step(state)
@@ -320,7 +309,6 @@ def test_gang_blocking_damage_split():
             registry.CARD_DEFS[_p.card_def.name] = _p.card_def
         gang_state.players[0].battlefield = [gb_atk]
         gang_state.players[1].battlefield = [gb_b1, gb_b2]
-        declare_attackers_step(gang_state)
         declare_attacker(gang_state, gb_atk)
         gang_state.blocked_by[gb_atk] = [gb_b1, gb_b2]
         gb_atk.flags["combat_damage_split"] = ({gb_b1: 2, gb_b2: 1}, 0)  # attacker's own arbitrary choice
@@ -396,7 +384,6 @@ def test_goad_forces_declaration_and_excludes_non_turn_player():
     goaded.summoning_sick = False
     goaded.flags["goaded_by"] = 1
     state.players[0].battlefield = [goaded]
-    declare_attackers_step(state)
     assert has_unfulfilled_goad(state)  # able + undeclared -> must attack
     declare_attacker(state, goaded)
     assert not has_unfulfilled_goad(state)  # now declared -> satisfied
@@ -490,7 +477,6 @@ def test_free_damage_assignment_skips_blockers_that_already_left():
         alive, dead = blocker("Alive"), blocker("Dead")
         state.players[1].battlefield = [alive]  # `dead` deliberately on NO battlefield
 
-        declare_attackers_step(state)
         declare_attacker(state, attacker)
         state.blocked_by[attacker] = [alive, dead]
 
@@ -522,7 +508,6 @@ def test_blocked_attacker_without_trample_deals_nothing_when_its_blocker_is_gone
     gone_blocker = Permanent(CardDef("Gone Blocker", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=2))
     state.players[0].battlefield = [attacker]  # blocker deliberately on no battlefield -- already dead
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [gone_blocker]
     combat_damage_step(state)
@@ -545,7 +530,6 @@ def test_attacker_removed_after_blocks_deals_and_takes_no_damage():
     state.players[0].battlefield = [attacker]
     state.players[1].battlefield = [blocker]
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [blocker]
 
@@ -570,7 +554,6 @@ def test_multi_blocker_damage_splits_over_living_blockers_only():
     state.players[0].battlefield = [attacker]
     state.players[1].battlefield = [live_blocker]  # dead_blocker deliberately absent
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [dead_blocker, live_blocker]
     combat_damage_step(state)
@@ -599,7 +582,6 @@ def test_menace_attacker_legally_blocked_stays_blocked_when_one_blocker_dies():
         state.players[0].battlefield = [menacer]
         state.players[1].battlefield = [b1, b2]
 
-        declare_attackers_step(state)
         declare_attacker(state, menacer)
         state.blocked_by[menacer] = [b1, b2]
         enforce_menace(state)  # runs here, while the block is still legal
@@ -626,7 +608,6 @@ def test_sacrificed_attacker_is_removed_from_combat():
     attacker.summoning_sick = False
     state.players[0].battlefield = [attacker]
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     assert attacker in state.attackers
 
@@ -648,7 +629,6 @@ def test_attacker_killed_by_state_based_actions_is_removed_from_combat():
     survivor.summoning_sick = False
     state.players[0].battlefield = [attacker, survivor]
 
-    declare_attackers_step(state)
     declare_attacker(state, attacker)
     declare_attacker(state, survivor)
 

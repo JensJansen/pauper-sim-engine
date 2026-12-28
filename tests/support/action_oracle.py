@@ -13,7 +13,7 @@ What is deliberately independent
 
 What is shared with the engine (listed so nobody mistakes the oracle for more than it is)
   * per-card DATA read from the registry (costs, speeds, `extra_legal`/`legal` predicates, cost-reduction lambdas);
-  * game.effects.stats.has_haste, game.has_unfulfilled_goad, and the pending-kind option functions used for "Choose: X";
+  * game.effects.stats.has_haste and the pending-kind option functions used for "Choose: X";
   * the label strings themselves.
 
 Judged families (COVERED): pass, lands, casts, graveyard/exile casts, plots, activations, cycling, taps, pool spending, the
@@ -99,7 +99,7 @@ def family(label, extra_tap_names=()):
         return "cast_button"
     if label.startswith("Choose: "):
         return "choose_name"
-    if label in ("Done blocking", "Assign combat damage to opponent"):
+    if label in ("Done attacking", "Done blocking", "Assign combat damage to opponent"):
         return "combat_button"  # judged by the combat suite (A6), not here
     return "decision"
 
@@ -351,8 +351,7 @@ def _oracle_labels(state):
     if pend is not None:
         return out | _pending_labels(state, me, pend)  # everything below is a top-level action: legal only with nothing pending
 
-    if not (state.phase is game.turn.Phase.DECLARE_ATTACKERS and game.has_unfulfilled_goad(state)):
-        out.add("Pass")
+    out.add("Pass")  # nothing pending: always (goad binds the declaration of attackers, a pending decision of its own)
 
     # --- lands ------------------------------------------------------------------------------------------------------
     if timing_ok(state, game.turn.Speed.SORCERY) and state.lands_played_this_turn == 0:

@@ -37,9 +37,6 @@ Authorized deviations the oracle follows are listed in `support/action_oracle.AU
 own main phase, D-75; the strand rule, D-77, owner-accepted 2026-11-12; no-undo blocking, D-76). It also mirrors one
 unauthorized deviation, listed in `ASSUMPTIONS`: Saruli excluded from supply (D-82), which it has no real-rule model for yet.
 
-**Observed, not a finding:** the engine has no beginning-of-combat step, so a goaded creature can be tapped by its own
-ability before attackers are declared (real Magic allows that in the beginning-of-combat step).
-
 **Cost.** ~6 min (corpus ~1 min, cached under `tests/.cache/`, key = all of `src/` + decklists + corpus/oracle code;
 A1 ~35 s; A3 ~1 min; A5 see below; A6 ~20 s). Knobs: `ACTION_CORPUS_GAMES`, `ACTION_CORPUS_NOCACHE`, `ACTION_PURITY_EVERY`,
 `ACTION_FORK_EVERY`.

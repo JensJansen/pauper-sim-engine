@@ -185,7 +185,7 @@ def test_declare_blockers_gen_flips_active_idx_to_defender_and_restores():
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.players[0].battlefield = [bear]
     state.players[1].battlefield = [grizzly]
-    state.players[0].attackers = [bear]  # declared, bypassing declare_attackers_step itself
+    state.players[0].attackers = [bear]  # declared, bypassing the declare attackers step itself
     state.active_idx = 0  # the attacker's own turn, before the consult ever starts
 
     active_idx_during_consult = []
@@ -383,9 +383,12 @@ def test_rule_500_4_mana_pool_clears_at_every_phase_boundary():
     run_turn(state, _mana_clear_policy, combat_enabled=True)
     by_phase = {phase: (p0, p1) for phase, p0, p1 in mana_pool_log}
     assert by_phase[Phase.MAIN1] == ({}, {})  # nothing floated yet
-    assert by_phase[Phase.DECLARE_ATTACKERS] == ({}, {})  # MAIN1's float (both players') cleared crossing into combat
-    assert by_phase[Phase.DECLARE_BLOCKERS][0] == {}  # DECLARE_ATTACKERS' float is gone too -- 500.4 applies between combat steps
-    assert by_phase[Phase.COMBAT_DAMAGE][0] == {}
+    assert by_phase[Phase.BEGINNING_OF_COMBAT] == ({}, {})  # MAIN1's float (both players') cleared crossing into combat
+    assert by_phase[Phase.DECLARE_ATTACKERS] == ({}, {})
+    # No creature attacked, so the declare blockers and combat damage steps are skipped (508.8); DECLARE_ATTACKERS'
+    # float is gone at the end of combat step -- 500.4 applies between combat steps
+    assert Phase.DECLARE_BLOCKERS not in by_phase and Phase.COMBAT_DAMAGE not in by_phase
+    assert by_phase[Phase.END_OF_COMBAT][0] == {}
     assert by_phase[Phase.MAIN2] == ({}, {})
     assert floated_at == {"main1", "declare_attackers"}  # both floats actually happened
     # player 0 lost MAIN1 R + DECLARE_ATTACKERS R (two clears) -> 2; player 1 lost only its MAIN1 W -> 1.

@@ -14,11 +14,7 @@ from ._actions_common import _GATE_NO_PENDING
 
 
 def _pass_legal(state):
-    if state.pending_resolution is not None:
-        return False
-    # Goad: a goaded creature that can attack must be declared before Pass ends
-    # declare-attackers.
-    return not (state.phase is game.turn.Phase.DECLARE_ATTACKERS and game.has_unfulfilled_goad(state))
+    return state.pending_resolution is None  # goad binds the declaration of attackers, its "Done attacking"
 
 
 _pass_legal._pending_gate = _GATE_NO_PENDING

@@ -306,6 +306,19 @@ class Game:
         self.state.phase = phase
         self._start_round()
 
+    def play_turn(self):
+        """Begin the active seat's next turn in the engine's own turn loop (game.turn._run_turn_gen, combat on), from
+        its untap step; returns at its first decision. do/pick/pass_ then answer the turn's decisions in order, and
+        round_over is True once the turn has ended."""
+        from game.turn import _run_turn_gen
+        self._start_step(lambda s: _run_turn_gen(s, combat_enabled=True))
+
+    def declare_attackers(self):
+        """The turn player declares attackers through the engine's own step (game.turn._declare_attackers_gen);
+        returns at its first decision, or once it's over."""
+        from game.turn import _declare_attackers_gen
+        self._start_step(_declare_attackers_gen)
+
     def declare_blockers(self):
         """With the turn player's `attackers` set, the other player declares blockers through the engine's own step
         (game.turn._declare_blockers_gen); returns at its first decision, or once the step is over."""

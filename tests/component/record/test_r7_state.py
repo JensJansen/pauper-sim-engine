@@ -135,7 +135,6 @@ def test_combat_attack_block_damage_and_life():
     st = board(S.seat(bf=["Kitchen Imp", "Guttersnipe"]), S.seat(bf=["Llanowar Elves"]))
     st.phase = Phase.DECLARE_ATTACKERS
     imp, snipe = st.players[0].battlefield
-    CB.declare_attackers_step(st)
     CB.declare_attacker(st, imp)
     CB.declare_attacker(st, snipe)
     st.active_idx = 1

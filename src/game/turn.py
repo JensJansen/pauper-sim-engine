@@ -4,12 +4,13 @@ where both players get a chance to act or respond -- except Untap (never
 any priority) and Cleanup (priority only if something triggers)."""
 
 import enum
+from functools import partial
 
 from . import registry
 from .effects.shared import set_tapped
 from .effects.combat import (
     attackers_needing_damage_assignment, blocker_lethal_capacities, combat_damage_step, creature_block_eligible,
-    end_combat, enforce_menace, menace_block_incomplete,
+    end_combat, enforce_menace, first_strike_combatants, menace_block_incomplete,
 )
 from .effects.stack import finish_resolution, resolve_top_of_stack
 from .effects.state_based import check_state_based_actions, cleanup_step
@@ -30,8 +31,10 @@ class Phase(enum.Enum):
     Speed.SORCERY is legal only during MAIN1/MAIN2 of your own turn. The
     combat phase is its five steps (506.1): BEGINNING_OF_COMBAT and
     END_OF_COMBAT have no turn-based action, only a priority round (507,
-    511); with no attackers declared, DECLARE_BLOCKERS and COMBAT_DAMAGE are
-    skipped (508.8). END's effect (cleanup_step) is real, not a
+    511); FIRST_STRIKE_DAMAGE, the first of two combat damage steps, comes
+    only when an attacking or blocking creature has first strike (510.4);
+    with no attackers declared, DECLARE_BLOCKERS and both combat damage
+    steps are skipped (508.8). END's effect (cleanup_step) is real, not a
     placeholder."""
     UNTAP = "untap"
     UPKEEP = "upkeep"
@@ -40,6 +43,7 @@ class Phase(enum.Enum):
     BEGINNING_OF_COMBAT = "beginning_of_combat"
     DECLARE_ATTACKERS = "declare_attackers"
     DECLARE_BLOCKERS = "declare_blockers"
+    FIRST_STRIKE_DAMAGE = "first_strike_damage"
     COMBAT_DAMAGE = "combat_damage"
     END_OF_COMBAT = "end_of_combat"
     MAIN2 = "main2"
@@ -262,6 +266,7 @@ _PHASE_AUTO_EFFECTS = {
     Phase.UNTAP: untap_step,
     Phase.UPKEEP: upkeep_step,
     Phase.DRAW: draw_step,
+    Phase.FIRST_STRIKE_DAMAGE: partial(combat_damage_step, first_strike=True),
     Phase.COMBAT_DAMAGE: combat_damage_step,
     # Phase.END has no entry -- cleanup_step runs explicitly, mid its own custom handling below.
 }
@@ -529,11 +534,13 @@ def _run_turn_gen(state, combat_enabled=False):
     own handling below, and state.in_cleanup's docstring).
     Phase.DECLARE_ATTACKERS runs the turn player's declaration
     (_declare_attackers_gen) and Phase.DECLARE_BLOCKERS the defender's
-    (_declare_blockers_gen), each before its own priority round. With no
-    attacker declared, DECLARE_BLOCKERS and COMBAT_DAMAGE are skipped
+    (_declare_blockers_gen), each before its own priority round.
+    FIRST_STRIKE_DAMAGE is skipped unless an attacking or blocking creature
+    has first strike as combat damage begins (510.4), and with no attacker
+    declared, DECLARE_BLOCKERS and both combat damage steps are skipped
     (508.8): not begun, so no phase event, mana emptying or priority
-    (500.11). Every creature is removed from combat as END_OF_COMBAT
-    ends (511.3).
+    (500.11). Every creature is removed from combat as END_OF_COMBAT ends
+    (511.3).
 
     Every yield uses the same protocol: the caller sends back None
     ("pass") or a zero-arg callable via gen.send(...). This generator is
@@ -554,8 +561,10 @@ def _run_turn_gen(state, combat_enabled=False):
         phases = FULL_PHASES if combat_enabled else MINIMAL_PHASES
         attacked = False  # 508.8: a creature was declared as an attacker this combat
         for phase in phases:
-            if phase in (Phase.DECLARE_BLOCKERS, Phase.COMBAT_DAMAGE) and not attacked:
+            if phase in (Phase.DECLARE_BLOCKERS, Phase.FIRST_STRIKE_DAMAGE, Phase.COMBAT_DAMAGE) and not attacked:
                 continue
+            if phase is Phase.FIRST_STRIKE_DAMAGE and not first_strike_combatants(state):
+                continue  # 510.4: one combat damage step only
             from_phase = state.phase
             # Rule 500.4: unused mana empties at every step/phase boundary,
             # for both players. Logged BEFORE state.phase advances, tagged

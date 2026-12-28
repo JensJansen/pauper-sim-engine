@@ -57,22 +57,23 @@ Self-contained, no ML dependency.
 
 - **Turn structure & priority.** Full phase sequence (untap, upkeep, draw,
   main1, beginning of combat, declare-attackers, declare-blockers,
-  combat-damage, end of combat, main2, end) with real priority rounds. The
-  declarations of attackers and blockers are turn-based actions made before
-  their step's priority (508.1, 509.1); with no attacker declared, the
-  declare-blockers and combat-damage steps are skipped (508.8), and every
-  creature leaves combat as the end of combat step ends (511.3).
+  first-strike damage, combat-damage, end of combat, main2, end) with real
+  priority rounds. The declarations of attackers and blockers are
+  turn-based actions made before their step's priority (508.1, 509.1); the
+  first-strike damage step comes only when an attacking or blocking
+  creature has first strike (510.4); with no attacker declared, the
+  declare-blockers and both combat damage steps are skipped (508.8), and
+  every creature leaves combat as the end of combat step ends (511.3).
 - **The stack & triggers.** Spells/abilities go on the stack and resolve;
   triggers queue and get promoted to the stack. State-based actions are
   checked, and triggers put on the stack, only when a player would receive
   priority (704.3, 603.3): never partway through a resolution (D-85) or a
-  mana ability (D-87). The one exception is the single combat damage step's
-  check between first-strike and regular damage (D-88, below).
+  mana ability (D-87).
 - **Combat.** Attackers/blockers, summoning sickness, per-permanent
-  identity, gang-blocking, menace, a first-strike sub-step (inside one
-  combat damage step, not two: D-88, unauthorized), and removal from
-  combat (506.4); a blocked creature stays blocked even if every blocker
-  dies (509.1h).
+  identity, gang-blocking, menace, first strike (its own combat damage
+  step, with its triggers and priority, 510.4), and removal from combat
+  (506.4); a blocked creature stays blocked even if every blocker dies
+  (509.1h).
 - **Mana — cast then pay (CR 601.2).** See below.
 - **Card mechanics.** Madness, plot, flashback, auras/bestow, scry/surveil,
   fetch/search, initiative/Undercity, mulligans, token generation (Blood,

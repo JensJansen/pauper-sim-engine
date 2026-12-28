@@ -1,6 +1,6 @@
 """Combat-damage detail: deathtouch through combat, the attacker's free
 damage split, Aura-modified lethal calculation, and the first-strike
-sub-step in the direction test_combat.py does not already cover. The broad
+combat damage step in the direction test_combat.py does not already cover. The broad
 combat cases (attack eligibility, trample spill, lifelink, menace, goad, The
 Initiative, gang-block splits) live in test_combat.py."""
 from game import registry
@@ -290,7 +290,7 @@ def test_lethal_calculation_uses_aura_modified_toughness():
 def test_first_strike_blocker_kills_attacker_before_it_deals_damage():
     # test_combat.py covers a first-striking attacker; this is a
     # first-striking blocker that kills the attacker outright, so the SBA
-    # check between sub-steps removes it before its regular damage step
+    # check ending the first-strike step removes it before the regular step
     original = _with_filler_keywords({"first_strike"})
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -302,9 +302,10 @@ def test_first_strike_blocker_kills_attacker_before_it_deals_damage():
 
         declare_attacker(state, attacker)
         state.blocked_by[attacker] = [fs_blocker]
-        combat_damage_step(state)
+        combat_damage_step(state, first_strike=True)  # 510.4: the first-strike combat damage step
+        combat_damage_step(state)  # then the regular one
 
-        assert attacker not in state.players[0].battlefield, "killed in the first-strike sub-step"
+        assert attacker not in state.players[0].battlefield, "killed in the first-strike combat damage step"
         assert fs_blocker.damage_marked == 0, "a dead attacker never deals its regular combat damage"
         assert state.players[1].life_total == 20
     finally:

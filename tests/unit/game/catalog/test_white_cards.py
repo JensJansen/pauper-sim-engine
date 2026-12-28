@@ -149,9 +149,10 @@ def test_ethereal_armor_first_strike_kills_before_blocker_deals_damage():
 
         declare_attacker(state, fs_attacker)
         state.blocked_by[fs_attacker] = [lethal_blocker]
-        combat_damage_step(state)
+        combat_damage_step(state, first_strike=True)  # 510.4: the first-strike combat damage step
+        combat_damage_step(state)  # then the regular one
 
-        # Effective power 3 >= blocker's toughness 3: dies in the first-strike sub-step.
+        # Effective power 3 >= blocker's toughness 3: dies in the first-strike combat damage step.
         assert lethal_blocker not in state.players[1].battlefield
         assert fs_attacker in state.players[0].battlefield and fs_attacker.damage_marked == 0
     finally:

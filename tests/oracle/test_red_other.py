@@ -601,17 +601,18 @@ def test_reckless_lackey_castable_and_not():
     assert not Game(me=seat(bf=["Island"], hand=["Reckless Lackey"])).can("Cast Reckless Lackey")
 
 
-@XF("D-88")
 def test_first_strike_damage_comes_in_its_own_combat_damage_step():
-    """D-88, an unauthorized deviation (REPORT.md). With a first striker in combat the phase has two combat damage
-    steps (510.4): in the first only first strikers deal combat damage, unblocked ones too, and the step ends with
-    state-based actions, triggers and priority (510.3) before the second, where the rest deal theirs. Reckless Lackey
-    (1/2, first strike) and Guttersnipe (2/2) attack unblocked: when the first priority of the combat damage comes,
-    only the Lackey's 1 has been dealt. The engine deals both in one step. Fails by design."""
+    """With a first striker in combat the phase has two combat damage steps (510.4): in the first only first strikers
+    deal combat damage, unblocked ones too, and the step ends with state-based actions, triggers and priority (510.3)
+    before the second, where the rest deal theirs. Reckless Lackey (1/2, first strike) and Guttersnipe (2/2) attack
+    unblocked: when the first-strike step's priority comes, only the Lackey's 1 has been dealt. D-88, fixed in the
+    deviation batch (2026-12-28)."""
     g = Game(me=seat(bf=["Reckless Lackey", "Guttersnipe"]))
     g.me.attackers = [g.perm("Reckless Lackey"), g.perm("Guttersnipe")]
-    g.enter_phase(Phase.COMBAT_DAMAGE)  # its combat damage, then a priority round
-    assert g.pending is None and g.opp.life_total == 19, "D-88: only the first striker has dealt its damage"
+    g.enter_phase(Phase.FIRST_STRIKE_DAMAGE)  # its combat damage, then a priority round
+    assert g.pending is None and g.opp.life_total == 19
+    g.enter_phase(Phase.COMBAT_DAMAGE)
+    assert g.opp.life_total == 17
 
 
 # ---------------------------------------------------------------- Voldaren Epicure

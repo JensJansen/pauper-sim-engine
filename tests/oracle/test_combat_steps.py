@@ -97,3 +97,75 @@ def test_attackers_are_declared_before_priority_and_never_after_it():
     g.resolve()
     assert g.state.phase is Phase.DECLARE_ATTACKERS and g.state.active_idx == 0 and g.me.life_total == 17
     assert g.targets() == [] and not [lab for lab in g.labels() if lab.startswith("Attack: ")] and g.me.attackers == [snipe]
+
+
+def _attack_with(g, *names):
+    _to(g, Phase.DECLARE_ATTACKERS)
+    for name in names:
+        g.pick(g.perm(name))
+    g.do("Done attacking")
+
+
+def test_without_a_first_striker_there_is_one_combat_damage_step():
+    """510.4: the first-strike combat damage step comes only if an attacking or blocking creature has first strike as
+    combat damage begins. Guttersnipe attacks alone: the declare blockers step is followed by the one combat damage
+    step."""
+    g = Game(me=seat(bf=["Guttersnipe"]))
+    seen = []
+    g.play_turn()
+    _attack_with(g, "Guttersnipe")
+    _to(g, Phase.END_OF_COMBAT, seen)
+    assert seen == [Phase.DECLARE_ATTACKERS, Phase.DECLARE_BLOCKERS, Phase.COMBAT_DAMAGE] and g.opp.life_total == 18
+
+
+def test_a_bolt_between_the_two_combat_damage_steps_kills_the_regular_attacker():
+    """510.4 and 510.3: with a first striker in combat there are two combat damage steps, and the first ends with
+    priority. Reckless Lackey (first strike) and Guttersnipe attack unblocked: the Lackey's 1 is dealt first, and a
+    Lightning Bolt cast then kills Guttersnipe before the second step, where it would have dealt its 2 (D-88)."""
+    g = Game(me=seat(bf=["Reckless Lackey", "Guttersnipe"]), opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))
+    seen = []
+    g.play_turn()
+    _attack_with(g, "Reckless Lackey", "Guttersnipe")
+    _to(g, Phase.FIRST_STRIKE_DAMAGE, seen)
+    assert g.opp.life_total == 19
+    g.pass_()  # to the opponent
+    g.cast("Cast Lightning Bolt", g.perm("Guttersnipe"))
+    g.resolve()
+    assert g.perm("Guttersnipe") is None and g.state.phase is Phase.FIRST_STRIKE_DAMAGE
+    _to(g, Phase.END_OF_COMBAT, seen)
+    assert g.opp.life_total == 19 and Phase.COMBAT_DAMAGE in seen
+
+
+def test_armadillo_cloak_triggers_and_resolves_between_the_two_combat_damage_steps():
+    """510.3: each combat damage step ends with triggers put on the stack and priority. Armadillo Cloak's "whenever
+    enchanted creature deals damage, you gain that much life" on a first-striking Reckless Lackey resolves in the
+    first-strike step, before Guttersnipe deals its damage in the second (D-88)."""
+    g = Game(me=seat(bf=["Reckless Lackey", ("Armadillo Cloak", {"aura_on": (0, 0)}), "Guttersnipe"]))
+    g.play_turn()
+    _attack_with(g, "Reckless Lackey", "Guttersnipe")
+    _to(g, Phase.FIRST_STRIKE_DAMAGE)
+    assert g.opp.life_total == 17 and g.me.life_total == 20 and len(g.state.stack) == 1  # the Cloak's trigger
+    g.resolve()
+    assert g.state.phase is Phase.FIRST_STRIKE_DAMAGE and g.me.life_total == 23 and g.opp.life_total == 17
+    _to(g, Phase.COMBAT_DAMAGE)
+    assert g.opp.life_total == 15
+
+
+def test_a_blocking_first_striker_kills_its_attacker_before_it_deals_damage():
+    """510.4: a blocker with first strike deals its damage in the first combat damage step; an attacker it kills is
+    gone before the second, so it never deals its own. The opponent's Llanowar Elves wear Cartouche of Solidarity
+    (+1/+1, first strike) and block my Guttersnipe (2/2)."""
+    g = Game(me=seat(bf=["Guttersnipe"]), opp=seat(bf=["Llanowar Elves", ("Cartouche of Solidarity", {"aura_on": (1, 0)})]))
+    seen = []
+    g.play_turn()
+    _attack_with(g, "Guttersnipe")
+    snipe = g.perm("Guttersnipe")
+    _to(g, Phase.DECLARE_BLOCKERS, seen)
+    g.do("Assign Blocker: Llanowar Elves (slot 1)")
+    g.pick(snipe)
+    g.do("Done blocking")
+    elves = g.opp_perm("Llanowar Elves")
+    _to(g, Phase.END_OF_COMBAT, seen)
+    assert g.perm("Guttersnipe") is None and elves.damage_marked == 0 and g.opp.life_total == 20
+    assert seen[seen.index(Phase.DECLARE_BLOCKERS):] == [Phase.DECLARE_BLOCKERS, Phase.FIRST_STRIKE_DAMAGE,
+                                                         Phase.COMBAT_DAMAGE]

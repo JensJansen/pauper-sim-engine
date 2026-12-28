@@ -110,10 +110,25 @@ def declare_attacker(state, permanent):
 
 def end_combat(state):
     """511.3: as the end of combat step ends, every creature is removed
-    from combat -- no attackers and no blocks are left, for either player."""
+    from combat -- no attackers and no blocks are left, for either player,
+    and no creature is marked as having dealt first-strike damage."""
     for player in state.players:
         player.attackers = []
         player.blocked_by = {}
+        for permanent in player.battlefield:
+            permanent.flags.pop("first_strike_step", None)
+
+
+def first_strike_combatants(state):
+    """The attacking and blocking creatures with first strike (510.4) --
+    every blocking creature, including one whose attacker has left
+    combat."""
+    out = []
+    for player in state.players:
+        for p in [*player.attackers, *(b for blockers in player.blocked_by.values() for b in blockers)]:
+            if p not in out and stats.has_keyword(state, p, "first_strike"):
+                out.append(p)
+    return out
 
 
 def _is_alive(state, permanent):
@@ -132,7 +147,7 @@ def _attacker_deal_damage(state, attacker, blockers, amounts, opponent_amount, a
     controller.
 
     attacker_facts: combat_damage_step's pre-fetched {power, toughness,
-    first_strike, trample, deathtouch, lifelink} dict for this attacker,
+    trample, deathtouch, lifelink} dict for this attacker,
     avoiding a re-scan of state.players' Auras on every blocked pair."""
     # amounts[i] is damage assigned to blockers[i] -- the attacking
     # player's own free choice for a multi-blocked attacker, or
@@ -295,31 +310,38 @@ def attackers_needing_damage_assignment(state):
     return out
 
 
-def combat_damage_step(state):
-    """game.turn.Phase.COMBAT_DAMAGE. Unblocked attackers (in
-    state.attackers, not in state.blocked_by) deal their total power to
-    the opponent at once.
+def combat_damage_step(state, first_strike=False):
+    """One combat damage step (510): game.turn.Phase.FIRST_STRIKE_DAMAGE
+    (first_strike=True) or Phase.COMBAT_DAMAGE. With an attacking or
+    blocking creature that has first strike as combat damage begins, the
+    phase has two such steps (510.4): in the first only the creatures with
+    first strike assign combat damage -- marked here
+    (flags["first_strike_step"], until end_combat) -- and in the second only
+    the ones not marked, so gaining or losing first strike in between
+    changes neither (702.7c). Without one, COMBAT_DAMAGE is the only step
+    and every creature deals its damage in it.
 
-    Blocked pairs fight in up to two sub-steps: first-strikers deal, then
-    an SBA check clears the dead; then the non-first-strikers deal, if
-    both are still alive, and a second SBA check. With no first strike
-    this collapses to one simultaneous exchange. Real Magic makes the two
-    sub-steps two combat damage steps, each with its triggers and priority,
-    and an unblocked attacker deals its damage in its own one (510.4):
-    D-88, below.
+    In its step an unblocked attacker (in state.attackers, not in
+    state.blocked_by) deals its power to the defending player; a blocked
+    one deals its power among the creatures still blocking it, and each of
+    those deals its power to the attacker it blocks -- all of it at once
+    (510.2), then a state-based check (the one the step's priority round
+    would begin with).
 
     lifelink on an unblocked attacker is gained here, batched; an
     Armadillo Cloak on one triggers for its power.
 
-    Every combatant's {power, toughness, first_strike, trample, deathtouch,
-    lifelink} is fetched once up front and reused, avoiding redundant
-    per-pair Aura scans. Safe since nothing here casts or (de)attaches an
-    Aura mid-resolution."""
-    # UNAUTHORIZED DEVIATION (D-88): with a first striker in combat the phase has two combat damage steps (510.4): in
-    # the first only the first strikers deal combat damage, unblocked ones included, and in the second the rest; each
-    # step ends with state-based actions, triggers put on the stack, and priority (510.3). Here one step deals it all:
-    # every unblocked attacker's damage at once, then the blocked first strikers', an SBA check, the rest's, with no
-    # trigger or priority in between -- recorded 2026-12-26.
+    Every combatant's {power, toughness, trample, deathtouch, lifelink} is
+    fetched once up front and reused, avoiding redundant per-pair Aura
+    scans. Safe since nothing here casts or (de)attaches an Aura
+    mid-resolution."""
+    if first_strike:
+        for p in first_strike_combatants(state):
+            p.flags["first_strike_step"] = True
+
+    def deals(p):  # 510.4: in its own step only
+        return p.flags.get("first_strike_step", False) == first_strike
+
     # The Initiative: keyed on combat damage actually dealt to the
     # defending player (unblocked hits + trample overflow), tracked below
     # as damage_dealt_to_defender -- not a net life-total delta, which
@@ -331,7 +353,7 @@ def combat_damage_step(state):
     # Both halves derive from state.attackers, the one authority on what is
     # still attacking (not blocked_by.items(), which can retain a stale
     # entry after 506.4 removes an attacker from combat).
-    unblocked = [p for p in state.attackers if p not in state.blocked_by]
+    unblocked = [p for p in state.attackers if p not in state.blocked_by and deals(p)]
     groups = [(a, state.blocked_by[a]) for a in state.attackers if a in state.blocked_by]  # gang-blocking: list-valued
     all_combatants = set(state.attackers) | {b for _a, blockers in groups for b in blockers}
 
@@ -345,7 +367,6 @@ def combat_damage_step(state):
         return {
             "power": stats.permanent_power(state, permanent, enchanting_auras=auras),
             "toughness": stats.permanent_toughness(state, permanent, enchanting_auras=auras),
-            "first_strike": "first_strike" in keywords,
             "trample": "trample" in keywords,
             "deathtouch": "deathtouch" in keywords,
             "lifelink": "lifelink" in keywords,
@@ -375,35 +396,21 @@ def combat_damage_step(state):
     for p in unblocked:
         queue_damage_life_triggers(state, p, creature_facts[id(p)]["power"])
 
-    # First-strike sub-step: first-strikers on each side deal now, then an
-    # SBA check clears the dead before the regular sub-step. Gang-blocking:
-    # the attacker splits damage across its living blockers, and every
-    # blocker deals its own power back to the attacker.
+    # Gang-blocking: the attacker splits damage across its living blockers,
+    # and every blocker deals its own power back to the attacker.
     for attacker, blockers in groups:
-        if creature_facts[id(attacker)]["first_strike"]:
-            living = [b for b in blockers if _is_alive(state, b)]
-            amounts, opp = _damage_assignment_for(attacker, living, creature_facts[id(attacker)], creature_facts)
-            damage_dealt_to_defender += opp
-            _attacker_deal_damage(state, attacker, living, amounts, opp, creature_facts[id(attacker)])
-        for blocker in blockers:
-            if creature_facts[id(blocker)]["first_strike"]:
-                _blocker_deal_damage(state, blocker, attacker, creature_facts[id(blocker)])
-    state_based.check_state_based_actions(state)
-
-    for attacker, blockers in groups:
-        attacker_alive = _is_alive(state, attacker)
-        if not creature_facts[id(attacker)]["first_strike"] and attacker_alive:
-            living = [b for b in blockers if _is_alive(state, b)]  # a first-strike attacker's kills are already gone
+        living = [b for b in blockers if _is_alive(state, b)]  # a first-strike step's kills are already gone
+        if deals(attacker):
             # Unconditional even when living is empty: a non-trampler then
             # deals no damage (a no-op), but a trampler with no blockers
             # left must have its full power go through to the defending
-            # player (702.19b/510.1c), which the same blockers=[] path
-            # already produces correctly.
+            # player (702.19d), which the same blockers=[] path already
+            # produces correctly.
             amounts, opp = _damage_assignment_for(attacker, living, creature_facts[id(attacker)], creature_facts)
             damage_dealt_to_defender += opp
             _attacker_deal_damage(state, attacker, living, amounts, opp, creature_facts[id(attacker)])
-        for blocker in blockers:
-            if not creature_facts[id(blocker)]["first_strike"] and _is_alive(state, blocker) and attacker_alive:
+        for blocker in living:
+            if deals(blocker):
                 _blocker_deal_damage(state, blocker, attacker, creature_facts[id(blocker)])
     state_based.check_state_based_actions(state)
 

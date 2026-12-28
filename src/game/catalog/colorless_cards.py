@@ -10,10 +10,9 @@ clause is handled as follows:
   has_creature_type). Its "exile up to two target cards from graveyards" IS
   implemented (rooftop_percher_etb) -- targets chosen from either
   player's graveyard as the ability goes on the stack, exiling every
-  still-present target at resolution; the +3 life is gained even if
-  every chosen target has left the graveyard, where 608.2b would have the
-  ability not resolve at all (D-78, an unauthorized deviation: see that
-  function).
+  still-present target at resolution, then gaining 3 life; if every
+  chosen target has left the graveyard, the ability doesn't resolve at all
+  (608.2b), so no life either.
 - Boulderbranch Golem: Prototype ({3}{G} for a 3/3) is implemented as a
   second CardDef (BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF) offered via
   the Omen cast machinery; its ETB life gain is baked per mode (6
@@ -443,15 +442,11 @@ def maelstrom_colossus_cascade(state):
 def rooftop_percher_etb(state, permanent):
     """ETB: exile up to two target cards from graveyards. You gain 3 life.
     Up to two targets (from either player's graveyard) are chosen as the
-    ability goes on the stack; the exile fizzles per-target at resolution,
-    doing nothing only if all chosen targets have left the graveyard.
-
-    The +3 life is gained at resolution even if every chosen target has
-    left the graveyard. Real 608.2b: an ability whose targets have all
-    become illegal doesn't resolve, so none of it happens, the life gain
-    included (with no target chosen it resolves and gains 3). That is an
-    UNAUTHORIZED DEVIATION, D-78: authorized 2026-07-29; owner, 2026-12-24:
-    a rules violation, fixed in the next round of unauthorized deviations."""
+    ability goes on the stack. At resolution it exiles the targets still in
+    a graveyard, then gains 3 life, in the printed order (608.2c). If every
+    chosen target has left, the ability doesn't resolve (608.2b), so no life
+    is gained either; with no target chosen it resolves and gains 3. D-78,
+    fixed in the deviation batch (owner, 2026-12-28)."""
     percher_def = registry.CARD_DEFS["Rooftop Percher"]
     combined = [c for pl in state.players for c in pl.graveyard]  # either player's graveyard
 
@@ -459,9 +454,6 @@ def rooftop_percher_etb(state, permanent):
         captured = list(chosen)  # exact graveyard instances, locked as the ability is put on the stack
 
         def _resolve(state, card_def):
-            # UNAUTHORIZED DEVIATION (D-78): the life is gained even when every chosen target has left its
-            # graveyard, where the ability should not resolve (608.2b) -- recorded 2026-12-24.
-            gain_life(state, 3)
             survivors = [inst for inst in captured if any(inst in pl.graveyard for pl in state.players)]
             if captured and not survivors:
                 _log_target_fizzle(state, card_def, None)
@@ -475,6 +467,7 @@ def rooftop_percher_etb(state, permanent):
                 )
                 state.record_event("move", card=inst, owner=owner, from_zone="graveyard", to_zone="exile",
                                    reason="exile")
+            gain_life(state, 3)
 
         push_to_stack(state, percher_def, _resolve, reserves_hand_card=False, is_spell=False,  # ETB effect -- not a spell
                       targets=tuple(("graveyard_card", inst) for inst in captured), triggered=True, source=permanent)

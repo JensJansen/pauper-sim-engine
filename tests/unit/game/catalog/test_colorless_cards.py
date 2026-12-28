@@ -252,7 +252,7 @@ def test_rooftop_percher_etb_exiles_two_distinct_target_instances():
     resolution.execute_choose_graveyard_card_option(st, opp)  # 2nd pick -> max reached, ability's effect pushed
     assert st.pending_resolution is None and len(st.stack) == 1
     resolve_top_of_stack(st)
-    assert st.players[0].life_total == 23  # +3 (always)
+    assert st.players[0].life_total == 23  # +3
     assert b1 not in st.players[0].graveyard and b2 in st.players[0].graveyard  # b1 exiled, unpicked b2 stays
     assert opp not in st.players[1].graveyard  # opp's card exiled from ITS graveyard
 
@@ -275,11 +275,10 @@ def test_rooftop_percher_etb_partial_fizzle_survivor_only_exiled():
     assert st.players[0].life_total == 23 and p2 not in st.players[0].graveyard  # survivor exiled, life gained
 
 
-def test_rooftop_percher_etb_all_targets_gone_life_still_gained():
-    """All exile targets gone before resolution -- exile does nothing, but
-    life gain still happens. Pins the engine's current behavior, the
-    UNAUTHORIZED DEVIATION D-78 (608.2b: the ability should not resolve, so
-    no life); tests/oracle's test of the real rule fails by design."""
+def test_rooftop_percher_etb_all_targets_gone_no_life_gained():
+    """All exile targets gone before resolution: the ability doesn't
+    resolve (608.2b), so no life is gained either. D-78, fixed in the
+    deviation batch (owner, 2026-12-28)."""
     percher = CardDef("Rooftop Percher", CardType.CREATURE, {"generic": 5}, EffectId.ROOFTOP_PERCHER, power=3, toughness=3)
     st = _rp_state()
     z1 = st.new_instance(_mk_gy("Z"))
@@ -290,7 +289,24 @@ def test_rooftop_percher_etb_all_targets_gone_life_still_gained():
     resolution.execute_choose_graveyard_card_option(st, z1)  # only eligible card -> selection auto-ends
     st.players[0].graveyard.remove(z1)  # its only target leaves
     resolve_top_of_stack(st)
-    assert st.players[0].life_total == 23  # life ALWAYS gained even when the exile fully fizzles
+    assert st.players[0].life_total == 20  # fizzled: none of it happens, the life gain included
+
+
+def test_rooftop_percher_etb_exiles_then_gains_life():
+    """The printed order (608.2c): "exile up to two target cards from
+    graveyards. You gain 3 life." -- the exile comes first."""
+    percher = CardDef("Rooftop Percher", CardType.CREATURE, {"generic": 5}, EffectId.ROOFTOP_PERCHER, power=3, toughness=3)
+    st = _rp_state()
+    z1 = st.new_instance(_mk_gy("Z"))
+    st.players[0].graveyard = [z1]
+    st.players[0].hand = [percher]
+    cast_permanent_from_hand(st, percher)
+    promote_triggers_to_stack(st)
+    resolution.execute_choose_graveyard_card_option(st, z1)
+    st.event_log = []
+    resolve_top_of_stack(st)
+    kinds = [e["kind"] for e in st.event_log if e["kind"] in ("zone_move", "life_change")]
+    assert kinds[:2] == ["zone_move", "life_change"] and st.players[0].life_total == 23
 
 
 def test_rooftop_percher_etb_explicit_decline_after_one_pick():

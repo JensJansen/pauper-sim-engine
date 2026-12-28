@@ -20,8 +20,9 @@ clause is handled as follows:
 - Maelstrom Colossus: Cascade is implemented for real (maelstrom_
   colossus_cascade), as a cast trigger: the cards it exiles wait in exile
   while the hit is cast for free through its own "cast" spec (begin_cast),
-  on the stack above Colossus; the rest then go to the bottom. extra_legal
-  is still checked first.
+  or, for a prototype card, prototyped through its "prototype" spec if the
+  caster chooses (719.3), on the stack above Colossus; the rest then go to
+  the bottom. extra_legal is still checked first.
 - Pinnacle Kill-Ship: Station and its ETB are both implemented for
   real. Station taps another creature you control and adds that many
   charge counters; at 7+ the permanent becomes a 7/7 flying creature
@@ -368,16 +369,22 @@ def maelstrom_colossus_cascade(state):
     stack.finish_resolution runs as the resolution ends; declined or with
     nothing to cast, they go at once.
 
-    The hit is cast through its own registry "cast" spec, at no mana cost:
-    begin_cast, with targets and any precast choice first (601.2), then
+    The hit is cast through its own registry "cast" spec, at no mana cost,
+    or, for a prototype card, through its "prototype" spec if the caster
+    chooses to cast it prototyped (719.3; a prototyped cast is not an
+    alternative cost, so cascade allows it, and 702.85a's "if the resulting
+    spell's mana value is less than this spell's" is checked on the
+    prototype's own mana cost; D-92): begin_cast, with targets and any
+    precast choice first (601.2), then
     push_to_stack, where it becomes cast (its own cast triggers queue) and
     leaves exile for the stack: its cast's "leave" (cast_in_flight), which
     push_to_stack runs once the costs are paid. The spec's push is a hand
     cast's, so "leave" moves the card from exile into state.hand for that
     push to take out again: this card, and not a copy still in hand
-    (CardDefs are interned per name). Skipped if the hit has no "cast"
-    spec, or its own extra_legal fails (Cascade only waives the mana cost,
-    not other costs/preconditions)."""
+    (CardDefs are interned per name). The plain cast is skipped if the hit
+    has no "cast" spec, or its own extra_legal fails (Cascade only waives the
+    mana cost, not other costs/preconditions); with neither cast possible
+    there is no decision."""
     exiled = []
     hit = None
     while state.library:
@@ -390,11 +397,13 @@ def maelstrom_colossus_cascade(state):
     state.record_event("move", cards=exiled, owner=state.active_idx, from_zone="library", from_pos="top",
                        to_zone="exile", reason="cascade")
 
-    # D-92 (open, REPORT.md): only the hit's plain cast is offered; a prototype card cast this way may also be cast
-    # prototyped (702.160), pending the owner's ruling -- recorded 2026-12-26
-    cast_spec = registry.EFFECT_REGISTRY.get(hit.effect_id, {}).get("cast") if hit is not None else None
+    spec = registry.EFFECT_REGISTRY.get(hit.effect_id, {}) if hit is not None else {}
+    cast_spec = spec.get("cast")
     extra_legal = cast_spec.get("extra_legal") if cast_spec is not None else None
     can_cast = cast_spec is not None and (extra_legal is None or extra_legal(state))
+    # A prototype card may be cast prototyped (719.3), if that spell's mana value is under this one's too (702.85a).
+    proto_spec = spec.get("prototype")
+    can_cast_prototyped = proto_spec is not None and _mana_value(proto_spec["cost"]) < 8
 
     def _bottom(cards):
         for card in cards:
@@ -404,22 +413,26 @@ def maelstrom_colossus_cascade(state):
         state.record_event("move", cards=cards, owner=state.active_idx, from_zone="exile", to_zone="library",
                            to_pos="bottom", reason="cascade", random_order=True)
 
-    if not can_cast:
-        # A whiff, a hit with no "cast" spec, or one whose extra_legal fails:
-        # there is no may-cast decision -- every exiled card just bottoms.
+    if not can_cast and not can_cast_prototyped:
+        # A whiff, or a hit that can't be cast either way: there is no
+        # may-cast decision -- every exiled card just bottoms.
         _bottom(exiled)
         return
 
-    def _resolve_hit(state, do_cast):
+    def _resolve_hit(state, do_cast, prototyped=False):
         # Real Cascade is "you MAY cast it." Cast -> the hit is cast for free
-        # via its own normal cast machinery, then the OTHERS bottom. Decline ->
-        # the hit bottoms with the others (it's still one of "the exiled cards").
+        # via its own normal cast machinery (or prototyped, as its prototype
+        # spell), then the OTHERS bottom. Decline -> the hit bottoms with the
+        # others (it's still one of "the exiled cards").
         if not do_cast:
             _bottom(exiled)
             return
         state.resolving_entry["then"] = lambda s: _bottom([c for c in exiled if c is not hit])
-        resolve = cast_spec["resolve"]
-        cost_legal = cast_spec.get("cost_legal")  # inert while the cast is free, but the stamp is a cost precondition
+        if prototyped:  # the spell has the prototype's characteristics; the card is still the hit (push's `card`)
+            spell, resolve, cost_legal = proto_spec["card_def"], proto_spec["resolve"], None
+        else:
+            spell, resolve = hit, cast_spec["resolve"]
+            cost_legal = cast_spec.get("cost_legal")  # inert while the cast is free, but the stamp is a cost precondition
 
         def _leave_exile(s):
             s.exile.remove((hit, None))
@@ -427,16 +440,17 @@ def maelstrom_colossus_cascade(state):
 
         def _cast(s):
             s.cast_in_flight["leave"] = _leave_exile  # exile -> stack, as push_to_stack puts it there
-            if cast_spec.get("precast_choice"):
+            if not prototyped and cast_spec.get("precast_choice"):
                 resolve(s, hit)
             else:
-                push_to_stack(s, hit, resolve)
+                push_to_stack(s, spell, resolve, card=hit if prototyped else None)
 
-        begin_cast(state, hit, None, _cast, cost_legal, origin="exile")
+        begin_cast(state, spell, None, _cast, cost_legal, origin="exile")
 
     # The CASTER's own may-cast decision (Cascade is the caster's trigger -- no
-    # active_idx flip). Two drl_env actions "Cast (may)" / "Decline (may)".
-    begin_may_cast(state, on_complete=_resolve_hit)
+    # active_idx flip). drl_env actions "Cast (may)" / "Decline (may)", and
+    # "Cast (may, prototyped)" for a prototype card.
+    begin_may_cast(state, on_complete=_resolve_hit, plain=can_cast, prototype=can_cast_prototyped)
 
 
 def rooftop_percher_etb(state, permanent):

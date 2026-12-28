@@ -79,7 +79,7 @@ def family(label, extra_tap_names=()):
     if label.startswith("Plot "):
         return "plot"
     if label.startswith("Cast ("):
-        return "decision"  # "Cast (madness)", "Cast (may)": answers to a pending question, not a spell cast
+        return "decision"  # "Cast (madness)", "Cast (may)", "Cast (may, prototyped)": answers to a pending question
     if label.startswith("Cast "):
         return "cast"
     if label.startswith("Activate "):
@@ -420,8 +420,16 @@ def _pending_labels(state, me, pend):
         out |= {"Toggle target (tap or untap)", "Leave target as it is"}
     if kind == "may_copy":
         out |= {"Copy spell", "Don't copy spell"}
-    if kind == "may_cast":
-        out |= {"Cast (may)", "Decline (may)"}
+    if kind == "may_cast":  # cascade: the hit is the last card it exiled; 702.85a and 719.3 restated from its specs
+        out.add("Decline (may)")
+        hit = state.exile[-1][0]
+        spec = game.EFFECT_REGISTRY.get(hit.effect_id, {})
+        plain = spec.get("cast")
+        if plain is not None and (plain.get("extra_legal") is None or plain["extra_legal"](state)):
+            out.add("Cast (may)")
+        proto = spec.get("prototype")
+        if proto is not None and sum(proto["cost"].values()) < 8:  # the prototyped spell's mana value, under Colossus's
+            out.add("Cast (may, prototyped)")
     if kind == "search_fetch":
         out.add("Find nothing (search)")  # 701.23b: every search here is for a card of a stated quality
         if pend.get("optional"):

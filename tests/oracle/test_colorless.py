@@ -513,16 +513,29 @@ def test_maelstrom_colossus_cascade_into_a_free_spell():
     assert sorted(g.lib_names()) == ["Forest", "Plains"] and g.lib_names()[0] == "Forest"  # Plains bottomed
 
 
-@XF("D-92")
 def test_maelstrom_colossus_may_cascade_into_a_prototyped_boulderbranch_golem():
-    """D-92, open (REPORT.md). Cascade casts the hit without paying its mana cost, and prototype is not an alternative
-    cost, so a prototype card cast that way may be cast prototyped (702.160): Boulderbranch Golem (mana value 7, under
-    the Colossus's 8) may come in as its 3/3 prototype. The engine offers only its plain cast. Fails by design."""
+    """Cascade casts the hit without paying its mana cost, and a prototyped cast is not an alternative cost (the card's
+    rulings), so a prototype card cast that way may be cast prototyped (719.3), if the resulting spell's mana value is
+    under the cascading spell's (702.85a): Boulderbranch Golem (mana value 7, under the Colossus's 8) may come in as
+    its 3/3 prototype (mana value 4), gaining 3. D-92, fixed in the deviation batch (owner, 2026-12-28)."""
     g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus"], library=["Boulderbranch Golem", "Forest"]))
     g.cast("Cast Maelstrom Colossus")
     g.resolve()  # the cascade trigger, to its may-cast
-    assert g.pending is not None
-    assert any("prototype" in label.lower() for label in g.labels()), "D-92: cascade offers no prototyped cast"
+    assert g.pending == "may_cast"
+    assert {"Cast (may)", "Decline (may)", "Cast (may, prototyped)"} <= set(g.labels())
+    g.choose("Cast (may, prototyped)")
+    assert g.stack_names() == ["Maelstrom Colossus", "Boulderbranch Golem"] and g.exile_names() == []
+    g.resolve()  # the Golem, its enters trigger, then the Colossus
+    golem = g.perm("Boulderbranch Golem")
+    assert g.power(golem) == 3 and g.toughness(golem) == 3 and g.perm("Maelstrom Colossus") is not None
+    assert g.me.life_total == 23 and g.lib_names() == ["Forest"]
+
+
+def test_maelstrom_colossus_cascade_offers_no_prototyped_cast_for_a_card_without_prototype():
+    g = Game(me=seat(bf=["Island"] * 8, hand=["Maelstrom Colossus"], library=["Lightning Bolt", "Forest"]))
+    g.cast("Cast Maelstrom Colossus")
+    g.resolve()
+    assert g.pending == "may_cast" and "Cast (may, prototyped)" not in g.labels()
 
 
 def test_maelstrom_colossus_cascade_bottoms_the_rest_once_the_hit_is_cast():

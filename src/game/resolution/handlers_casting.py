@@ -94,17 +94,19 @@ def execute_may_copy(state, do_copy):
     complete_resolution(state, do_copy)
 
 
-def begin_may_cast(state, on_complete):
+def begin_may_cast(state, on_complete, plain=True, prototype=False):
     """A "you may cast this card [without paying its mana cost]" choice --
-    Cascade's may-cast of the hit card. Two drl_env actions -- "Cast (may)"
-    / "Decline (may)". The caster's own decision (no active_idx flip).
-    on_complete(state, do_cast: bool)."""
-    begin_resolution(state, "may_cast", on_complete)
+    Cascade's may-cast of the hit card. drl_env actions -- "Cast (may)"
+    (legal if `plain`), "Cast (may, prototyped)" (legal if `prototype`: a
+    prototype card cast prototyped, 719.3) and "Decline (may)". The
+    caster's own decision (no active_idx flip). on_complete(state, do_cast:
+    bool, prototyped: bool)."""
+    begin_resolution(state, "may_cast", on_complete, plain=plain, prototype=prototype)
 
 
-def execute_may_cast(state, do_cast):
+def execute_may_cast(state, do_cast, prototyped=False):
     state.record_event("choice", player=state.active_idx, what="cast", value=do_cast)
-    complete_resolution(state, do_cast)
+    complete_resolution(state, do_cast, prototyped)
 
 
 def begin_may_tap_or_untap(state, on_complete):

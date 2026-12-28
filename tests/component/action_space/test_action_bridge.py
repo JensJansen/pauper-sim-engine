@@ -736,7 +736,7 @@ def test_self_only_decision_rows_gated_per_deck():
     self_only_rows = {
         "may_reveal": ("Reveal top card", "Don't reveal top card"),
         "may_tap_or_untap": ("Toggle target (tap or untap)", "Leave target as it is"),
-        "may_cast": ("Cast (may)", "Decline (may)"),
+        "may_cast": ("Cast (may)", "Decline (may)", "Cast (may, prototyped)"),
         "choose_a_color": tuple(f"Choose color: {c}" for c in game.COLORS),
         "choose_card_type": ("Choose type: creature", "Choose type: land"),
         "madness_decision": ("Cast (madness)", "Decline (madness)"),

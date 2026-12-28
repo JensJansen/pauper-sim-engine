@@ -54,7 +54,7 @@ tests/component/action_space/test_action_table_order.py:
  13. Spend <color> from pool
  14. The decision buttons: Keep/Dispose (scry/surveil), the Decline rows,
      Find nothing (search), Shuffle (Ponder), Pay/Don't pay (unless), Tuck, Reveal top card,
-     Toggle target (tap or untap), Copy, Cast (may)/(madness), select-to-hand, discard-or-sacrifice, then
+     Toggle target (tap or untap), Copy, Cast (may)/(may, prototyped)/(madness), select-to-hand, discard-or-sacrifice, then
      Target: / Target any: / Choose no target, Enter room: <room>,
      Choose color: <color> and Choose type: <type>. Most are universal (an opponent's card can pose the
      question); the self-only ones are gated on the deck's own pending kinds.
@@ -180,6 +180,8 @@ from ._actions_resolution import (
     _madness_decline_execute,
     _madness_decline_legal,
     _may_cast_legal,
+    _may_cast_plain_legal,
+    _may_cast_prototyped_legal,
     _may_copy_legal,
     _may_reveal_legal,
     _may_tap_or_untap_legal,
@@ -701,8 +703,10 @@ def _pending_decision_rows(own_pending_kinds):
     # Self-only (Cascade's may-cast of the hit is always the CASCADING
     # player's own choice) -- see this block's own header comment.
     if "may_cast" in own_pending_kinds:
-        actions.append(("Cast (may)", _may_cast_legal, lambda state: game.execute_may_cast(state, True)))
+        actions.append(("Cast (may)", _may_cast_plain_legal, lambda state: game.execute_may_cast(state, True)))
         actions.append(("Decline (may)", _may_cast_legal, lambda state: game.execute_may_cast(state, False)))
+        actions.append(("Cast (may, prototyped)", _may_cast_prototyped_legal,
+                        lambda state: game.execute_may_cast(state, True, prototyped=True)))
     # Self-only (Lead the Stampede's own reveal-and-pick) -- see this block's
     # own header comment.
     if "select_to_hand" in own_pending_kinds:

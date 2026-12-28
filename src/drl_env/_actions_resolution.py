@@ -307,11 +307,28 @@ _may_copy_legal._pending_gate = frozenset({"may_copy"})
 
 
 def _may_cast_legal(state):
+    """Decline (may): always open with the may-cast."""
     pending = state.pending_resolution
     return pending is not None and pending["kind"] == "may_cast"
 
 
 _may_cast_legal._pending_gate = frozenset({"may_cast"})
+
+
+def _may_cast_plain_legal(state):
+    """Cast (may): the hit's own cast, unless it can only be cast prototyped."""
+    return _may_cast_legal(state) and state.pending_resolution["plain"]
+
+
+_may_cast_plain_legal._pending_gate = frozenset({"may_cast"})
+
+
+def _may_cast_prototyped_legal(state):
+    """Cast (may, prototyped): a prototype card cast prototyped (719.3, D-92)."""
+    return _may_cast_legal(state) and state.pending_resolution["prototype"]
+
+
+_may_cast_prototyped_legal._pending_gate = frozenset({"may_cast"})
 
 
 def _choose_room_legal(room):
@@ -600,6 +617,8 @@ __all__ = [
     '_may_tap_or_untap_legal',
     '_may_copy_legal',
     '_may_cast_legal',
+    '_may_cast_plain_legal',
+    '_may_cast_prototyped_legal',
     '_choose_room_legal',
     '_choose_room_execute',
     '_choose_card_type_legal',

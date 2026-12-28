@@ -3,7 +3,9 @@
 A library move's count and position are public, its card's identity hidden unless revealed (owner, 2026-12-24); cards
 put into a library in a random order (cascade) are recorded in name order. A player target chosen in its own step
 (Thought Scour, Deep Analysis) is in the cast's targets (owner, 2026-12-25)."""
+import game
 from game import resolution, scenario as S
+from game.cards import EffectId
 from game.effects import undercity as U
 from game.effects.stack import resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions
@@ -110,6 +112,25 @@ def test_a_declined_cascade_bottoms_every_card_in_name_order():
     st, expected = _cascade(False)
     check(st, expected + [move(n, 0, "exile", "library", "cascade", to_pos="bottom")
                           for n in ("Forest", "Island", "Lightning Bolt")])
+
+
+def test_a_cascaded_prototype_card_cast_prototyped_is_recorded_as_the_prototype_spell():
+    """719.3 (D-92): a cascaded Boulderbranch Golem cast prototyped is cast from exile as its prototype spell, the
+    same spell field a prototyped cast from hand records."""
+    st = board(S.seat(hand=["Maelstrom Colossus"]), lib0=["Boulderbranch Golem", "Mountain"], pool0={"C": 8})
+    act(st, rows("Maelstrom Colossus"), "Cast Maelstrom Colossus")
+    pay(st)
+    promote_triggers_to_stack(st)
+    resolve_top_of_stack(st)
+    resolution.execute_may_cast(st, True, prototyped=True)
+    assert st.stack[-1]["card_def"] is game.EFFECT_REGISTRY[EffectId.BOULDERBRANCH_GOLEM]["prototype"]["card_def"]
+    check(st, [
+        cast("Maelstrom Colossus", 0), ability("Maelstrom Colossus", 0, True),
+        resolve("Maelstrom Colossus", 0, spell=False),
+        move("Boulderbranch Golem", 0, "library", "exile", "cascade", from_pos=0),
+        ev("choice", player=0, what="cast", value=True),
+        cast("Boulderbranch Golem", 0, "exile", spell="Boulderbranch Golem"),
+    ])
 
 
 def test_deep_analysis_cast_then_flashed_back():

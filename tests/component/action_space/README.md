@@ -34,9 +34,9 @@ attributed to a named finding (mimic modes in `support/action_oracle.py`).
   strand-rule authorization. Regression: `tests/unit/drl_env/test_sac_cost_taps.py`; planted bugs 66-67; no xfail left in A2.
 
 Authorized deviations the oracle follows are listed in `support/action_oracle.AUTHORIZED` (speculative floating only in your
-own main phase, D-75; the strand rule, D-77, owner-accepted 2026-11-12; no-undo blocking, D-76). It also mirrors one
-open deviation, listed in `ASSUMPTIONS`: a mana source its own ability kills counts as gone at once when a mid-payment tap
-is judged (D-100). Saruli Caretaker's supply it models by brute force (`_saruli_plans`; D-82, fixed 2026-12-28).
+own main phase, D-75; the strand rule, D-77, owner-accepted 2026-11-12; no-undo blocking, D-76). It mirrors no other
+engine behaviour: `ASSUMPTIONS` is empty since the deviation batch (2026-12-28). Saruli Caretaker's supply it models by
+brute force (`_saruli_plans`; D-82).
 
 **Cost.** ~6 min (corpus ~1 min, cached under `tests/.cache/`, key = all of `src/` + decklists + corpus/oracle code;
 A1 ~35 s; A3 ~1 min; A5 see below; A6 ~20 s). Knobs: `ACTION_CORPUS_GAMES`, `ACTION_CORPUS_NOCACHE`, `ACTION_PURITY_EVERY`,

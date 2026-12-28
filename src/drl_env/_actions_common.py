@@ -64,7 +64,8 @@ def distinct_copies(state, permanents):
 
 def taps_away(state, permanent):
     """Does activating `permanent`'s own mana ability remove it from the battlefield? (game.mana's registry predicate:
-    Lotus Petal / Treasure sacrifice themselves, Wall of Roots can die to its own counter.)"""
+    Lotus Petal / Treasure / an Eldrazi Spawn sacrifice themselves; a Wall of Roots its own counter kills stays until the
+    payment is over, D-100.)"""
     return game.mana._mana_tap_removes_self(state, permanent)
 
 

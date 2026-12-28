@@ -49,13 +49,7 @@ AUTHORIZED = {
 # Engine behaviours the oracle mirrors but that are NOT authorized: an open question for the owner, or an unauthorized
 # deviation the oracle cannot judge by the real rule yet. The oracle follows the engine here so it does not drown real
 # findings in known noise.
-ASSUMPTIONS = {
-    "dying-source-gone-mid-payment":
-        "A mana source whose own ability kills it (Wall of Roots taking its last -0/-1 counter) counts as gone at once "
-        "when a mid-payment tap is judged (game/mana.py::units_after's own_ability_tap): another source counting it "
-        "(Overgrown Battlement) makes one less, and Saruli Caretaker can't tap it. State-based actions wait until the "
-        "payment is over (704.3, 601.2), so it is still there. D-100, open (found 2026-12-28 while fixing D-82).",
-}
+ASSUMPTIONS = {}
 
 # Findings: engine behaviours that differ from the real rules and are not authorized. Each is a MODE the oracle can switch
 # on to mimic the engine, so a disagreement can be attributed to a named, owner-visible question rather than hidden.
@@ -748,7 +742,8 @@ def _tap_labels(state, me, pend):
 
 def _tap_sacrifices(state, p):
     """Rules text: a mana ability whose cost is "Sacrifice this" (Lotus Petal, Treasure), or the registry's own
-    declaration that tapping removes the permanent (Wall of Roots at lethal damage)."""
+    declaration that tapping removes the permanent (an Eldrazi Spawn's sacrifice). A Wall of Roots its own counter
+    kills is not one: state-based actions wait until the payment is over (704.3)."""
     entry = REG.get(p.card_def.effect_id, {})
     return p.card_def.name in ("Lotus Petal", "Treasure") or (
         entry.get("mana_tap_removes_self") is not None and bool(entry["mana_tap_removes_self"](state, p)))

@@ -172,3 +172,25 @@ def test_cycling_counts_as_casting_while_it_pays():
     game.activate_mana_source(st, st.players[0].battlefield[0])
     game.execute_pool_spend(st, "B")
     assert st.pending_resolution is None and len(st.stack) == 1 and st.casting_depth == 0
+
+
+def test_no_state_based_check_while_a_plot_is_paid():
+    """D-100's sibling: plotting is a special action (116.2k) that never counts as a cast, and no player gets priority
+    until its cost is paid (116.3, 704.3). Driven through the real priority round: a Wall of Roots tapped for the cost
+    on its last -0/-1 counter stays until the payment is over, then dies at the next check."""
+    st = _state(["Mountain", "Wall of Roots"])
+    st.players[0].hand.append(game.CARD_DEFS["Highway Robbery"])
+    wall = st.players[0].battlefield[1]
+    wall.counters = {"-0/-1": 4}
+    rows = {label: _row(st, label)[2] for label in ("Plot Highway Robbery", "Tap Wall of Roots", "Tap Mountain")}
+    gen = game.turn._run_priority_round_gen(st)
+    next(gen)
+    gen.send(lambda: rows["Plot Highway Robbery"](st))
+    assert st.pending_resolution["kind"] == "pay_cost" and st.casting_depth == 0
+    gen.send(lambda: rows["Tap Wall of Roots"](st))
+    assert wall in st.players[0].battlefield, "the Wall stays until the plot's cost is paid"
+    gen.send(lambda: rows["Tap Mountain"](st))
+    for colour in ("R", "G"):
+        if st.pending_resolution is not None:
+            gen.send(lambda c=colour: game.execute_pool_spend(st, c))
+    assert st.pending_resolution is None and wall not in st.players[0].battlefield

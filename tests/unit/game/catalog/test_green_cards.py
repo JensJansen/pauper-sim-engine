@@ -409,30 +409,17 @@ def test_wall_of_roots_no_tap_ability_and_counter_death():
     assert any(c.name == wall.card_def.name for c in state.graveyard)
 
 
-def test_wall_of_roots_mana_tap_removes_self_predicts_the_lethal_activation():
-    """mana_tap_removes_self (game.mana.units_after's own hook, see its docstring for the production
-    strand this closes) must correctly predict Wall of Roots' 5th activation as self-removing, and
-    every earlier one as not -- including when combat damage is already marked, matching
-    state_based.check_state_based_actions' own damage_marked >= toughness formula exactly."""
-    spec = registry.EFFECT_REGISTRY[EffectId.WALL_OF_ROOTS]["mana_tap_removes_self"]
+def test_wall_of_roots_own_counter_is_no_self_removal():
+    """D-100: Wall of Roots' lethal -0/-1 counter kills it by a state-based action, never checked during a payment
+    (704.3), so its mana ability declares no mana_tap_removes_self: game.mana.units_after keeps counting it until the
+    payment is over. (It declared one until 2026-12-28, when the engine judged it gone at once mid-payment.)"""
+    from game import mana
+    assert "mana_tap_removes_self" not in registry.EFFECT_REGISTRY[EffectId.WALL_OF_ROOTS]
     state = GameState(on_the_play=True)
     wall = _wall_of_roots()
+    wall.counters["-0/-1"] = 4  # one more activation leaves it at toughness 0
     state.battlefield = [wall]
-
-    for n in range(4):  # 0..3 counters: one more activation leaves toughness 1..4, never lethal
-        wall.counters["-0/-1"] = n
-        assert not spec(state, wall), f"{n} counters: one more activation must not be predicted lethal"
-
-    wall.counters["-0/-1"] = 4  # toughness 1 -- the 5th activation IS lethal
-    assert spec(state, wall)
-
-    # Pre-existing combat damage brings the lethal point earlier, matching
-    # check_state_based_actions' real damage_marked >= toughness formula.
-    wall.counters["-0/-1"] = 1  # toughness 4
-    wall.damage_marked = 0
-    assert not spec(state, wall)
-    wall.damage_marked = 3  # 3 damage + 1 more counter (toughness 4->3) would be lethal (3 >= 3)
-    assert spec(state, wall)
+    assert not mana._mana_tap_removes_self(state, wall)
 
 
 def test_wall_of_roots_mana_still_available_when_tapped_by_something_else():

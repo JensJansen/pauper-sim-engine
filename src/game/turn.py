@@ -14,6 +14,7 @@ from .effects.combat import (
 from .effects.stack import finish_resolution, resolve_top_of_stack
 from .effects.state_based import check_state_based_actions, cleanup_step
 from .effects.triggers import promote_triggers_to_stack
+from .mana import payment_in_progress
 from .resolution import (
     begin_assign_combat_damage, begin_declare_attackers, begin_declare_blockers, begin_mulligan,
     refizzle_if_now_targetless,
@@ -434,6 +435,12 @@ def _run_priority_round_gen(state):
     colour is chosen (603.3; D-87, owner 2026-12-25). Inside a payment the
     open pay_cost already holds it until the cast is complete.
 
+    Nor are SBAs checked while any payment is open (mana.payment_in_progress):
+    no player gets priority until it is done (601.2g, 116.3), and a special
+    action's payment (plotting, 116.2k) never raises casting_depth. A Wall of
+    Roots its own -0/-1 counter kills mid-payment stays on the battlefield
+    until the payment is over, then dies at this check (D-100).
+
     Whoever holds priority either acts (stack grows, priority stays with
     them, rule 2) or passes (priority moves to the other player). Once
     every player has passed in a row: if the stack is non-empty, its top
@@ -472,7 +479,10 @@ def _run_priority_round_gen(state):
         # check_state_based_actions, D-85).
         finish_resolution(state)
         mana_ability_open = state.active_mana_subdecision is not None  # 605.3b: no priority until it is done
-        if state.casting_depth <= 0 and not mana_ability_open:
+        # Nor during a payment (601.2g, 116.3: no player gets priority until it is done), a special action's too
+        # (plotting, 116.2k, which never counts as a cast): a Wall of Roots its own counter kills stays until it is
+        # over (D-100).
+        if state.casting_depth <= 0 and not mana_ability_open and not payment_in_progress(state):
             check_state_based_actions(state)
             if refizzle_if_now_targetless(state):
                 continue  # the fizzle may have ended a resolution: finish it, then check again

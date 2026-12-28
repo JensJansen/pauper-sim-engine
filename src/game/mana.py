@@ -855,23 +855,23 @@ def outstanding_cost(state):
 
 
 def _mana_tap_removes_self(state, permanent):
-    """Would activating `permanent`'s own mana ability right now cause it to
-    leave the battlefield -- for ANY reason (toughness reaching 0, an
-    unconditional sacrifice cost, etc.), not just "is this tap lethal"?
+    """Would activating `permanent`'s own mana ability right now take it
+    off the battlefield at once, mid-payment (a sacrifice in its cost)?
     Reads a per-card registry predicate (registry.EFFECT_REGISTRY[effect_id]
     ["mana_tap_removes_self"]), the same declarative-per-card pattern
     mana_no_tap/mana_extra_available/on_tap already use, so a future card
     with a similarly self-removing mana ability declares its own version
     rather than this needing to special-case a card by name. False (no
-    removal) for every card without the key -- today, every card except
-    Wall of Roots (whose own -0/-1 counter can bring it to lethal toughness;
-    see its registry entry). See units_after's own docstring for why this
-    matters: a hypothetical tap that removes the source can ALSO devalue a
-    different, still-untapped "count"-based source (Overgrown Battlement,
-    Priest of Titania) whose own output depends on this permanent's
-    continued presence -- a real production strand, 2026-08-25 (Lotleth
-    Giant, Wall of Roots' 5th activation killing it mid-payment while
-    Overgrown Battlement's still-uncounted 2nd Wall was still needed)."""
+    removal) for every card without the key. The cards with it sacrifice
+    themselves as part of the ability's cost (Lotus Petal, Treasure, an
+    Eldrazi Spawn): gone at once. A permanent the ability merely makes
+    lethal (Wall of Roots' last -0/-1 counter) is not one of them: it dies
+    by a state-based action, never checked during a payment (704.3), so it
+    stays until the payment is over (D-100). See units_after's own
+    docstring for why this matters: a hypothetical tap that removes the
+    source can ALSO devalue a different, still-untapped "count"-based source
+    (Overgrown Battlement, Priest of Titania) whose own output depends on
+    this permanent's continued presence."""
     spec = registry.EFFECT_REGISTRY.get(permanent.card_def.effect_id, {}).get("mana_tap_removes_self")
     return spec is not None and spec(state, permanent)
 
@@ -914,9 +914,8 @@ def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None, w
     runs a card's on_tap side effect) -- never for the other two shapes
     above (a mana filter's execute sets p.tapped directly and a Saruli-cost
     tap calls tap_for_cost, neither ever runs on_tap, so a permanent merely
-    APPEARING in `tapped` there must never be treated as possibly dying: a
-    nearly-dead Wall of Roots being tapped as Saruli's unrelated cost does
-    NOT accumulate a -0/-1 counter and must not be excluded here). When
+    APPEARING in `tapped` there must never be treated as possibly gone: a
+    Lotus Petal tapped as Saruli's unrelated cost is not sacrificed). When
     _mana_tap_removes_self(state, own_ability_tap) is true, the baseline
     snapshot is computed with that permanent already excluded from the
     battlefield (via available_mana_units' own exclude param) instead of
@@ -926,8 +925,6 @@ def units_after(state, tapped=(), spent=(), produced=(), own_ability_tap=None, w
 
     Removal is by VALUE, so an entry from the pool and one from a same-color
     source are interchangeable. Pure (no mutation)."""
-    # D-100 (open, tests/oracle/REPORT.md): a source its own ability kills is judged gone at once, though state-based
-    # actions wait until the payment is over (704.3) and the engine leaves it on the battlefield until then.
     dying = own_ability_tap is not None and _mana_tap_removes_self(state, own_ability_tap)
     excl = {own_ability_tap} if dying else ()
 

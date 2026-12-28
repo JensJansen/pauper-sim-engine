@@ -112,17 +112,35 @@ def test_saruli_caretaker_pays_for_a_spell_in_a_colour_only_it_can_make():
     assert g.can("Cast Lightning Bolt"), "D-82: Saruli is the only source of {R}"
 
 
-@XF("D-100")
 def test_a_wall_of_roots_its_own_counter_kills_mid_payment_is_there_until_the_payment_is_over():
-    """D-100, open (REPORT.md). No player gets priority during a payment (601.2), so state-based actions wait until it is
-    over (704.3): a Wall of Roots that its own ability gives a lethal -0/-1 counter mid-payment is still on the
-    battlefield, and Overgrown Battlement still counts it. Lead the Stampede's {2}{G} from the Battlement ({G}{G}, two
-    defenders) and a Wall on its last counter ({G}) can be paid in either order; the engine refuses the Wall's tap first,
-    judging the Battlement's count as if the Wall were already gone. Fails by design."""
+    """No player gets priority during a payment (601.2), so state-based actions wait until it is over (704.3): a Wall of
+    Roots that its own ability gives a lethal -0/-1 counter mid-payment is still on the battlefield, and Overgrown
+    Battlement still counts it. Lead the Stampede's {2}{G} from the Battlement ({G}{G}, two defenders) and a Wall on its
+    last counter ({G}) can be paid in either order; the Wall dies once the spell is cast. D-100, fixed 2026-12-28 (the
+    engine judged the Wall gone at once and refused its tap first)."""
     g = Game(me=seat(bf=["Overgrown Battlement", ("Wall of Roots", {"counters": {"-0/-1": 4}})], hand=["Lead the Stampede"]))
     g.do("Cast Lead the Stampede")
     assert g.paying()
     assert g.can("Tap Wall of Roots"), "D-100: the Wall stays until the payment is over, and the Battlement counts it"
+    g.do("Tap Wall of Roots")
+    wall = g.perm("Wall of Roots")
+    assert g.toughness(wall) == 0 and wall in g.me.battlefield
+    g.pay()
+    assert g.stack_names() == ["Lead the Stampede"]
+    assert "Wall of Roots" in g.gy_names()  # the state-based check once the spell is cast
+
+
+def test_a_wall_of_roots_its_own_counter_kills_while_plotting_is_there_until_the_cost_is_paid():
+    """Plotting is a special action (116.2k): no player gets priority until it is done (116.3), so state-based actions
+    wait until its cost is paid (704.3). D-100's sibling, fixed with it: plotting never counts as a cast, so the engine
+    checked them between the payment's mana abilities."""
+    g = Game(me=seat(bf=["Mountain", ("Wall of Roots", {"counters": {"-0/-1": 4}})], hand=["Highway Robbery"]))
+    g.do("Plot Highway Robbery")
+    assert g.paying()
+    g.do("Tap Wall of Roots")
+    assert g.perm("Wall of Roots") in g.me.battlefield, "D-100: the Wall stays until the plot's cost is paid"
+    g.pay()
+    assert "Highway Robbery" in g.exile_names() and "Wall of Roots" in g.gy_names()
 
 
 # ---------------------------------------------------------------- Wellwisher / Timberwatch Elf

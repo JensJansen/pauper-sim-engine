@@ -972,13 +972,9 @@ GREEN_EFFECT_REGISTRY = {
         "mana_no_tap": True,
         "mana_extra_available": lambda state, permanent: _wall_of_roots_mana_available(state, permanent),
         "on_tap": lambda state, permanent: _wall_of_roots_on_tap(state, permanent),
-        # One more -0/-1 counter than it currently has -- mirrors
-        # state_based.check_state_based_actions' own death condition
-        # (damage_marked >= toughness) exactly, so a Wall already carrying
-        # combat damage this turn is correctly judged lethal sooner too.
-        "mana_tap_removes_self": lambda state, permanent: (
-            permanent.damage_marked >= permanent_toughness(state, permanent) - 1
-        ),
+        # No mana_tap_removes_self: a lethal -0/-1 counter kills it by a state-based action, checked only once a
+        # player would get priority (704.3) -- never during a payment, where it stays on the battlefield until the
+        # payment is over (D-100, fixed 2026-12-28; owner: the real rule).
     },
     EffectId.SAGU_WILDLING: {
         # {4}{G} 3/3 Dragon, Flying, ETB gain 3 -- or cast as its Omen, Roost Seek ({G} sorcery).

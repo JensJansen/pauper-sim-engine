@@ -1,6 +1,6 @@
 """Planted bugs for the STATE-INTEGRITY component: each re-introduces one of the defects this suite found and the engine
-then fixed (F-04, F-05, F-06, D-47's activation count, and the cards D-53/D-54 lost), so a survivor means the invariants
-no longer keep that fix in place.
+then fixed (F-04, F-05, F-06, D-47's activation count, the cards D-53/D-54 lost, and D-100's plot payment), so a
+survivor means the invariants no longer keep that fix in place.
 
 Run:  python tests/support/mutation_sweep.py state_integrity          (all)  |  ... state_integrity 2 4  |  ... --baseline
 
@@ -42,4 +42,8 @@ MUTATIONS = [
     ("game/effects/stack.py", "    if entry.get(\"is_spell\") and not entry.get(\"is_copy\"):\n        if entry.get(\"exiles_on_resolve\"):",
      "    if cd in controller.hand:\n        controller.hand.remove(cd)\n    if entry.get(\"is_spell\") and not entry.get(\"is_copy\"):\n        if entry.get(\"exiles_on_resolve\"):",
      "D-54 back: a countered spell removes a second copy from its controller's hand"),
+    # --- D-100's sibling: no state-based check while a special action's cost is paid ---
+    ("game/turn.py", "        if state.casting_depth <= 0 and not mana_ability_open and not payment_in_progress(state):",
+     "        if state.casting_depth <= 0 and not mana_ability_open:",
+     "a state-based check runs mid-payment while plotting (D-100's sibling back)"),
 ]

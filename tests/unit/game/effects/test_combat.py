@@ -97,8 +97,9 @@ def test_vigilance_no_tap_and_no_redeclare():
 
 
 def test_trample_spills_excess_to_defending_player():
-    # a blocked trampler assigns only enough damage to be lethal to its
-    # blocker; the rest spills over to the defending player
+    # a blocked trampler's controller assigns lethal damage to its blocker
+    # and the rest to the defending player (702.19b) -- their choice, made at
+    # the start of the step (test_combat_damage_detail covers the choosing)
     _card_defs_backup = dict(registry.CARD_DEFS)
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -114,9 +115,10 @@ def test_trample_spills_excess_to_defending_player():
 
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [weak_blocker]
+        # effective power 7 (5 base + Rancor +2): 2 lethal to weak_blocker, 5 tramples through
+        trampler.flags["combat_damage_split"] = ({weak_blocker: 2}, 5)
         combat_damage_step(state)
 
-        # effective power 7 (5 base + Rancor +2): 2 lethal to weak_blocker, 5 tramples through
         assert weak_blocker not in state.players[1].battlefield
         assert state.players[1].life_total == 15  # 20 - the 5 that trampled through
         assert trampler in state.players[0].battlefield and trampler.damage_marked == 1
@@ -257,6 +259,7 @@ def test_lifelink_blocked_trample_gains_full_effective_power():
 
         declare_attacker(state, lifelinker2)
         state.blocked_by[lifelinker2] = [blocker]
+        lifelinker2.flags["combat_damage_split"] = ({blocker: 2}, 3)  # its controller's division: lethal, then the player
         combat_damage_step(state)
 
         assert state.players[1].life_total == 17  # 20 - the trampled-through excess (5 power - 2 lethal)

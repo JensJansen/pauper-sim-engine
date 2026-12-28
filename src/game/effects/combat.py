@@ -149,9 +149,9 @@ def _attacker_deal_damage(state, attacker, blockers, amounts, opponent_amount, a
     attacker_facts: combat_damage_step's pre-fetched {power, toughness,
     trample, deathtouch, lifelink} dict for this attacker,
     avoiding a re-scan of state.players' Auras on every blocked pair."""
-    # amounts[i] is damage assigned to blockers[i] -- the attacking
-    # player's own free choice for a multi-blocked attacker, or
-    # _default_damage_assignment's lethal-in-order split otherwise.
+    # amounts[i] is the damage assigned to blockers[i]: the attacking
+    # player's own division, or the one the rules leave them
+    # (_damage_assignment_for).
     assigned = 0
     for blocker, amount in zip(blockers, amounts):
         if amount <= 0:
@@ -204,110 +204,88 @@ def _blocker_deal_damage(state, blocker, attacker, blocker_facts):
 
 
 def _lethal_amount(deathtouch, toughness, damage_marked):
-    """Combat damage needed to treat a blocker as 'satisfied' for lethal-
-    in-order assignment -- 1 for a deathtouch source (702.2b), else its
-    remaining toughness. Shared by the auto path and the free multi-blocker
-    resolution (blocker_lethal_capacities) so both agree on the same cap."""
-    return 1 if deathtouch else max(toughness - damage_marked, 0)
+    """The combat damage that counts as lethal for a blocker (120.6, 702.19b): its toughness minus the damage
+    already marked on it, or from a deathtouch source any nonzero amount (702.2c), so 1 -- either way 0 once the
+    damage already marked is lethal."""
+    lethal = max(toughness - damage_marked, 0)
+    return min(lethal, 1) if deathtouch else lethal
 
 
-def _default_damage_assignment(attacker_facts, blockers, facts_by_id):
-    """Auto split of an attacker's combat damage across its living
-    blockers -- used for a single blocker and as the fallback when no
-    explicit model assignment exists. Lethal-in-order to maximize kills; a
-    trampler's leftover goes to the player, a non-trampler's leftover
-    piles onto the last blocker. Returns (amounts parallel to `blockers`,
-    opponent_amount). For a multi-blocked attacker the attacking player's
-    own split (assign_combat_damage resolution) replaces this instead.
-    Both cap each blocker at lethal until every blocker is capped, where real
-    510.1c lets the controller divide the damage freely (D-80, an authorized
-    simplification; see begin_assign_combat_damage)."""
-    remaining = attacker_facts["power"]
-    amounts = [0] * len(blockers)
-    deathtouch = attacker_facts["deathtouch"]
-    for i, blocker in enumerate(blockers):
-        if remaining <= 0:
-            break
-        # 702.2b + 510.1a: any nonzero damage from a deathtouch source
-        # counts as lethal, so one point per blocker frees the rest to
-        # trample through or kill further blockers. A single-blocked
-        # attacker never gets an assign_combat_damage decision, so this
-        # auto split is the whole decision -- it should be attacker-optimal.
-        lethal = _lethal_amount(deathtouch, facts_by_id[id(blocker)]["toughness"], blocker.damage_marked)
-        assign = min(remaining, lethal)
-        amounts[i] = assign
-        remaining -= assign
-    opponent_amount = 0
-    if remaining > 0:
-        if attacker_facts["trample"]:
-            opponent_amount = remaining
-        elif blockers:
-            # AUTHORIZED SIMPLIFICATION (D-80, its leftover rule; owner-approved 2026-08-20): real Magic still
-            # requires this dead-letter overkill be assigned to A blocker
-            # even though it changes nothing (every blocker here is already
-            # at its own lethal cap, so this is strictly cosmetic). Rather
-            # than model which specific blocker "in reality" absorbs it,
-            # this engine piles all of it onto the last one. Inert in
-            # practice -- nothing in this card pool reads how much *excess*
-            # damage an already-dead blocker received -- but flagged per
-            # this repo's rules-faithfulness mandate rather than silently
-            # assumed.
-            amounts[-1] += remaining
-    return amounts, opponent_amount
-
-
-def blocker_lethal_capacities(state, attacker, blockers):
-    """{blocker: the most combat damage this attacker's free multi-blocker
-    assignment may ever put on it} -- the same _lethal_amount cap the auto
-    path uses, computed live (once per multi-blocked attacker). Consumed by
-    handlers_combat.begin_assign_combat_damage to stop the agent from
-    overkilling a blocker or trampling through before every blocker in the
-    split has its own lethal share assigned."""
+def lethal_damage_by_blocker(state, attacker, blockers):
+    """{blocker: the combat damage from `attacker` that is lethal to it} (_lethal_amount), computed live: a
+    trampler's controller may assign damage to the player only once every blocker has this much assigned (702.19b,
+    handlers_combat.begin_assign_combat_damage)."""
     deathtouch = stats.has_keyword(state, attacker, "deathtouch")
-    return {
-        b: _lethal_amount(deathtouch, stats.permanent_toughness(state, b), b.damage_marked)
-        for b in blockers
-    }
+    return {b: _lethal_amount(deathtouch, stats.permanent_toughness(state, b), b.damage_marked) for b in blockers}
+
+
+def creatures_blocking(state, attacker):
+    """The creatures still blocking `attacker`, in declaration order: one that has left the battlefield is no longer
+    blocking (506.4), though the attacker stays blocked (509.1h)."""
+    return [b for b in state.blocked_by.get(attacker, ()) if _is_alive(state, b)]
+
+
+def forced_damage_assignment(power, trample, blockers, lethal_by_blocker):
+    """(amounts parallel to `blockers`, damage to the defending player) for a blocked attacker whose controller the
+    rules leave no choice, else None. Power 0 or less assigns nothing (510.1a). With no creature still blocking it,
+    nothing (510.1c), but a trampler assigns all of it to the player (702.19d). With exactly one, all of it to that
+    creature (510.1c), unless it tramples with more power than that creature's lethal damage (702.19b: the excess may
+    go to the player). Two or more, or that trampler: the controller divides it
+    (handlers_combat.begin_assign_combat_damage)."""
+    if power <= 0:
+        return [0] * len(blockers), 0
+    if not blockers:
+        return [], power if trample else 0
+    if len(blockers) == 1 and not (trample and power > lethal_by_blocker[blockers[0]]):
+        return [power], 0
+    return None
 
 
 def _damage_assignment_for(attacker, living, attacker_facts, facts_by_id):
-    """The (amounts-parallel-to-living, opponent_amount) split this
-    attacker deals right now: the attacking player's own recorded choice
-    (attacker.flags['combat_damage_split'], popped here) if any, else the
-    lethal-in-order default. A model split keyed by blocker maps onto
-    `living`, which can be a strict subset of the split's own keys: damage
-    is assigned during DECLARE_BLOCKERS but not dealt until COMBAT_DAMAGE,
-    a phase later, so a blocker the split earmarked damage for can die to
-    an instant in that window. Whatever was earmarked for a since-departed
-    blocker is added to a trampler's own excess (702.19b); a non-trampler
-    simply never deals it (509.1h)."""
+    """The (amounts parallel to `living`, damage to the player) this blocked attacker deals: its controller's
+    division (attacker.flags['combat_damage_split'], popped here), recorded by game.turn._assign_combat_damage_gen at
+    the start of this same step among these same blockers (510.1), or else the assignment the rules leave them
+    (forced_damage_assignment)."""
     split = attacker.flags.pop("combat_damage_split", None)
     if split is not None:
         amounts_by_blocker, opponent_amount = split
-        living_set = set(living)
-        orphaned = sum(amount for blocker, amount in amounts_by_blocker.items() if blocker not in living_set)
-        if orphaned and attacker_facts["trample"]:
-            opponent_amount += orphaned
         return [amounts_by_blocker.get(b, 0) for b in living], opponent_amount
-    return _default_damage_assignment(attacker_facts, living, facts_by_id)
+    deathtouch = attacker_facts["deathtouch"]
+    lethal_by_blocker = {b: _lethal_amount(deathtouch, facts_by_id[id(b)]["toughness"], b.damage_marked) for b in living}
+    forced = forced_damage_assignment(attacker_facts["power"], attacker_facts["trample"], living, lethal_by_blocker)
+    assert forced is not None, "the attacking player's division (game.turn._assign_combat_damage_gen) is missing"
+    return forced
 
 
-def attackers_needing_damage_assignment(state):
-    """The (attacker, blockers, power, has_trample) tuples for attackers
-    blocked by 2+ creatures with nonzero power -- the ones whose controller
-    must freely assign combat damage. A lone blocker or a 0-power attacker
-    has no choice, so it's skipped and combat_damage_step auto-assigns via
-    _default_damage_assignment."""
+def attackers_needing_damage_assignment(state, first_strike=False):
+    """(attacker, blockers, power, trample, lethal_by_blocker) for each blocked attacker that deals its combat damage
+    in this step (deals_combat_damage) and whose controller chooses how to divide it among the creatures still
+    blocking it (forced_damage_assignment is None)."""
     out = []
     for attacker in state.attackers:
-        blockers = state.blocked_by.get(attacker, [])
-        if len(blockers) < 2:
+        if attacker not in state.blocked_by or not deals_combat_damage(attacker, first_strike):
             continue
+        blockers = creatures_blocking(state, attacker)
         power = stats.permanent_power(state, attacker)
-        if power <= 0:
-            continue
-        out.append((attacker, blockers, power, stats.has_keyword(state, attacker, "trample")))
+        trample = stats.has_keyword(state, attacker, "trample")
+        lethal_by_blocker = lethal_damage_by_blocker(state, attacker, blockers)
+        if forced_damage_assignment(power, trample, blockers, lethal_by_blocker) is None:
+            out.append((attacker, blockers, power, trample, lethal_by_blocker))
     return out
+
+
+def mark_first_strike_step(state):
+    """510.4: as the first-strike combat damage step begins, mark every attacking or blocking creature with first
+    strike (flags["first_strike_step"], until end_combat). They deal combat damage in this step and the unmarked ones
+    in the second, so gaining or losing first strike in between changes neither (702.7c). Idempotent."""
+    for p in first_strike_combatants(state):
+        p.flags["first_strike_step"] = True
+
+
+def deals_combat_damage(permanent, first_strike):
+    """Does this combatant deal its combat damage in this step (510.4)? In the first-strike step the marked ones
+    (mark_first_strike_step), in the regular one the rest."""
+    return permanent.flags.get("first_strike_step", False) == first_strike
 
 
 def combat_damage_step(state, first_strike=False):
@@ -323,10 +301,12 @@ def combat_damage_step(state, first_strike=False):
 
     In its step an unblocked attacker (in state.attackers, not in
     state.blocked_by) deals its power to the defending player; a blocked
-    one deals its power among the creatures still blocking it, and each of
-    those deals its power to the attacker it blocks -- all of it at once
-    (510.2), then a state-based check (the one the step's priority round
-    would begin with).
+    one deals its damage as assigned among the creatures still blocking it
+    (_damage_assignment_for: the attacking player's division, made at the
+    start of this step by game.turn._assign_combat_damage_gen, or the one
+    the rules leave them), and each of those deals its power to the
+    attacker it blocks -- all of it at once (510.2), then a state-based
+    check (the one the step's priority round would begin with).
 
     lifelink on an unblocked attacker is gained here, batched; an
     Armadillo Cloak on one triggers for its power.
@@ -336,11 +316,10 @@ def combat_damage_step(state, first_strike=False):
     scans. Safe since nothing here casts or (de)attaches an Aura
     mid-resolution."""
     if first_strike:
-        for p in first_strike_combatants(state):
-            p.flags["first_strike_step"] = True
+        mark_first_strike_step(state)  # game.turn marked them already as the step began; idempotent
 
     def deals(p):  # 510.4: in its own step only
-        return p.flags.get("first_strike_step", False) == first_strike
+        return deals_combat_damage(p, first_strike)
 
     # The Initiative: keyed on combat damage actually dealt to the
     # defending player (unblocked hits + trample overflow), tracked below
@@ -402,10 +381,8 @@ def combat_damage_step(state, first_strike=False):
         living = [b for b in blockers if _is_alive(state, b)]  # a first-strike step's kills are already gone
         if deals(attacker):
             # Unconditional even when living is empty: a non-trampler then
-            # deals no damage (a no-op), but a trampler with no blockers
-            # left must have its full power go through to the defending
-            # player (702.19d), which the same blockers=[] path already
-            # produces correctly.
+            # assigns no damage (510.1c), a trampler all of it to the
+            # defending player (702.19d) -- forced_damage_assignment.
             amounts, opp = _damage_assignment_for(attacker, living, creature_facts[id(attacker)], creature_facts)
             damage_dealt_to_defender += opp
             _attacker_deal_damage(state, attacker, living, amounts, opp, creature_facts[id(attacker)])

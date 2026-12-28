@@ -1,6 +1,6 @@
 """Combat-specific resolutions: declaring attackers, declaring blockers
-(including gang-blocking) and, for a multi-blocked attacker, the
-controller's combat-damage-split assignment."""
+(including gang-blocking) and the attacking player's division of a blocked
+attacker's combat damage (510.1c, 702.19b)."""
 
 from ._core import begin_resolution, complete_resolution
 from .handlers_targeting import begin_choose_opponent_permanent
@@ -71,86 +71,67 @@ def declare_blocker_assignment(state, blocker, on_complete, extra_predicate=lamb
 
 
 def begin_assign_combat_damage(state, attacker, blockers, power, has_trample, lethal_by_blocker, on_complete):
-    """A MULTI-blocked attacker's controller assigns `power` points of
-    combat damage across `blockers`, one point at a time
-    (assign_combat_damage_options -> execute_assign_combat_damage_option,
-    (name, slot)-addressed): any portion to any blocker up to its own
-    lethal_by_blocker[blocker] cap, never more (no overkill). Once every
-    blocker is at its cap, the remainder is forced, never an agent choice:
-    it spills to the defending player if the attacker has trample
-    (702.19b/510.1c), or piles onto the last blocker otherwise (see
-    _autoresolve_if_no_choices_left). The finished split is stashed on
+    """The attacking player divides a blocked attacker's `power` of combat
+    damage among the creatures still blocking it as they choose (510.1c),
+    one point at a time (assign_combat_damage_options ->
+    execute_assign_combat_damage_option, (name, slot)-addressed): any point
+    to any of them, so one may get more than lethal damage and another
+    none. With trample a point may also go to the defending player
+    (execute_assign_combat_damage_to_player) once every blocker has its
+    lethal_by_blocker share assigned, which counts the damage already marked
+    and makes any nonzero deathtouch damage lethal (702.19b, 702.2c,
+    combat.lethal_damage_by_blocker). A point with only one place to go is
+    placed at once: a lone blocker's lethal share before a trampler's
+    choice. The finished division is stashed on
     attacker.flags['combat_damage_split'] = ({blocker: amount},
-    opponent_amount) for combat_damage_step to apply -- NOT passed through
-    complete_resolution's *args (a Permanent-keyed dict isn't loggable).
-    Only ever opened for 2+ blockers; auto-finishes immediately if power is
-    0 or every blocker's cap is already 0.
-
-    AUTHORIZED SIMPLIFICATION (D-80; owner, 2026-12-24: the whole split model
-    is fine for now): real 510.1c lets the controller divide the damage among
-    the blockers as they choose, with no cap, so one blocker may be overkilled
-    and another left alive, and a trampler may keep excess on its blockers.
-    Here each blocker is capped at lethal until every blocker is capped."""
+    player_amount) for combat_damage_step, which deals it at once (510.2) --
+    NOT passed through complete_resolution's *args (a Permanent-keyed dict
+    isn't loggable). Opened by game.turn._assign_combat_damage_gen at the
+    start of the combat damage step (510.1), only when the controller has a
+    choice (combat.forced_damage_assignment is None)."""
     begin_resolution(state, "assign_combat_damage", on_complete,
                      attacker=attacker, blockers=list(blockers), remaining=power, amounts={}, opponent=0,
                      has_trample=has_trample, lethal_by_blocker=dict(lethal_by_blocker))
-    _autoresolve_if_no_choices_left(state)
+    _place_forced_points(state)
 
 
-def _finish_assign_combat_damage(state):
+def _player_open(pending):
+    """702.19b: a trampler's next point may go to the player once every blocker has lethal damage assigned."""
+    return pending["has_trample"] and all(
+        pending["amounts"].get(b, 0) >= pending["lethal_by_blocker"][b] for b in pending["blockers"])
+
+
+def _place_forced_points(state):
+    """Places each point that has one place left to go (a lone blocker, the
+    player not yet open to it), then finishes the division once no point is
+    left."""
     pending = state.pending_resolution
-    pending["attacker"].flags["combat_damage_split"] = (dict(pending["amounts"]), pending["opponent"])
-    complete_resolution(state)
-
-
-def _autoresolve_if_no_choices_left(state):
-    """Once every blocker still in the split has been assigned its own
-    lethal_by_blocker cap, nothing about where the rest of this attacker's
-    power goes is a real decision anymore -- so it's applied directly
-    instead of asking the agent to spend the remaining points one at a
-    time. Trample: the remainder spills to the defending player (702.19b).
-
-    AUTHORIZED SIMPLIFICATION (D-80, its leftover rule; owner-approved 2026-08-20), non-trample case: real
-    Magic still requires that leftover be assigned to a blocking creature
-    even though every blocker here is already at its own lethal cap and it
-    changes nothing (that blocker is already dead). Rather than model which
-    specific blocker "in reality" absorbs that dead-letter overkill, this
-    engine piles all of it onto the last blocker in the split -- mirroring
-    _default_damage_assignment's own identical exception on the auto path.
-    Inert in practice (nothing in this card pool reads how much *excess*
-    damage an already-dead blocker received), but flagged per this repo's
-    rules-faithfulness mandate rather than silently assumed."""
-    pending = state.pending_resolution
-    if pending is None or pending["kind"] != "assign_combat_damage":
-        return
-    if pending["remaining"] <= 0:
-        _finish_assign_combat_damage(state)
-        return
-    lethal_by_blocker = pending["lethal_by_blocker"]
     amounts = pending["amounts"]
-    if any(amounts.get(b, 0) < lethal_by_blocker[b] for b in pending["blockers"]):
-        return  # a real choice still remains -- wait for the next action
-    if pending["has_trample"]:
-        pending["opponent"] += pending["remaining"]
-    else:
-        last = pending["blockers"][-1]
-        amounts[last] = amounts.get(last, 0) + pending["remaining"]
-    pending["remaining"] = 0
-    _finish_assign_combat_damage(state)
+    while pending["remaining"] > 0 and len(pending["blockers"]) == 1 and not _player_open(pending):
+        blocker = pending["blockers"][0]
+        amounts[blocker] = amounts.get(blocker, 0) + 1
+        pending["remaining"] -= 1
+    if pending["remaining"] <= 0:
+        pending["attacker"].flags["combat_damage_split"] = (dict(amounts), pending["opponent"])
+        complete_resolution(state)
 
 
 def assign_combat_damage_options(state):
-    """Every blocker still under its own lethal_by_blocker cap, (name,
-    slot)-addressed. No separate "assign to the player" option:
-    trample-through is never a choice, see _autoresolve_if_no_choices_left."""
+    """Every creature in the division, (name, slot)-addressed, while a point
+    is left: any point may go to any of them (510.1c). The defending player
+    is the other option (assign_combat_damage_to_player_legal)."""
     pending = state.pending_resolution
     if pending["remaining"] <= 0:
         return []
-    lethal_by_blocker = pending["lethal_by_blocker"]
-    amounts = pending["amounts"]
-    return sorted(
-        (b.card_def.name, b.slot) for b in pending["blockers"] if amounts.get(b, 0) < lethal_by_blocker[b]
-    )
+    return sorted((b.card_def.name, b.slot) for b in pending["blockers"])
+
+
+def assign_combat_damage_to_player_legal(state):
+    """May the next point go to the defending player? Only a trampler's, once
+    every creature blocking it has lethal damage assigned (702.19b)."""
+    pending = state.pending_resolution
+    return (pending is not None and pending["kind"] == "assign_combat_damage" and pending["remaining"] > 0
+            and _player_open(pending))
 
 
 def execute_assign_combat_damage_option(state, name, slot):
@@ -158,4 +139,11 @@ def execute_assign_combat_damage_option(state, name, slot):
     blocker = next(b for b in pending["blockers"] if b.card_def.name == name and b.slot == slot)
     pending["amounts"][blocker] = pending["amounts"].get(blocker, 0) + 1
     pending["remaining"] -= 1
-    _autoresolve_if_no_choices_left(state)
+    _place_forced_points(state)
+
+
+def execute_assign_combat_damage_to_player(state):
+    pending = state.pending_resolution
+    pending["opponent"] += 1
+    pending["remaining"] -= 1
+    _place_forced_points(state)

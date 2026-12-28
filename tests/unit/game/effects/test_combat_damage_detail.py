@@ -1,14 +1,49 @@
-"""Combat-damage detail: deathtouch through combat, the attacker's free
-damage split, Aura-modified lethal calculation, and the first-strike
-combat damage step in the direction test_combat.py does not already cover. The broad
-combat cases (attack eligibility, trample spill, lifelink, menace, goad, The
-Initiative, gang-block splits) live in test_combat.py."""
+"""Combat-damage detail: deathtouch through combat, the attacking player's
+division of a blocked attacker's damage (510.1c, 702.19b) and when it is
+made (510.1), Aura-modified lethal calculation, and the first-strike combat
+damage step in the direction test_combat.py does not already cover. The
+broad combat cases (attack eligibility, trample spill, lifelink, menace,
+goad, The Initiative, gang-block splits) live in test_combat.py."""
+import pytest
+
 from game import registry
 from game.cards import CardDef, CardType, EffectId
-from game.effects.combat import blocker_lethal_capacities, combat_damage_step, declare_attacker
+from game.effects.combat import combat_damage_step, declare_attacker, lethal_damage_by_blocker
 from game.effects.state_based import check_state_based_actions, destroy_permanent
-from game.resolution import assign_combat_damage_options, begin_assign_combat_damage, execute_assign_combat_damage_option
+from game.resolution import (
+    assign_combat_damage_options,
+    assign_combat_damage_to_player_legal,
+    execute_assign_combat_damage_option,
+    execute_assign_combat_damage_to_player,
+)
 from game.state import GameState, Permanent, PlayerState
+from game.turn import _assign_combat_damage_gen
+
+PLAYER = "player"
+
+
+def _divide(state, *picks):
+    """The attacking player's divisions as the combat damage step begins
+    (game.turn._assign_combat_damage_gen), one point per pick (a blocker, or
+    PLAYER), each checked legal, then the step's damage (combat_damage_step).
+    Fails unless the picks end the divisions exactly."""
+    gen = _assign_combat_damage_gen(state)
+    next(gen)
+    for i, pick in enumerate(picks):
+        if pick is PLAYER:
+            assert assign_combat_damage_to_player_legal(state)
+            action = lambda: execute_assign_combat_damage_to_player(state)  # noqa: E731
+        else:
+            assert (pick.card_def.name, pick.slot) in assign_combat_damage_options(state)
+            action = lambda p=pick: execute_assign_combat_damage_option(state, p.card_def.name, p.slot)  # noqa: E731
+        try:
+            gen.send(action)
+        except StopIteration:
+            assert i == len(picks) - 1, "the division ended before its last pick"
+            break
+    else:
+        raise AssertionError("the division is still open after the last pick")
+    combat_damage_step(state)
 
 
 def _with_filler_keywords(keywords):
@@ -44,12 +79,12 @@ def test_deathtouch_attacker_kills_a_larger_blocker_through_combat_damage_step()
         registry.EFFECT_REGISTRY[EffectId.FILLER] = original
 
 
-def test_deathtouch_trample_default_split_assigns_one_per_blocker():
-    # 702.2b + 510.1a: when assigning combat damage, any nonzero damage from
-    # a deathtouch source counts as lethal, so a 5-power deathtouch trampler
-    # blocked by one 4-toughness creature assigns 1 and tramples 4. A
-    # single-blocked attacker gets no assign_combat_damage decision, so the
-    # auto split must already be this minimum-lethal, attacker-optimal one.
+def test_deathtouch_trample_needs_one_point_per_blocker_before_the_player():
+    # 702.19b + 702.2c: any nonzero combat damage from a deathtouch source is
+    # lethal, so a 5-power deathtouch trampler blocked by a 4-toughness
+    # creature must assign it 1 (placed at once: the only place the first
+    # point may go), and then the controller chooses: here the other 4 go to
+    # the player.
     original = _with_filler_keywords({"deathtouch", "trample"})
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -61,7 +96,7 @@ def test_deathtouch_trample_default_split_assigns_one_per_blocker():
 
         declare_attacker(state, killer)
         state.blocked_by[killer] = [wall]
-        combat_damage_step(state)
+        _divide(state, PLAYER, PLAYER, PLAYER, PLAYER)
 
         assert wall.damage_marked == 1, "deathtouch makes 1 damage lethal for assignment purposes"
         assert state.players[1].life_total == 16, "the other 4 trample over (20 - 4)"
@@ -69,11 +104,10 @@ def test_deathtouch_trample_default_split_assigns_one_per_blocker():
         registry.EFFECT_REGISTRY[EffectId.FILLER] = original
 
 
-def test_multi_blocker_split_caps_each_blocker_at_lethal_and_spares_the_rest_only_if_power_runs_out():
-    # the controller assigns damage one point at a time, never past a
-    # blocker's lethal cap (blocker_lethal_capacities); a capped blocker
-    # drops out of assign_combat_damage_options. A blocker ends up
-    # non-lethally damaged only when power runs out (510.1c), never by choice.
+def test_a_multi_blocked_attacker_may_overkill_one_blocker_and_spare_the_other():
+    # 510.1c: the damage is "divided as its controller chooses among" the
+    # blockers -- no order, no lethal-first rule. Every point may go to any
+    # blocker, one that already has lethal damage included.
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     attacker = Permanent(CardDef("Chooser", CardType.CREATURE, None, EffectId.FILLER, power=4, toughness=6))
     attacker.summoning_sick = False
@@ -84,33 +118,19 @@ def test_multi_blocker_split_caps_each_blocker_at_lethal_and_spares_the_rest_onl
 
     declare_attacker(state, attacker)
     state.blocked_by[attacker] = [b1, b2]
+    assert lethal_damage_by_blocker(state, attacker, [b1, b2]) == {b1: 3, b2: 3}
+    _divide(state, b1, b1, b1, b1)
 
-    lethal_by_blocker = blocker_lethal_capacities(state, attacker, [b1, b2])
-    assert lethal_by_blocker == {b1: 3, b2: 3}
-    begin_assign_combat_damage(
-        state, attacker, [b1, b2], power=4, has_trample=False,
-        lethal_by_blocker=lethal_by_blocker, on_complete=lambda s: None,
-    )
-
-    for _ in range(3):  # fill b1 to its own cap
-        execute_assign_combat_damage_option(state, "B1", b1.slot)
-    assert ("B1", b1.slot) not in assign_combat_damage_options(state), "capped -- no more overkill onto b1"
-    assert state.pending_resolution is not None, "1 point still remains and b2 is still open"
-
-    execute_assign_combat_damage_option(state, "B2", b2.slot)  # the 4th and last point -- only b2 is legal
-    assert state.pending_resolution is None, "remaining hit 0 -- resolves without forcing b2 to its own cap"
-
-    combat_damage_step(state)
-    assert b1.damage_marked == 3 and b1 not in state.players[1].battlefield
-    assert b2.damage_marked == 1 and b2 in state.players[1].battlefield, "spared -- power simply ran out first"
+    assert b1.damage_marked == 4 and b1 not in state.players[1].battlefield
+    assert b2.damage_marked == 0 and b2 in state.players[1].battlefield, "spared by choice"
     assert state.players[1].life_total == 20, "no trample -- nothing reaches the player"
 
 
-def test_multi_blocker_trample_spills_to_player_automatically_once_every_blocker_is_capped():
-    # 702.19e/510.1c: once every blocker in a trampler's split is at its
-    # lethal cap, the remaining damage spills to the player as a forced
-    # side effect of the point that caps the last open blocker -- never an
-    # explicit "assign to player" action.
+def test_trample_reaches_the_player_only_once_every_blocker_has_lethal_assigned():
+    # 702.19b: a trampler's controller "first assigns damage to the
+    # creature(s) blocking it. Once all those blocking creatures are assigned
+    # lethal damage, any excess damage is assigned as its controller chooses
+    # among those blocking creatures and the player".
     original = _with_filler_keywords({"trample"})
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -123,72 +143,71 @@ def test_multi_blocker_trample_spills_to_player_automatically_once_every_blocker
 
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [b1, b2]
-
-        lethal_by_blocker = blocker_lethal_capacities(state, trampler, [b1, b2])
-        begin_assign_combat_damage(
-            state, trampler, [b1, b2], power=8, has_trample=True,
-            lethal_by_blocker=lethal_by_blocker, on_complete=lambda s: None,
-        )
-
-        for _ in range(3):
-            execute_assign_combat_damage_option(state, "B1", b1.slot)
-        assert state.pending_resolution is not None, "b2 still open -- 5 points left, nothing forced yet"
-        for _ in range(2):
-            execute_assign_combat_damage_option(state, "B2", b2.slot)
-        assert state.pending_resolution is not None, "b2 not capped yet"
-        execute_assign_combat_damage_option(state, "B2", b2.slot)  # caps b2 -- the LAST open blocker
-
-        assert state.pending_resolution is None, "both blockers capped -- the remaining 2 must auto-spill"
-        assert trampler.flags["combat_damage_split"] == ({b1: 3, b2: 3}, 2)
+        gen = _assign_combat_damage_gen(state)
+        next(gen)
+        for blocker in (b1, b1, b1, b2, b2):
+            assert not assign_combat_damage_to_player_legal(state), "a blocker is still short of lethal"
+            gen.send(lambda b=blocker: execute_assign_combat_damage_option(state, b.card_def.name, b.slot))
+        gen.send(lambda: execute_assign_combat_damage_option(state, "B2", b2.slot))
+        assert assign_combat_damage_to_player_legal(state), "both have lethal assigned: the player is open"
+        assert ("B1", b1.slot) in assign_combat_damage_options(state), "the excess may stay on a blocker too"
+        gen.send(lambda: execute_assign_combat_damage_option(state, "B1", b1.slot))
+        with pytest.raises(StopIteration):  # the eighth and last point ends the division
+            gen.send(lambda: execute_assign_combat_damage_to_player(state))
+        assert trampler.flags["combat_damage_split"] == ({b1: 4, b2: 3}, 1)
 
         combat_damage_step(state)
-        assert state.players[1].life_total == 18, "20 - the 2 that spilled over with no explicit action taken"
+        assert state.players[1].life_total == 19
     finally:
         registry.EFFECT_REGISTRY[EffectId.FILLER] = original
 
 
-def test_multi_blocker_non_trample_excess_piles_onto_last_blocker_when_all_are_capped():
-    # AUTHORIZED SIMPLIFICATION (D-80, its leftover rule; owner-approved 2026-08-20): without trample, real
-    # Magic still requires leftover combat damage be assigned to a blocking
-    # creature even once every blocker is already at its own lethal cap --
-    # it just does nothing further (that blocker is already dead). Rather
-    # than model exactly which blocker "in reality" absorbs it, this engine
-    # piles all of it onto the last blocker in the split. Inert: nothing in
-    # this card pool reads how much *excess* damage an already-dead blocker
-    # received, and the defending player takes none of it either way.
+def test_a_lone_blocked_trampler_may_keep_its_excess_on_the_blocker():
+    # 702.19b: the excess goes "as its controller chooses among those
+    # blocking creatures and the player", so none of it need reach the player.
+    original = _with_filler_keywords({"trample"})
+    try:
+        state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+        trampler = Permanent(CardDef("Stomper4", CardType.CREATURE, None, EffectId.FILLER, power=6, toughness=6))
+        trampler.summoning_sick = False
+        blocker = Permanent(CardDef("B1", CardType.CREATURE, None, None, power=1, toughness=2))
+        state.players[0].battlefield = [trampler]
+        state.players[1].battlefield = [blocker]
+
+        declare_attacker(state, trampler)
+        state.blocked_by[trampler] = [blocker]
+        _divide(state, blocker, blocker, blocker, blocker)  # its lethal 2 were placed at once
+
+        assert blocker.damage_marked == 6 and state.players[1].life_total == 20
+    finally:
+        registry.EFFECT_REGISTRY[EffectId.FILLER] = original
+
+
+def test_the_division_is_made_among_the_creatures_blocking_as_the_damage_step_begins():
+    # 510.1: combat damage is assigned at the start of the combat damage
+    # step, among the creatures blocking then (510.1c). A blocker destroyed
+    # in the declare blockers step leaves a lone blocker, which takes all of
+    # a non-trampler's damage: no division, no decision.
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
-    attacker = Permanent(CardDef("Chooser2", CardType.CREATURE, None, EffectId.FILLER, power=8, toughness=8))
+    attacker = Permanent(CardDef("Chooser3", CardType.CREATURE, None, EffectId.FILLER, power=4, toughness=4))
     attacker.summoning_sick = False
-    b1 = Permanent(CardDef("B1", CardType.CREATURE, None, None, power=1, toughness=3))
-    b2 = Permanent(CardDef("B2", CardType.CREATURE, None, None, power=1, toughness=3))
+    c1 = Permanent(CardDef("C1", CardType.CREATURE, None, None, power=1, toughness=2))
+    c2 = Permanent(CardDef("C2", CardType.CREATURE, None, None, power=1, toughness=2))
     state.players[0].battlefield = [attacker]
-    state.players[1].battlefield = [b1, b2]
+    state.players[1].battlefield = [c1, c2]
 
     declare_attacker(state, attacker)
-    state.blocked_by[attacker] = [b1, b2]
-
-    lethal_by_blocker = blocker_lethal_capacities(state, attacker, [b1, b2])
-    begin_assign_combat_damage(
-        state, attacker, [b1, b2], power=8, has_trample=False,
-        lethal_by_blocker=lethal_by_blocker, on_complete=lambda s: None,
-    )
-    for _ in range(3):
-        execute_assign_combat_damage_option(state, "B1", b1.slot)
-    for _ in range(3):
-        execute_assign_combat_damage_option(state, "B2", b2.slot)
-
-    assert state.pending_resolution is None, "both blockers capped -- the remaining 2 must auto-pile, not wait"
-    assert attacker.flags["combat_damage_split"] == ({b1: 3, b2: 5}, 0), "the last blocker absorbs the dead-letter 2"
-
+    state.blocked_by[attacker] = [c1, c2]
+    destroy_permanent(state, c1)  # an instant, after blocks
+    assert list(_assign_combat_damage_gen(state)) == [], "one blocker left: no choice"
     combat_damage_step(state)
-    assert state.players[1].life_total == 20, "no trample -- none of the overkill reaches the player"
+    assert c2.damage_marked == 4 and state.players[1].life_total == 20
 
 
-def test_trample_blocker_departing_after_split_recorded_spills_its_share_to_player():
-    # the free-assignment split is recorded during DECLARE_BLOCKERS but not
-    # dealt until COMBAT_DAMAGE, a phase later; a blocker earmarked damage
-    # can die to an instant in between. With trample, its earmarked share
-    # must flow through to the player instead (702.19b), not vanish.
+def test_a_trampler_whose_blocker_died_divides_among_the_survivors_and_the_player():
+    # 510.1, 702.19b: the trampler's division is made as the step begins, so
+    # a blocker destroyed after blocks takes no part in it; the survivor's
+    # lethal 2 is placed at once, and the other 4 may go to the player.
     original = _with_filler_keywords({"trample"})
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -201,66 +220,19 @@ def test_trample_blocker_departing_after_split_recorded_spills_its_share_to_play
 
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [b1, b2]
-
-        lethal_by_blocker = blocker_lethal_capacities(state, trampler, [b1, b2])
-        begin_assign_combat_damage(
-            state, trampler, [b1, b2], power=6, has_trample=True,
-            lethal_by_blocker=lethal_by_blocker, on_complete=lambda s: None,
-        )
-        for _ in range(2):
-            execute_assign_combat_damage_option(state, "B1", b1.slot)
-        for _ in range(2):
-            execute_assign_combat_damage_option(state, "B2", b2.slot)
-        assert state.pending_resolution is None
-        assert trampler.flags["combat_damage_split"] == ({b1: 2, b2: 2}, 2), "6 power = 2+2 lethal, 2 excess tramples"
-
-        # an instant kills b1 before damage is dealt
         destroy_permanent(state, b1)
-        assert b1 not in state.players[1].battlefield
+        _divide(state, PLAYER, PLAYER, PLAYER, PLAYER)
 
-        combat_damage_step(state)
-        assert b2.damage_marked == 2, "the surviving blocker still takes its own recorded share"
-        assert state.players[1].life_total == 16, "20 - (2 original trample + 2 orphaned from b1)"
+        assert b2.damage_marked == 2
+        assert state.players[1].life_total == 16
     finally:
         registry.EFFECT_REGISTRY[EffectId.FILLER] = original
 
 
-def test_non_trample_blocker_departing_after_split_recorded_does_not_spill():
-    # same departing-blocker scenario as the trample test above, but without
-    # trample: 509.1h keeps the attacker "blocked," so the orphaned share is
-    # just never dealt, not routed anywhere
-    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
-    attacker = Permanent(CardDef("Chooser3", CardType.CREATURE, None, EffectId.FILLER, power=4, toughness=4))
-    attacker.summoning_sick = False
-    c1 = Permanent(CardDef("C1", CardType.CREATURE, None, None, power=1, toughness=2))
-    c2 = Permanent(CardDef("C2", CardType.CREATURE, None, None, power=1, toughness=2))
-    state.players[0].battlefield = [attacker]
-    state.players[1].battlefield = [c1, c2]
-
-    declare_attacker(state, attacker)
-    state.blocked_by[attacker] = [c1, c2]
-
-    lethal_by_blocker = blocker_lethal_capacities(state, attacker, [c1, c2])
-    begin_assign_combat_damage(
-        state, attacker, [c1, c2], power=4, has_trample=False,
-        lethal_by_blocker=lethal_by_blocker, on_complete=lambda s: None,
-    )
-    for _ in range(2):
-        execute_assign_combat_damage_option(state, "C1", c1.slot)
-    for _ in range(2):
-        execute_assign_combat_damage_option(state, "C2", c2.slot)
-    assert state.pending_resolution is None
-    assert attacker.flags["combat_damage_split"] == ({c1: 2, c2: 2}, 0)
-
-    destroy_permanent(state, c1)
-    combat_damage_step(state)
-    assert c2.damage_marked == 2
-    assert state.players[1].life_total == 20, "no trample -- c1's orphaned 2 is dropped, never spilled to the player"
-
-
 def test_lethal_calculation_uses_aura_modified_toughness():
-    # the default lethal-in-order split must read effective toughness, not
-    # printed: an Armadillo Cloak (+2/+2) raises the bar, so less tramples over
+    # lethal damage reads effective toughness, not printed: an Armadillo
+    # Cloak (+2/+2) raises the bar, so the trampler must place 4 on the
+    # blocker (placed at once) before any point may go to the player
     original = _with_filler_keywords({"trample"})
     try:
         state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -274,7 +246,7 @@ def test_lethal_calculation_uses_aura_modified_toughness():
 
         declare_attacker(state, trampler)
         state.blocked_by[trampler] = [blocker]
-        combat_damage_step(state)
+        _divide(state, PLAYER, PLAYER)
 
         # blocker is effectively 3/4 under the Cloak: 4 lethal, 2 tramples over
         assert blocker.damage_marked == 4, "lethal must use Aura-modified toughness, not the printed 2"

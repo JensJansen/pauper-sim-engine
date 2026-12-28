@@ -3,18 +3,21 @@ with the right resources and a legal target / not castable without / the result.
 fails while the engine deviates (REPORT.md)."""
 import pytest
 
-from game.effects.combat import combat_damage_step
 from game.turn import Phase
 from oracle.harness import Game, seat
 
 XF = pytest.mark.deviation
 
 
-def _swing(g, attacker, blockers=None):
-    """Combat damage with `attacker` (active player's) attacking, optionally blocked by `blockers`."""
+def _swing(g, attacker, blockers=None, *division):
+    """Combat damage with `attacker` (active player's) attacking, optionally blocked by `blockers`; `division` answers
+    the attacking player's choices of how to divide its damage, in order (a blocker, or a fixed action's label)."""
     g.state.attackers = [attacker]
     g.state.blocked_by = {attacker: list(blockers)} if blockers else {}
-    combat_damage_step(g.state)
+    g.combat_damage()
+    for choice in division:
+        g.choose(choice)
+    assert g.round_over
 
 
 def _then_triggers(g, *choices):
@@ -94,9 +97,9 @@ def test_armadillo_cloak_life_from_combat_damage_attacking_and_blocking():
     _then_triggers(g)
     assert g.opp.life_total == 17 and g.me.life_total == 23
     g = Game(me=seat(bf=["Bramble Wurm"]), opp=seat(bf=["Llanowar Elves", ("Armadillo Cloak", {"aura_on": (1, 0)})]))
-    _swing(g, g.perm("Bramble Wurm"), [g.opp_perm("Llanowar Elves")])
+    _swing(g, g.perm("Bramble Wurm"), [g.opp_perm("Llanowar Elves")], *["Assign combat damage to opponent"] * 4)
     _then_triggers(g)
-    assert g.opp.life_total == 20 - 4 + 3  # 4 tramples over; the blocker's 3 damage is gained
+    assert g.opp.life_total == 20 - 4 + 3  # 3 lethal to the cloaked Elves, 4 tramples over; their 3 damage is gained
 
 
 def test_two_armadillo_cloaks_trigger_twice():

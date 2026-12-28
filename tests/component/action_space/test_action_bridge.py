@@ -649,20 +649,19 @@ def test_no_mana_ability_during_a_casting_step_before_601_2f():
     assert resolve_calls == [bw_a], "the ability must actually resolve -- the reserved mana was never stranded"
 
 
-def test_assign_combat_damage_pointer_mask_respects_lethal_cap():
+def test_assign_combat_damage_pointer_mask_offers_every_blocker_while_a_point_is_left():
     # drl_env.action_bridge.pointer_legal_mask's "assign_combat_damage"
     # branch (the RL-layer twin of
-    # game.resolution.handlers_combat.assign_combat_damage_options): a
-    # blocker already at its own lethal_by_blocker cap must drop out of the
-    # pointer mask entirely (no overkill), while an under-cap blocker stays
-    # offered.
+    # game.resolution.handlers_combat.assign_combat_damage_options): the
+    # damage is divided as the controller chooses (510.1c), so a blocker
+    # that already has lethal damage assigned stays offered.
     _decklist, _token_defs, _fixed_table, vocab = _mono_red_fixture()
     ac_me = PlayerState(on_the_play=True)
     ac_opp = PlayerState(on_the_play=False)
     attacker = Permanent(game.CARD_DEFS["Reckless Lackey"])
-    b1 = Permanent(game.CARD_DEFS["Slippery Bogle"])  # 1 toughness -- lethal cap 1
+    b1 = Permanent(game.CARD_DEFS["Slippery Bogle"])  # 1 toughness -- lethal damage 1
     b1.slot = 1
-    b2 = Permanent(game.CARD_DEFS["Slippery Bogle"])  # a second, distinct instance -- cap 2
+    b2 = Permanent(game.CARD_DEFS["Slippery Bogle"])  # a second, distinct instance
     b2.slot = 2
     ac_me.battlefield = [attacker]
     ac_opp.battlefield = [b1, b2]
@@ -677,12 +676,12 @@ def test_assign_combat_damage_pointer_mask_respects_lethal_cap():
 
     ac_ids = pointer_identities(ac_state, 0)
     ac_legal = {r for r, ok in zip(ac_ids, pointer_legal_mask(ac_state, ac_ids)) if ok}
-    assert ac_legal == {b1, b2}, f"both blockers start under their own cap, got {ac_legal}"
+    assert ac_legal == {b1, b2}, f"both blockers are offered, got {ac_legal}"
 
-    execute_pointer_choice(ac_state, b1)  # 1 point onto b1 -- now AT its cap (1)
+    execute_pointer_choice(ac_state, b1)  # 1 point onto b1 -- lethal to it
     ac_ids2 = pointer_identities(ac_state, 0)
     ac_legal2 = {r for r, ok in zip(ac_ids2, pointer_legal_mask(ac_state, ac_ids2)) if ok}
-    assert ac_legal2 == {b2}, f"b1 is at its own lethal cap (no overkill) -- only b2 should remain, got {ac_legal2}"
+    assert ac_legal2 == {b1, b2}, f"b1 may take more than lethal damage, got {ac_legal2}"
 
 
 def test_universal_cross_player_decision_rows():

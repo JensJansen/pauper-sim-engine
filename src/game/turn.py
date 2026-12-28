@@ -4,13 +4,12 @@ where both players get a chance to act or respond -- except Untap (never
 any priority) and Cleanup (priority only if something triggers)."""
 
 import enum
-from functools import partial
 
 from . import registry
 from .effects.shared import set_tapped
 from .effects.combat import (
-    attackers_needing_damage_assignment, blocker_lethal_capacities, combat_damage_step, creature_block_eligible,
-    end_combat, enforce_menace, first_strike_combatants, menace_block_incomplete,
+    attackers_needing_damage_assignment, combat_damage_step, creature_block_eligible, end_combat, enforce_menace,
+    first_strike_combatants, mark_first_strike_step, menace_block_incomplete,
 )
 from .effects.stack import finish_resolution, resolve_top_of_stack
 from .effects.state_based import check_state_based_actions, cleanup_step
@@ -266,8 +265,8 @@ _PHASE_AUTO_EFFECTS = {
     Phase.UNTAP: untap_step,
     Phase.UPKEEP: upkeep_step,
     Phase.DRAW: draw_step,
-    Phase.FIRST_STRIKE_DAMAGE: partial(combat_damage_step, first_strike=True),
-    Phase.COMBAT_DAMAGE: combat_damage_step,
+    # The combat damage steps have none: _combat_damage_step_gen, run by _run_turn_gen, opens the attacking
+    # player's choices of how to divide damage first (510.1).
     # Phase.END has no entry -- cleanup_step runs explicitly, mid its own custom handling below.
 }
 
@@ -357,42 +356,38 @@ def _declare_blockers_gen(state):
         state.log_event("priority_flip", reason="declare_blockers_done", to_idx=state.active_idx)
 
 
-def _assign_combat_damage_gen(state):
-    """After blockers are declared: for each attacker blocked by 2+
-    creatures, the attacking player assigns that attacker's combat damage
-    across its blockers (+ trample), one point at a time. A lone blocker
-    (or 0-power attacker) needs no decision. These picks are deliberately
-    NOT counted toward actions_taken -- a mechanical consequence of a
-    multi-block, not a discretionary action.
-
-    Unbounded but needs no cap: each pick strictly decrements the
-    pending's `remaining`, so this always finishes in exactly `power`
-    picks."""
-    for attacker, blockers, power, has_trample in attackers_needing_damage_assignment(state):
-        # Rule 510.1a: an attacker assigns damage only among creatures
-        # CURRENTLY blocking it; blocked_by can hold a dead entry (506.4
-        # doesn't drop it), which would otherwise offer an illegal, unmasked
-        # target.
-        #
-        # A blocker dying AFTER this decision but BEFORE combat_damage_step
-        # deals it is handled separately in
-        # game.effects.combat._damage_assignment_for: a departed blocker's
-        # earmarked share is added to a trampler's excess rather than lost.
-        #
-        # Below 2 living blockers there's no free choice to make --
-        # combat_damage_step's _default_damage_assignment handles 1 and 0
-        # directly.
-        living = [b for b in blockers if b in state.opponent.battlefield]
-        if len(living) < 2:
-            continue
-        lethal_by_blocker = blocker_lethal_capacities(state, attacker, living)
+def _assign_combat_damage_gen(state, first_strike=False):
+    """The attacking player's part of a combat damage step's assignment
+    (510.1): for each blocked attacker that deals its damage in this step
+    and leaves its controller a choice
+    (combat.attackers_needing_damage_assignment), its division among the
+    creatures blocking it right now, one point at a time
+    (begin_assign_combat_damage). These picks are deliberately NOT counted
+    toward actions_taken -- a mechanical consequence of a block, not a
+    discretionary action. Needs no cap: each pick places one point, so an
+    attacker's division ends within `power` picks."""
+    for attacker, blockers, power, has_trample, lethal_by_blocker in attackers_needing_damage_assignment(
+            state, first_strike):
         begin_assign_combat_damage(
-            state, attacker, living, power, has_trample, lethal_by_blocker, on_complete=lambda s: None,
+            state, attacker, blockers, power, has_trample, lethal_by_blocker, on_complete=lambda s: None,
         )
         while state.pending_resolution is not None:
             action = yield
             action()
 
+
+def _combat_damage_step_gen(state, first_strike=False):
+    """A combat damage step's turn-based action (510.1-510.2):
+    Phase.FIRST_STRIKE_DAMAGE (first_strike) or Phase.COMBAT_DAMAGE. The
+    first-strike creatures are marked (510.4), the attacking player divides
+    each blocked attacker's damage that is theirs to divide among the
+    creatures blocking it at this moment (_assign_combat_damage_gen), and
+    then all of the step's combat damage is dealt at once
+    (combat_damage_step). No player has priority in between."""
+    if first_strike:
+        mark_first_strike_step(state)
+    yield from _assign_combat_damage_gen(state, first_strike)
+    combat_damage_step(state, first_strike)
 
 def _run_priority_round_gen(state):
     """One or more rounds of real priority-passing, run at the start of
@@ -534,7 +529,9 @@ def _run_turn_gen(state, combat_enabled=False):
     own handling below, and state.in_cleanup's docstring).
     Phase.DECLARE_ATTACKERS runs the turn player's declaration
     (_declare_attackers_gen) and Phase.DECLARE_BLOCKERS the defender's
-    (_declare_blockers_gen), each before its own priority round.
+    (_declare_blockers_gen), each before its own priority round, and each
+    combat damage step its turn-based action (_combat_damage_step_gen: the
+    attacking player's division of damage, then the damage) before its own.
     FIRST_STRIKE_DAMAGE is skipped unless an attacking or blocking creature
     has first strike as combat damage begins (510.4), and with no attacker
     declared, DECLARE_BLOCKERS and both combat damage steps are skipped
@@ -595,9 +592,9 @@ def _run_turn_gen(state, combat_enabled=False):
                 # Menace: a menace attacker left with exactly one blocker is
                 # unblocked (enforce_menace), before any damage is assigned.
                 enforce_menace(state)
-                # A multi-blocked attacker's controller assigns that
-                # attacker's damage across its blockers (gang-blocking).
-                yield from _assign_combat_damage_gen(state)
+
+            if phase in (Phase.FIRST_STRIKE_DAMAGE, Phase.COMBAT_DAMAGE):
+                yield from _combat_damage_step_gen(state, first_strike=phase is Phase.FIRST_STRIKE_DAMAGE)
                 if state.turn_won is not None:
                     return
 

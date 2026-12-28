@@ -169,3 +169,51 @@ def test_a_blocking_first_striker_kills_its_attacker_before_it_deals_damage():
     assert g.perm("Guttersnipe") is None and elves.damage_marked == 0 and g.opp.life_total == 20
     assert seen[seen.index(Phase.DECLARE_BLOCKERS):] == [Phase.DECLARE_BLOCKERS, Phase.FIRST_STRIKE_DAMAGE,
                                                          Phase.COMBAT_DAMAGE]
+
+
+def _block_with_all(g, attacker):
+    """The opponent blocks `attacker` with every creature they control, one pointer pick each."""
+    _to(g, Phase.DECLARE_BLOCKERS)
+    for blocker in list(g.opp.battlefield):
+        g.pick(blocker)
+        g.pick(attacker)
+    g.do("Done blocking")
+
+
+def test_a_multi_blocked_attackers_damage_is_divided_in_the_combat_damage_step():
+    """510.1: combat damage is assigned as the combat damage step begins, not when blockers are declared. My Gurmag
+    Angler (5/5), blocked by two 2/2 Guttersnipes, divides its damage there, as I choose (510.1c): all 5 on the first,
+    and the second lives (D-80, D-95)."""
+    g = Game(me=seat(bf=["Gurmag Angler"]), opp=seat(bf=["Guttersnipe", "Guttersnipe"]))
+    g.play_turn()
+    _attack_with(g, "Gurmag Angler")
+    angler = g.perm("Gurmag Angler")
+    _block_with_all(g, angler)
+    first, second = g.opp_perm("Guttersnipe"), g.opp_perm("Guttersnipe", n=1)
+    while g.pending != "assign_combat_damage":
+        assert g.state.phase is Phase.DECLARE_BLOCKERS
+        _step(g)
+    assert g.state.phase is Phase.COMBAT_DAMAGE and g.state.active_idx == 0
+    for _ in range(5):
+        g.pick(first)
+    assert g.pending is None and g.opp_perm("Guttersnipe") is second and second.damage_marked == 0
+    assert angler.damage_marked == 4
+
+
+def test_a_blocker_destroyed_before_damage_leaves_all_of_it_to_the_survivor():
+    """510.1c: damage is divided among the creatures blocking as the step begins; with exactly one left, it gets all of
+    it. A Lightning Bolt in the declare blockers step kills one of the two Guttersnipes blocking my Gurmag Angler: the
+    other takes all 5, and no division is asked of me (D-95)."""
+    g = Game(me=seat(bf=["Gurmag Angler", "Mountain"], hand=["Lightning Bolt"]), opp=seat(bf=["Guttersnipe", "Guttersnipe"]))
+    g.play_turn()
+    _attack_with(g, "Gurmag Angler")
+    angler = g.perm("Gurmag Angler")
+    _block_with_all(g, angler)
+    first, second = g.opp_perm("Guttersnipe"), g.opp_perm("Guttersnipe", n=1)
+    g.cast("Cast Lightning Bolt", first)
+    g.resolve()
+    assert g.opp_perm("Guttersnipe") is second and g.state.phase is Phase.DECLARE_BLOCKERS
+    while g.state.phase is not Phase.END_OF_COMBAT:
+        assert g.pending != "assign_combat_damage"
+        _step(g)
+    assert g.opp_perm("Guttersnipe") is None and angler.damage_marked == 2 and g.opp.life_total == 20

@@ -1,6 +1,6 @@
 """Combat actions: declaring attackers (incl. Done), assigning blockers
-(incl. Done and Menace), and the permanently-masked trample-to-player row
-(kept for fixed-table shape stability). legal(state)/execute(state) factory pairs
+(incl. Done and Menace), and a trampler's point of combat damage to the
+defending player (702.19b). legal(state)/execute(state) factory pairs
 build_action_table calls once per matching creature/slot."""
 
 import game
@@ -130,19 +130,19 @@ def _done_blocking_execute(state):
 
 
 def _assign_damage_to_opponent_legal(state):
-    """Always False. Trample-through is now a forced, automatic outcome of
-    assign_combat_damage once every blocker in the split is at its lethal
-    cap (702.19b/510.1c) -- never an agent choice. This row stays
-    registered, permanently illegal, only so the fixed action table's
-    length doesn't change and break existing checkpoints (rl.model.deck)."""
-    return False
+    """"Assign combat damage to opponent": the next point of a trampler's
+    combat damage goes to the defending player, legal once every creature
+    blocking it has lethal damage assigned (702.19b,
+    game.assign_combat_damage_to_player_legal). A point to a blocker is the
+    pointer's pick instead (drl_env.action_bridge)."""
+    return game.assign_combat_damage_to_player_legal(state)
 
 
 _assign_damage_to_opponent_legal._pending_gate = frozenset({"assign_combat_damage"})
 
 
 def _assign_damage_to_opponent_execute(state):
-    raise AssertionError("unreachable: _assign_damage_to_opponent_legal is always False")
+    game.execute_assign_combat_damage_to_player(state)
 
 
 __all__ = [

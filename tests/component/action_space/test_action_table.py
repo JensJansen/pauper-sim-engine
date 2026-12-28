@@ -5,8 +5,6 @@ to end through the real production functions."""
 
 from support.paths import DATA_DIR
 
-import pytest
-
 import game
 from drl_env import _actions_mana, _actions_table
 from drl_env._actions_common import *
@@ -969,16 +967,28 @@ def test_attacker_that_left_the_battlefield_is_removed_from_combat():
     assert not ent_legal(state), "no attackers on the battlefield means no blocker is assignable"
 
 
-def test_assign_damage_to_opponent_is_permanently_dead():
-    """Trample-to-player is never an agent choice: it's a forced, automatic
-    outcome of assign_combat_damage's own resolution once every blocker is
-    at its lethal cap (702.19b/510.1c). This row stays registered only so
-    the fixed action table's length doesn't change; it must never actually
-    be reachable."""
+def test_assign_damage_to_opponent_opens_once_every_blocker_has_lethal_damage():
+    """702.19b: a trampler's point of combat damage may go to the defending
+    player only once every creature blocking it has lethal damage
+    assigned; a non-trampler's never may."""
     decklist = [("Reckless Lackey", 4), ("Mountain", 8)]
     actions = _actions_table.build_action_table(decklist, game.EFFECT_REGISTRY)
     _, legal, execute = actions[_action_index(actions, "Assign combat damage to opponent")]
-    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
-    assert not legal(state), "always False -- no pending resolution needed to prove it"
-    with pytest.raises(AssertionError):
-        execute(state)
+    for trample in (False, True):
+        state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+        assert not legal(state), "nothing to assign"
+        attacker = Permanent(game.CARD_DEFS["Reckless Lackey"])
+        b1, b2 = Permanent(game.CARD_DEFS["Slippery Bogle"]), Permanent(game.CARD_DEFS["Slippery Bogle"])
+        b1.slot, b2.slot = 1, 2
+        state.players[0].battlefield = [attacker]
+        state.players[1].battlefield = [b1, b2]
+        game.begin_assign_combat_damage(state, attacker, [b1, b2], 3, has_trample=trample,
+                                        lethal_by_blocker={b1: 1, b2: 1}, on_complete=lambda s: None)
+        assert not legal(state)
+        game.execute_assign_combat_damage_option(state, "Slippery Bogle", 1)
+        assert not legal(state), "b2 has no lethal damage assigned yet"
+        game.execute_assign_combat_damage_option(state, "Slippery Bogle", 2)
+        assert legal(state) is trample
+        if trample:
+            execute(state)
+            assert state.pending_resolution is None and attacker.flags["combat_damage_split"] == ({b1: 1, b2: 1}, 1)

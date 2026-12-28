@@ -141,17 +141,14 @@ def pointer_legal_mask(state, identities_row):
         return mask
 
     if pending is not None and pending["kind"] == "assign_combat_damage":
-        # Legal blockers are those still under their own lethal_by_blocker
-        # cap (no overkill). Matched by identity, not (name, slot), since a
-        # same-named creature can exist on either side. Trample's "assign to
-        # the player" is a forced outcome once every blocker is capped, not
-        # a choice offered here.
-        blockers = pending["blockers"]
-        lethal_by_blocker = pending["lethal_by_blocker"]
-        amounts = pending["amounts"]
-        for i, p in enumerate(identities_row):
-            if p is not None and p in blockers and amounts.get(p, 0) < lethal_by_blocker[p]:
-                mask[i] = True
+        # Any creature in the division takes the next point (510.1c), more
+        # than lethal included. Matched by identity, not (name, slot), since
+        # a same-named creature can exist on either side. A trampler's point
+        # to the player is the fixed row "Assign combat damage to opponent".
+        if pending["remaining"] > 0:
+            for i, p in enumerate(identities_row):
+                if p is not None and p in pending["blockers"]:
+                    mask[i] = True
         return mask
 
     if pending is not None and pending["kind"] == "choose_any_target":

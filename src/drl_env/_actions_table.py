@@ -46,9 +46,9 @@ tests/component/action_space/test_action_table_order.py:
      interchangeable once one is enchanted/tapped/has a counter, and
      cast_aura's fizzle-on-invalid-target contract depends on knowing
      exactly which physical permanent was chosen.
- 11. Attack: <name> (slot k), Assign Blocker: <name> (slot k), Done
-     blocking, Assign combat damage to opponent (permanently illegal; kept
-     so the table's length stays stable)
+ 11. Attack: <name> (slot k), Done attacking, Assign Blocker: <name>
+     (slot k), Done blocking, Assign combat damage to opponent (a
+     trampler's point to the defending player, 702.19b)
  12. Choose opponent's: <name> (slot k) -- only when an opponent decklist is
      passed; the league passes none
  13. Spend <color> from pool
@@ -937,9 +937,8 @@ def build_action_table(decklist, registry, token_card_defs=(),
     # backstop if it were ever reintroduced.
     actions += _slot_rows(attackable_names, qty_by_name, "Assign Blocker", _assign_blocker_legal, _assign_blocker_execute)
     actions.append(("Done blocking", _done_blocking_legal, _done_blocking_execute))
-    # Trample-to-player is no longer an agent choice -- automatic now (see
-    # _assign_damage_to_opponent_legal). Kept registered, permanently
-    # illegal, so the fixed table's length stays stable.
+    # A trampler's point of combat damage to the defending player (702.19b,
+    # _assign_damage_to_opponent_legal); a point to a blocker is a pointer pick.
     actions.append((
         "Assign combat damage to opponent", _assign_damage_to_opponent_legal, _assign_damage_to_opponent_execute,
     ))

@@ -292,10 +292,14 @@ class Game:
 
     def enter_phase(self, phase):
         """Move to `phase` the way the turn loop does: run its turn-based action (untap, upkeep triggers, draw, ...),
-        then open its priority round."""
+        then open its priority round. A combat damage step's action may stop at the attacking player's division of
+        damage (game.turn._combat_damage_step_gen); answer it with pick/do."""
         from game.turn import _PHASE_AUTO_EFFECTS
         assert not self.state.stack and self.pending is None
         self.state.phase = phase
+        if phase in (Phase.FIRST_STRIKE_DAMAGE, Phase.COMBAT_DAMAGE):
+            self.combat_damage(first_strike=phase is Phase.FIRST_STRIKE_DAMAGE, then_priority=True)
+            return
         auto = _PHASE_AUTO_EFFECTS.get(phase)
         if auto is not None:
             auto(self.state)
@@ -325,11 +329,18 @@ class Game:
         from game.turn import _declare_blockers_gen
         self._start_step(_declare_blockers_gen)
 
-    def assign_combat_damage(self):
-        """With `attackers` and `blocked_by` set, the turn player divides each multi-blocked attacker's damage through
-        the engine's own step (game.turn._assign_combat_damage_gen); returns at its first decision, or once it's over."""
-        from game.turn import _assign_combat_damage_gen
-        self._start_step(_assign_combat_damage_gen)
+    def combat_damage(self, first_strike=False, then_priority=False):
+        """With `attackers` and `blocked_by` set, a combat damage step's turn-based action through the engine's own step
+        (game.turn._combat_damage_step_gen): the turn player divides each blocked attacker's damage that is theirs to
+        divide, then the damage is dealt; with then_priority, the step's priority round follows. Returns at the first
+        decision, or once it's over."""
+        from game.turn import _combat_damage_step_gen
+
+        def step(state):
+            yield from _combat_damage_step_gen(state, first_strike)
+            if then_priority:
+                yield from _run_priority_round_gen(state)
+        self._start_step(step)
 
     def _start_step(self, step_gen):
         assert not self.state.stack and self.pending is None

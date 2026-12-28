@@ -126,6 +126,7 @@ from .mana import (
 from .registry import CARD_DEFS, EFFECT_REGISTRY, ENTERS_TAPPED_EFFECTS, derive_pending_kinds
 from .resolution import (
     assign_combat_damage_options,
+    assign_combat_damage_to_player_legal,
     begin_assign_combat_damage,
     begin_bottom,
     begin_choose_any_target,
@@ -199,6 +200,7 @@ from .resolution import (
     execute_mana_subdecision_target,
     execute_choose_stack_target_option,
     execute_assign_combat_damage_option,
+    execute_assign_combat_damage_to_player,
     execute_choose_target_player_option,
     execute_discard_decline,
     execute_discard_option,

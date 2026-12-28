@@ -14,9 +14,10 @@ Random boards of REAL creatures (every creature in the card pool is sampled, eva
        assignments (a blocker blocks one attacker; flying; menace = 0 or 2+ blockers), with no dead end. (A declaration the
        engine abandons because a menace attacker is stuck with one blocker and no second is available is judged after
        enforce_menace, as the engine does.)
-  A6c  combat damage among several blockers: a depth-first search over every assignment reaches EXACTLY the splits the
-       owner-approved model allows (each blocker up to its lethal cap, never more before all are capped; leftover to the
-       player with trample, else onto the last blocker: the authorized D-80, where 510.1c divides freely).
+  A6c  a blocked attacker's combat damage: a depth-first search over every assignment reaches EXACTLY the divisions the
+       rules allow -- any amount on any blocker (510.1c), and with trample some to the player only when every blocker
+       has lethal damage assigned, counting damage already marked, one point being lethal from a deathtouch source
+       (702.19b, 702.2c).
 
 Shared with the engine (listed so the oracle is not mistaken for more than it is): keyword lookup (`stats.has_keyword`,
 which folds in Auras and until-end-of-turn effects) and permanent power/toughness.
@@ -29,7 +30,7 @@ import pytest
 import drl_env
 import game
 from game.effects import stats
-from game.effects.combat import blocker_lethal_capacities, enforce_menace
+from game.effects.combat import enforce_menace, lethal_damage_by_blocker
 from game.state import GameState, Permanent, PlayerState
 from drl_env import action_bridge as AB
 from support import search as SR
@@ -319,9 +320,9 @@ def _damage_case(power, toughs, trample, marked, deathtouch):
     state.players[1].battlefield = blockers
     state.players[0].attackers = [attacker]
     state.active_idx = state.turn_player_idx = 0
-    caps = blocker_lethal_capacities(state, attacker, blockers)  # the engine's own caps: what the mask will enforce
-    game.begin_assign_combat_damage(state, attacker, blockers, power, trample, caps, on_complete=lambda s: None)
-    return state, attacker, blockers, caps
+    lethal = lethal_damage_by_blocker(state, attacker, blockers)
+    game.begin_assign_combat_damage(state, attacker, blockers, power, trample, lethal, on_complete=lambda s: None)
+    return state
 
 
 @pytest.mark.parametrize("power,toughs,trample,marked,deathtouch", [
@@ -332,28 +333,23 @@ def _damage_case(power, toughs, trample, marked, deathtouch):
     (4, (3, 3), False, (2, 0), False), (5, (3, 3), True, (2, 1), False), (4, (4, 2), True, (3, 0), False),
     # deathtouch: one point is lethal to every blocker, whatever its toughness (702.2c)
     (4, (3, 3), True, (0, 0), True), (3, (5, 2, 4), False, (0, 0, 0), True),
+    # a lone blocker: a trampler with power above its lethal damage chooses too (702.19b)
+    (5, (2,), True, (0,), False), (4, (3,), True, (1,), True),
 ])
-def test_every_reachable_damage_split_is_exactly_what_the_model_allows(power, toughs, trample, marked, deathtouch):
+def test_every_reachable_damage_division_is_exactly_what_the_rules_allow(power, toughs, trample, marked, deathtouch):
     table = AB.build_fixed_action_table([("Slippery Bogle", 4), ("Generous Ent", 4)])
 
     def observe(state):
         split, opp = state.players[0].attackers[0].flags["combat_damage_split"]
         return tuple(split.get(b, 0) for b in state.players[1].battlefield) + (opp,)
 
-    observed, dead, _n = SR.explore(lambda: _damage_case(power, toughs, trample, marked, deathtouch)[0], table,
+    observed, dead, _n = SR.explore(lambda: _damage_case(power, toughs, trample, marked, deathtouch), table,
                                     lambda s: s.pending_resolution is None, observe, cap=3000)
     assert not dead
-    caps = [1 if deathtouch else t - m for t, m in zip(toughs, marked, strict=True)]  # 702.2c / 510.1: lethal damage
-    total_cap = sum(caps)
+    lethal = [min(1, t - m) if deathtouch else t - m for t, m in zip(toughs, marked, strict=True)]  # 120.6, 702.2c
     want = set()
-    for amounts in itertools.product(*[range(c + 1) for c in caps]):
-        if sum(amounts) == min(power, total_cap):
-            if power > total_cap:  # everyone capped; leftover forced
-                extra = power - total_cap
-                if trample:
-                    want.add((*amounts, extra))
-                else:
-                    want.add((*amounts[:-1], amounts[-1] + extra, 0))
-            else:
-                want.add((*amounts, 0))
+    for opp in range(power + 1 if trample else 1):
+        for amounts in itertools.product(range(power + 1), repeat=len(toughs)):
+            if sum(amounts) + opp == power and (opp == 0 or all(a >= x for a, x in zip(amounts, lethal, strict=True))):
+                want.add((*amounts, opp))
     assert set(observed) == want, (sorted(set(observed) - want)[:3], sorted(want - set(observed))[:3])

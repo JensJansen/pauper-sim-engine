@@ -241,9 +241,9 @@ def _room_catacombs(state, player_idx):
 def begin_throne_reveal(state, n, on_complete):
     """Throne of the Dead Three: reveal the top `n` library cards; the
     venturer picks one creature card from among them
-    (throne_reveal_options). Every exit path returns the unchosen revealed
-    cards to the library (all but every copy of the chosen card's name:
-    D-93, at _finish_throne) and shuffles it, so on_complete(state,
+    (throne_reveal_options). Every exit path returns the other revealed
+    cards to the library (all but the one chosen card; a second copy of
+    its name goes back too) and shuffles it, so on_complete(state,
     chosen_card_def | None) only has to place the chosen creature."""
     revealed = state.library[:n]
     del state.library[:n]
@@ -265,10 +265,11 @@ def execute_throne_reveal_option(state, name):
 
 def _finish_throne(state, chosen):
     revealed = state.pending_resolution["revealed"]
-    # UNAUTHORIZED DEVIATION (D-93): a library holds one shared CardDef per name, so "is not chosen" leaves out every
-    # revealed copy of the chosen creature, not only the one put onto the battlefield: the others leave the game,
-    # where they should go back with the rest -- recorded 2026-12-26.
-    rest = [c for c in revealed if c is not chosen] if chosen is not None else list(revealed)
+    # A library holds one shared CardDef per name, so remove the chosen card once, not by identity: a second
+    # revealed copy of its name goes back with the rest.
+    rest = list(revealed)
+    if chosen is not None:
+        rest.remove(chosen)
     state.library.extend(rest)
     idx = state.active_idx
     shuffle_library(state, record=False)

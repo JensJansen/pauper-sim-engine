@@ -1022,18 +1022,16 @@ def test_undercity_is_completed_only_once_its_last_room_ability_left_the_stack()
     assert g.perm("Llanowar Elves").counters["+1/+1"] == 3 and g.me.dungeon_room is None
 
 
-@XF("D-93")
 def test_the_throne_returns_every_revealed_card_but_the_creature_it_put_onto_the_battlefield():
-    """D-93, an unauthorized deviation (REPORT.md). Throne of the Dead Three: "Reveal the top ten cards of your
-    library. Put a creature card from among them onto the battlefield with three +1/+1 counters on it. It gains hexproof
-    until your next turn. Then shuffle." The nine other revealed cards stay in the library, the second Llanowar Elves
-    among them. The engine leaves out every revealed copy of the chosen card's name (the library holds one shared card
-    object per name), so the second Llanowar Elves leaves the game. Fails by design."""
+    """Throne of the Dead Three: "Reveal the top ten cards of your library. Put a creature card from among them onto
+    the battlefield with three +1/+1 counters on it. It gains hexproof until your next turn. Then shuffle." The nine
+    other revealed cards stay in the library, the second Llanowar Elves among them (the library holds one shared card
+    object per name, so only the one chosen copy may leave). D-93, fixed in the deviation batch (owner, 2026-12-28)."""
     g = Game(me=seat(library=["Llanowar Elves", "Llanowar Elves"] + ["Forest"] * 11))
     _venture_from(g, "Archives")
     g.resolve("Choose: Llanowar Elves")
     assert g.perm("Llanowar Elves").counters["+1/+1"] == 3
-    assert sorted(g.lib_names()) == ["Forest"] * 11 + ["Llanowar Elves"], "D-93: the other Llanowar Elves goes back"
+    assert sorted(g.lib_names()) == ["Forest"] * 11 + ["Llanowar Elves"], "the other Llanowar Elves goes back"
 
 
 @XF("D-76")

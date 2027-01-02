@@ -77,7 +77,7 @@ def play_land_from_hand(state, card_def, record_from_zone=None):
     return enters_battlefield(state, card_def, from_zone="hand", record_from_zone=record_from_zone)
 
 
-def cast_permanent_from_hand(state, card_def):
+def cast_permanent_from_hand(state, card_def, flags=None):
     """Artifacts/creatures with no additional cost beyond mana and no target
     choices. Run as the spell's resolve off the stack, where the card already
     left hand at cast (push_to_stack): only a direct call (a self-check) takes
@@ -85,7 +85,7 @@ def cast_permanent_from_hand(state, card_def):
     must not touch a second copy still in hand (D-53)."""
     if card_def is not state.resolving_card and card_def in state.hand:
         state.hand.remove(card_def)
-    return enters_battlefield(state, card_def, from_zone="hand")
+    return enters_battlefield(state, card_def, from_zone="hand", flags=flags)
 
 
 def _log_target_fizzle(state, card_def, chosen_name_slot, record=True):
@@ -183,7 +183,8 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
     with, the spell fails outright, logged via _log_target_fizzle.
 
     on_attached(state, aura_permanent), if given, runs once attached -- for
-    an Aura with its own ETB effect (Abundant Growth's draw).
+    what holds from then on (the mana ability Abundant Growth grants). An
+    Aura's "when this Aura enters" is its etb_trigger, like any permanent's.
 
     as_enters(state, enter), if given, is a choice made AS the Aura enters
     (614.12: Utopia Sprawl's color), on resolution, before it is on the
@@ -234,7 +235,8 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
             else:
                 as_enters(state, _enter)
 
-        push_to_stack(state, card_def, _resolve, targets=() if captured is None else (captured,))
+        push_to_stack(state, card_def, _resolve, targets=() if captured is None else (captured,),
+                      spell_type=CardType.ENCHANTMENT)  # an Aura spell, a bestowed creature card too (702.103b)
 
     resolution.begin_choose_any_target(
         state,
@@ -244,7 +246,7 @@ def cast_aura(state, card_def, target_predicate, on_attached=None, no_target_fal
     )
 
 
-def enters_battlefield(state, card_def, force_tapped=False, from_zone=None, record_from_zone=None):
+def enters_battlefield(state, card_def, force_tapped=False, from_zone=None, record_from_zone=None, flags=None):
     """Move a CardDef onto the battlefield as a new Permanent, applying its
     enters-tapped default and queuing its ETB triggered ability onto
     state.trigger_queue for the priority round to put on the stack (not run
@@ -255,6 +257,9 @@ def enters_battlefield(state, card_def, force_tapped=False, from_zone=None, reco
     always-tapped -- a one-off per-trigger condition, not a card property
     (Sneaky Snacker enters untapped when cast, but tapped when its own
     "third card drawn" trigger returns it from the graveyard).
+
+    flags are set on the permanent before its ETB is queued, for a fact about
+    its cast that the ETB's condition reads (Goblin Bushwhacker's "kicked").
 
     The public game record (game.record) gets the entry as a move from the
     zone the card really came from, which from_zone (the replay log's) does
@@ -274,10 +279,10 @@ def enters_battlefield(state, card_def, force_tapped=False, from_zone=None, reco
     raw_tapped = spec.get("enters_tapped", False)
     tapped = force_tapped or (raw_tapped(state) if callable(raw_tapped) else raw_tapped)
     permanent = state.new_permanent(card_def, tapped=tapped)
-    # Record how it entered so an ETB conditioned on entering untapped
-    # (Gingerbread Cabin's Food) reads the entry state, not whatever the
-    # permanent's tapped-ness has since become.
-    permanent.flags["entered_tapped"] = tapped
+    # What an ETB's condition can read (etb_if, below): how it entered
+    # (Gingerbread Cabin), and what the caller knows of its cast.
+    permanent.flags["entered_untapped"] = not tapped
+    permanent.flags.update(flags or {})
     # Pooled slot assignment: lowest number not already in use among this
     # player's currently-live permanents of the same name, so slots free up
     # as copies leave rather than growing with turns played. A transformed
@@ -316,8 +321,10 @@ def enters_battlefield(state, card_def, force_tapped=False, from_zone=None, reco
     # ETB (603.3) doesn't resolve inline: it's queued for the next priority
     # round to put on the stack (triggers.py's "etb" branch runs the hook
     # then). The etb_trigger callable receives (state, permanent) so an ETB
-    # that needs its own source can reach it (Mesmeric Fiend).
-    if spec.get("etb_trigger") is not None:
+    # that needs its own source can reach it (Mesmeric Fiend). A card's
+    # etb_if names the flags its trigger needs: without them as the permanent
+    # enters, the ability doesn't trigger at all (603.2, 603.4).
+    if spec.get("etb_trigger") is not None and all(permanent.flags.get(f) for f in card_def.extra.get("etb_if", ())):
         state.trigger_queue.append({"type": "etb", "card_def": card_def, "permanent": permanent})
 
     _check_end_of_game(state)

@@ -19,7 +19,7 @@ from ..effects.shared import affinity_reduction, discard_from_hand_to_graveyard,
 from ..effects.stack import add_cast_cost, pay_cast_cost_then, push_to_stack
 from ..effects.state_based import destroy_permanent, sacrifice_to_graveyard
 from ..effects.tokens import BLOOD_TOKEN_CARD_DEF, CLUE_TOKEN_CARD_DEF, MAP_TOKEN_CARD_DEF, create_token
-from ..effects.win_check import deal_damage, deal_damage_to_player, gain_life, lose_life
+from ..effects.win_check import _check_end_of_game, deal_damage, deal_damage_to_player, gain_life, lose_life
 
 BLACK_CARD_CATALOG = {
     "Swamp": CardDef("Swamp", CardType.LAND, None, EffectId.SWAMP, basic=True, subtypes=("Swamp",)),
@@ -283,8 +283,9 @@ def madness_kitchen_imp(state, card_def):
 
 
 def _vampires_kiss_resolve(state, player_idx):
-    deal_damage_to_player(state, player_idx, 2, record_reason="loss")  # "loses 2 life": the record says so
+    deal_damage_to_player(state, player_idx, 2, record_reason="loss", check=False)  # "loses 2 life": the record says so
     gain_life(state, 2)
+    _check_end_of_game(state)  # after both: on yourself at 2 life you end at 2, and haven't lost (704.5a)
     create_token(state, BLOOD_TOKEN_CARD_DEF)
     create_token(state, BLOOD_TOKEN_CARD_DEF)
 

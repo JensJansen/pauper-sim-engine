@@ -34,8 +34,9 @@ def _flag_signature(value):
 
 def copy_signature(state, permanent):
     """Everything that can make two same-named permanents NOT interchangeable for an action: their own runtime state
-    (tapped, summoning sickness, counters, damage, type override, flags) and the Auras attached to them -- on EITHER
-    battlefield, since an Aura may enchant the other player's permanent. Two copies with equal signatures are the same
+    (tapped, summoning sickness, counters, damage, type override, flags), the Auras attached to them -- on EITHER
+    battlefield, since an Aura may enchant the other player's permanent -- what targets them (on the stack, or being
+    paid for) and their part in combat. Two copies with equal signatures are the same
     choice (rules 602.2/605.3: the player chooses which permanent to tap or activate, so when the choice cannot matter
     it is not asked). Logging bookkeeping is not runtime state and is left out (_BOOKKEEPING_FLAGS): the replay log's
     last-logged stats and the game record's last snapshot, so turning the record on never changes a choice."""
@@ -43,11 +44,17 @@ def copy_signature(state, permanent):
         (a.card_def.name, tuple(sorted((k, _flag_signature(v)) for k, v in a.flags.items()
                                        if k != "enchanting" and k not in _BOOKKEEPING_FLAGS)))
         for pl in state.players for a in pl.battlefield if a.flags.get("enchanting") is permanent))
+    declared = [e["targets"] for e in state.stack] + [(state.cast_in_flight or {}).get("targets", ())]
+    targeted_by = tuple(i for i, targets in enumerate(declared) if any(t[1] is permanent for t in targets))
+    combat = tuple((permanent in pl.attackers, tuple(id(b) for b in pl.blocked_by.get(permanent, ())),
+                    tuple(id(a) for a, blockers in pl.blocked_by.items() if permanent in blockers))
+                   for pl in state.players)
     return (
         permanent.card_def.name, permanent.tapped, permanent.summoning_sick, permanent.damage_marked,
         tuple(sorted(permanent.counters.items())), permanent.type_override,
         tuple(sorted((k, _flag_signature(v)) for k, v in permanent.flags.items() if k not in _BOOKKEEPING_FLAGS)),
         permanent.temp_power, permanent.temp_toughness, tuple(sorted(permanent.temp_keywords)), auras,
+        targeted_by, combat,
     )
 
 

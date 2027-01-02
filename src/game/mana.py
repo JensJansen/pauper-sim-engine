@@ -4,8 +4,8 @@ spending that pool to pay a cost (begin_pay_cost + execute_pool_spend), and the
 affordability check every cast/activate legality gate runs (plan_payment, over
 available_mana_units + can_pay).
 
-ORDERING. Real Magic settles modes/targets/X and the total cost (601.2e)
-before activating mana abilities (601.2f) and paying (601.2g): a cast is legal
+ORDERING. Real Magic settles modes/targets/X and the total cost (601.2f)
+before activating mana abilities (601.2g) and paying (601.2h): a cast is legal
 when the pool PLUS still-untapped sources could cover the cost, and sources
 are tapped during the payment itself.
 
@@ -18,7 +18,7 @@ finished:
      is still completable afterwards (drl_env's own gates call back into
      can_pay for this).
 # AUTHORIZED SIMPLIFICATION (D-77): (2) is a deviation from real Magic, which lets a
-# player tap a source for the wrong color and rewinds the illegal payment (732)
+# player tap a source for the wrong color and rewinds the illegal payment (734)
 # -- approved by the repo owner 2026-11-12 (recorded as accepted; it is what makes
 # "no undo" safe). tests/component/action_space/ treats it as authorized.
 
@@ -71,33 +71,36 @@ def controls_all_tron_types(state):
     return TRON_TYPES.issubset(present)
 
 
-_enchanting_cache = None  # (state, {id(permanent): [auras enchanting it]}) -- see _enchanting/reset_mana_cache
+_enchanting_cache = None  # (state, {id(permanent): [auras enchanting it]}), filled only while _sweeping
+_sweeping = False  # inside a drl_env.legal_action_mask sweep -- see _enchanting/reset_mana_cache
 
 
 def _enchanting(state, permanent):
     """Every Aura on EITHER player's battlefield currently enchanting `permanent`: an Aura can enchant the other
     player's land (Utopia Sprawl / Abundant Growth may target either side), and the land's controller still gets
-    what it grants (Utopia Sprawl: "its controller adds an additional mana"). Cached per state object, like drl_env's own sweep caches: safe only
-    because a legal_action_mask sweep never mutates state mid-sweep, and
-    only because reset_mana_cache runs before AND after each sweep -- never
-    trust this to outlive one sweep on its own."""
+    what it grants (Utopia Sprawl: "its controller adds an additional mana"). Cached only during a legal_action_mask
+    sweep, which never mutates state; any other call scans the board as it is now."""
     global _enchanting_cache
-    if _enchanting_cache is None or _enchanting_cache[0] is not state:
+    cache = _enchanting_cache
+    if cache is None or cache[0] is not state:
         by_target = {}
         for player in state.players:
             for aura in player.battlefield:
                 target = aura.flags.get("enchanting")
                 if target is not None:
                     by_target.setdefault(id(target), []).append(aura)
-        _enchanting_cache = (state, by_target)
-    return _enchanting_cache[1].get(id(permanent), ())
+        cache = (state, by_target)
+        if _sweeping:
+            _enchanting_cache = cache
+    return cache[1].get(id(permanent), ())
 
 
-def reset_mana_cache():
-    """Called by drl_env.legal_action_mask before and after each sweep --
-    see _enchanting's own docstring for why this can't self-invalidate."""
-    global _enchanting_cache
+def reset_mana_cache(sweeping=False):
+    """Called by drl_env.legal_action_mask before (sweeping=True) and after
+    each sweep: _enchanting's cache is empty at both, and fills only between."""
+    global _enchanting_cache, _sweeping
     _enchanting_cache = None
+    _sweeping = sweeping
 
 
 def _bonus_mana_symbols(state, permanent):
@@ -192,7 +195,7 @@ def _reserved(state, permanent):
 
 
 def begin_pay_cost(state, cost, on_complete, counts_as_cast=True, reserved=()):
-    """CR 601.2f/601.2g: the payment window, entered once `cost` is known
+    """CR 601.2g/601.2h: the payment window, entered once `cost` is known
     payable (callers gate on plan_payment first) -- the agent activates
     mana abilities and spends the pool, one action at a time, until `cost`
     is covered.
@@ -796,9 +799,9 @@ def _can_pay_flat(units, cost):
 
 PAYMENT_PENDING_KINDS = frozenset({"pay_cost", "pay_unless"})
 
-# The steps of an in-flight cast that come BEFORE 601.2f (mana abilities
-# activate at 601.2f, after modes/X/targets/cost are settled, immediately
-# before paying at 601.2g). A mana ability is illegal while one of these is
+# The steps of an in-flight cast that come BEFORE 601.2g (mana abilities
+# activate at 601.2g, after modes/X/targets/cost are settled, immediately
+# before paying at 601.2h). A mana ability is illegal while one of these is
 # open, since real Magic gives no priority mid-cast (601.2) -- and it closes
 # a stranding hole: a tap taken between announcing and paying could leave
 # every remaining option unpayable and the mask empty.
@@ -808,7 +811,7 @@ _CASTING_STEP_PENDING_KINDS = frozenset({
 
 
 def mid_cast(state):
-    """Is a cast in flight and not yet at 601.2f? No mana ability may be
+    """Is a cast in flight and not yet at 601.2g? No mana ability may be
     activated while this holds.
 
     Three sources: the kinds above only ever occur mid-cast; choose_graveyard_card
@@ -846,7 +849,7 @@ def outstanding_cost(state):
     INVARIANT).
 
     Only "pay_cost" -- mid_cast makes mana abilities illegal during the
-    earlier casting-step choices (601.2f), so nothing can consume supply
+    earlier casting-step choices (601.2g), so nothing can consume supply
     in that gap for this to defend."""
     pending = state.pending_resolution
     if pending is not None and pending["kind"] == "pay_cost":

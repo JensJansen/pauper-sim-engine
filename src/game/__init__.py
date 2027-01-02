@@ -87,7 +87,6 @@ from .effects.tokens import (
     ROBOT_TOKEN_CARD_DEF,
     SAMURAI_TOKEN_CARD_DEF,
     SKELETON_TOKEN_CARD_DEF,
-    TOKEN_LIMIT,
     TREASURE_TOKEN_CARD_DEF,
     WARRIOR_TOKEN_CARD_DEF,
     activate_blood_sac,

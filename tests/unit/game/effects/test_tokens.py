@@ -1,11 +1,10 @@
-"""Token creation (including the shared TOKEN_LIMIT) and the token-specific
+"""Token creation and the token-specific
 activated sac abilities (Blood's draw-a-card)."""
 from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.effects.stack import resolve_top_of_stack
 from game.effects.tokens import (
     BLOOD_TOKEN_CARD_DEF,
-    ELDRAZI_SPAWN_TOKEN_CARD_DEF,
     ROBOT_TOKEN_CARD_DEF,
     WARRIOR_TOKEN_CARD_DEF,
     activate_blood_sac,
@@ -71,26 +70,18 @@ def test_blood_sac_triggers_gixian_infiltrator():
     assert len(state.hand) == 1
 
 
-def test_token_limit_enforcement():
-    # TOKEN_LIMIT is a shared pool across every token name, not per-name
+def test_any_number_of_tokens_can_be_created():
+    """No rule limits how many tokens a player has (111): past 20 each still enters, with its own slot and its
+    enters-the-battlefield trigger."""
     state = GameState(on_the_play=True)
-    state.battlefield = [Permanent(ROBOT_TOKEN_CARD_DEF) for _ in range(19)]
-    warrior = create_token(state, WARRIOR_TOKEN_CARD_DEF)
-    assert warrior is not None and warrior in state.battlefield
-    assert len(state.battlefield) == 20
-    overflow = create_token(state, ELDRAZI_SPAWN_TOKEN_CARD_DEF)
-    assert overflow is None
-    assert len(state.battlefield) == 20  # never added -- not even a phantom entry
-    assert not any(p.card_def.name == "Eldrazi Spawn" for p in state.battlefield)
-
-    # no ETB trigger fires for a rejected token
-    etb_calls = []
+    for _ in range(25):
+        create_token(state, WARRIOR_TOKEN_CARD_DEF)
+    assert sorted(p.slot for p in state.battlefield) == list(range(1, 26))
+    before = len(state.trigger_queue)
     _filler_backup = registry.EFFECT_REGISTRY[EffectId.FILLER]
-    registry.EFFECT_REGISTRY[EffectId.FILLER] = {"etb_trigger": lambda s, permanent: etb_calls.append(True)}
+    registry.EFFECT_REGISTRY[EffectId.FILLER] = {"etb_trigger": lambda s, permanent: None}
     try:
-        fake_token = CardDef("Fake Token", CardType.CREATURE, None, EffectId.FILLER)
-        result = create_token(state, fake_token)
-        assert result is None
-        assert etb_calls == []
+        create_token(state, CardDef("Fake Token", CardType.CREATURE, None, EffectId.FILLER))
     finally:
         registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup
+    assert len(state.battlefield) == 26 and len(state.trigger_queue) == before + 1

@@ -1,5 +1,7 @@
 """Tests for game.catalog.blue_cards."""
 
+import pytest
+
 import drl_env
 
 from game import registry
@@ -27,6 +29,7 @@ from game.catalog.blue_cards import (
     sewer_cam_sac,
     sewer_cam_tap_or_untap,
 )
+from game.catalog.green_cards import cast_nyxborn_hydra_bestow, cast_nyxborn_hydra_creature
 from game.effects.casting import cast_permanent_from_hand, cast_targeting_creature
 from game.effects.stack import begin_cast, on_cast_trigger, push_to_stack, resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions, destroy_permanent, sacrifice_to_graveyard
@@ -295,6 +298,48 @@ def test_counterspell():
     assert any(c.name == tgt.name for c in state.players[1].graveyard)
 
 
+def _two_identical_brainstorms():
+    """Player 1's two Brainstorms on the stack, lower first, alike in everything, and player 0 to act."""
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    brainstorm = registry.CARD_DEFS["Brainstorm"]
+    state.active_idx = 1
+    for _ in range(2):
+        state.hand.append(brainstorm)
+        push_to_stack(state, brainstorm, cast_brainstorm)
+    state.active_idx = 0
+    lower, upper = state.stack
+    assert lower == upper and lower is not upper
+    return state, lower, upper
+
+
+def _counter(state, entry):
+    counterspell = registry.CARD_DEFS["Counterspell"]
+    state.players[0].hand.append(counterspell)
+    state.active_idx = 0
+    cast_counterspell(state, counterspell)
+    execute_choose_stack_target_option(state, entry)
+
+
+@pytest.mark.parametrize("target", ["lower", "upper"])
+def test_countering_one_of_two_identical_spells_counters_the_one_targeted(target):
+    state, lower, upper = _two_identical_brainstorms()
+    _counter(state, lower if target == "lower" else upper)
+    resolve_top_of_stack(state)
+    assert len(state.stack) == 1
+    assert state.stack[0] is (upper if target == "lower" else lower)
+
+
+def test_a_second_counter_on_the_same_spell_does_not_hit_its_twin():
+    # 608.2b: its target has left the stack, so it does nothing
+    state, lower, upper = _two_identical_brainstorms()
+    _counter(state, upper)
+    _counter(state, upper)
+    resolve_top_of_stack(state)
+    resolve_top_of_stack(state)
+    assert len(state.stack) == 1 and state.stack[0] is lower
+    assert [c.name for c in state.players[1].graveyard] == ["Brainstorm"]
+
+
 def test_dispel_legality_instant_only():
     """Dispel: an instant is a legal target; a sorcery is not."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
@@ -351,8 +396,8 @@ def test_abandon_attachments():
 
 def test_sleep_of_the_dead_tap_and_skip_next_untap():
     """Sleep of the Dead: taps its target, which then skips its next untap.
-    Also checks the tap and skipped-untap events log the target's own
-    controller as owner, not the caster."""
+    Also checks the tap event logs the target's own controller as owner, not
+    the caster, and that the skipped untap logs nothing."""
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)], event_log=[])
     victim = Permanent(CardDef("Victim", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=1))
     victim.slot = 1
@@ -377,12 +422,28 @@ def test_sleep_of_the_dead_tap_and_skip_next_untap():
     assert victim.tapped and not victim.flags.get("skip_next_untap")
     untap_step_events = [e for e in state.event_log if e["kind"] == "untap_step"]
     assert not untap_step_events or ["Victim", 1] not in untap_step_events[0]["untapped"]
-    re_tap_events = [e for e in state.event_log if e["kind"] == "tap_or_untap"]
-    assert len(re_tap_events) == 1
-    assert re_tap_events[0]["permanent"] == ["Victim", 1]
-    assert re_tap_events[0]["now_tapped"] is True
-    assert re_tap_events[0]["owner_idx"] == 1
-    assert re_tap_events[0]["reason"] == "skip_next_untap"
+    assert not [e for e in state.event_log if e["kind"] == "tap_or_untap"]  # it stayed tapped: nothing tapped it
+
+
+@pytest.mark.parametrize("tapped_again", [False, True])
+def test_sleep_of_the_dead_leaves_a_creature_as_it_is_through_its_next_untap_step(tapped_again):
+    """"Doesn't untap during its controller's next untap step" never taps: a creature something else untapped before
+    then (Quirion Ranger) stays untapped, unless it was tapped again."""
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    elf = Permanent(registry.CARD_DEFS["Llanowar Elves"])
+    state.players[1].battlefield = [elf]
+    state.hand = [registry.CARD_DEFS["Sleep of the Dead"]]
+    cast_sleep_of_the_dead(state, state.hand[0])
+    execute_choose_any_target_creature(state, 1, "Llanowar Elves", 1)
+    resolve_top_of_stack(state)
+    assert elf.tapped
+    elf.tapped = tapped_again  # untapped, and perhaps tapped for mana since
+    state.active_idx = 1
+    untap_step(state)
+    assert elf.tapped is tapped_again and not elf.summoning_sick
+    elf.tapped = True
+    untap_step(state)
+    assert not elf.tapped, "only the next untap step was affected"
 
 
 def test_sleep_of_the_dead_escape():
@@ -932,3 +993,52 @@ def test_deem_inferior_tuck_removes_an_attacker_from_combat():
 
     assert victim not in state.players[1].battlefield
     assert victim not in state.players[1].attackers, "506.4: a tucked attacker leaves combat"
+
+
+def _hydra_on_the_stack(bestowed):
+    """Player 0 casts Nyxborn Hydra with X=1, bestowed on their Elf or as a creature; player 1 then has priority."""
+    hydra = registry.CARD_DEFS["Nyxborn Hydra"]
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    elf = Permanent(registry.CARD_DEFS["Llanowar Elves"])
+    elf.slot = 1
+    state.battlefield = [elf]
+    state.hand = [hydra]
+    if bestowed:
+        cast_nyxborn_hydra_bestow(1)(state, hydra)
+        execute_choose_any_target_creature(state, 0, "Llanowar Elves", 1)
+    else:
+        push_to_stack(state, hydra, cast_nyxborn_hydra_creature(1))
+    state.active_idx = 1
+    return state
+
+
+def _spell_pierce_castable(state):
+    return registry.EFFECT_REGISTRY[EffectId.SPELL_PIERCE]["cast"]["extra_legal"](state)
+
+
+def test_spell_pierce_counters_a_bestowed_nyxborn_hydra():
+    # 702.103b: cast bestowed it is an Aura spell, not a creature spell
+    state = _hydra_on_the_stack(bestowed=True)
+    assert _spell_pierce_castable(state)
+    pierce = registry.CARD_DEFS["Spell Pierce"]
+    state.hand = [pierce]
+    cast_spell_pierce(state, pierce)
+    execute_choose_stack_target_option(state, _stack_target_named(state, "Nyxborn Hydra"))
+    resolve_top_of_stack(state)
+    pay_unless_decline(state)
+    assert state.stack == [] and [c.name for c in state.players[0].graveyard] == ["Nyxborn Hydra"]
+
+
+def test_spell_pierce_cannot_target_nyxborn_hydra_cast_as_a_creature():
+    assert not _spell_pierce_castable(_hydra_on_the_stack(bestowed=False))
+
+
+def test_spell_pierce_cannot_target_a_creature_spell_that_has_a_target():
+    # having a target does not make a creature spell an Aura spell
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    elf = Permanent(registry.CARD_DEFS["Llanowar Elves"])
+    state.battlefield = [elf]
+    push_to_stack(state, CardDef("Targeting Creature", CardType.CREATURE, None, None), lambda s, cd: None,
+                  targets=(("creature", elf),))
+    state.active_idx = 1
+    assert not _spell_pierce_castable(state)

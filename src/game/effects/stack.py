@@ -100,7 +100,7 @@ def pay_cast_cost_then(state, then):
 
 
 def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=True, exiles_on_resolve=False, targets=(),
-                  is_copy=False, card=None, from_zone=None, triggered=False, source=None):
+                  is_copy=False, card=None, from_zone=None, triggered=False, source=None, spell_type=None):
     """Defer `resolve(state, card_def)` onto state.stack, giving both
     players a priority window before it resolves. Pushed only once the
     cost is fully paid: for a cast begun with begin_cast or an activation
@@ -139,6 +139,11 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     `card_def` is the spell, `card` what leaves hand and, if countered, goes
     to the graveyard. Defaults to `card_def`.
 
+    spell_type: the spell's card type when it is not `card_def`'s: an
+    Aura's, for a creature card cast bestowed (702.103b). Kept on the entry
+    as "card_type", which anything asking what kind of spell is on the
+    stack reads (Spell Pierce, Dispel).
+
     Records active_idx as the entry's controller since a priority round can
     flip active_idx before this resolves; resolve_top_of_stack restores it.
 
@@ -171,8 +176,9 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
 
         def _again(s):
             push_to_stack(s, card_def, resolve, reserves_hand_card, is_spell, exiles_on_resolve, targets, is_copy, card,
-                          from_zone, triggered, source)
+                          from_zone, triggered, source, spell_type)
         if not cast["paid"]:
+            cast["targets"] = tuple(targets)  # chosen already, though not on the stack until paid for (601.2c)
             pay_cast_cost_then(state, _again)
             return
         pay = cast.pop("extra_cost", None)
@@ -190,6 +196,7 @@ def push_to_stack(state, card_def, resolve, reserves_hand_card=True, is_spell=Tr
     entry = {
         "card_def": card_def, "resolve": resolve, "controller": state.active_idx,
         "is_spell": is_spell,
+        "card_type": spell_type or card_def.card_type,
         # Flashback (702.34): exiled on resolve, not put into the graveyard.
         "exiles_on_resolve": exiles_on_resolve,
         "targets": tuple(targets),
@@ -255,12 +262,12 @@ def counter_spell(state, entry):
     leaves the stack, its source staying where it is (Ward countering Quirion
     Ranger's ability, D-57). No-op if the entry already left the stack.
     Returns True iff it actually countered something."""
-    if entry not in state.stack:
+    if not any(e is entry for e in state.stack):
         return False
-    state.stack.remove(entry)
     cd = entry.get("card", entry["card_def"])  # the physical card (an Omen / Prototype spell's own card)
     controller = state.players[entry["controller"]]
-    state.record_event("countered", card=cd, controller=entry["controller"])
+    state.record_event("countered", card=cd, controller=entry["controller"], slot=entry)
+    state.stack[:] = [e for e in state.stack if e is not entry]  # by identity: two identical spells are equal dicts
     if entry.get("is_spell") and not entry.get("is_copy"):
         if entry.get("exiles_on_resolve"):
             controller.put_in_exile(cd)  # flashback: exiled whenever it leaves the stack (702.34a)

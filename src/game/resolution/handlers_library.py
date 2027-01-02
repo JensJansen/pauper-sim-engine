@@ -143,14 +143,14 @@ def begin_choose_up_to_graveyard(state, predicate, max_targets, on_complete, gra
 
 def explore(state, creature):
     """A creature explores (Map token, Fanatical Offering): reveal the top
-    card of the exploring player's library -- a land goes to hand; a nonland
-    puts a +1/+1 counter on the creature, then surveil 1 on that same
-    still-on-top card. Empty library: nothing to reveal, no-op."""
-    if not state.library:
-        return
-    top = state.library[0]
-    state.record_event("reveal", owner=state.active_idx, cards=[top], zone="library", reason="explore")
-    if top.card_type == CardType.LAND:
+    card of the exploring player's library -- a land goes to hand; otherwise
+    put a +1/+1 counter on the creature, then surveil 1 on that same
+    still-on-top card. Empty library: no land was revealed, so the counter
+    alone (701.44a)."""
+    top = state.library[0] if state.library else None
+    if top is not None:
+        state.record_event("reveal", owner=state.active_idx, cards=[top], zone="library", reason="explore")
+    if top is not None and top.card_type == CardType.LAND:
         state.library.pop(0)
         state.hand.append(top)
         state.log_event("explore", card=top.name, result="land_to_hand", creature=(creature.card_def.name, creature.slot))
@@ -158,8 +158,9 @@ def explore(state, creature):
                            to_zone="hand", reveal=True, reason="explore")
     else:
         creature.counters["+1/+1"] = creature.counters.get("+1/+1", 0) + 1
-        state.log_event("explore", card=top.name, result="plus_counter", creature=(creature.card_def.name, creature.slot))
-        surveil(state, 1)  # "you may put it into your graveyard" == surveil 1 (keep on top or graveyard)
+        state.log_event("explore", card=top and top.name, result="plus_counter", creature=(creature.card_def.name, creature.slot))
+        if top is not None:
+            surveil(state, 1)  # "you may put it into your graveyard" == surveil 1 (keep on top or graveyard)
 
 
 def begin_exile_n_from_graveyard(state, n, on_complete, predicate=None, mid_cast=False):
@@ -170,7 +171,7 @@ def begin_exile_n_from_graveyard(state, n, on_complete, predicate=None, mid_cast
     on_complete(state) once n are exiled (or eligible cards run out).
 
     mid_cast marks each step's pending as part of an in-flight cast, making
-    mana abilities illegal for its duration (CR 601.2f) -- Delve's exile
+    mana abilities illegal for its duration (CR 601.2g) -- Delve's exile
     happens between announcing the spell and the payment opening, so a tap
     taken here could narrow a color choice the payment depends on. Per-call,
     not per-KIND: choose_graveyard_card is also used at resolution time

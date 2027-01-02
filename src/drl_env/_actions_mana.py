@@ -4,7 +4,7 @@ Pylons/Barrels of Blasting Jelly/Chromatic Star).
 
 None of these carry a _pending_gate (605.1a/605.3b: a mana ability never
 uses the stack or requires priority), except the shared choose_color
-mana_subdecision buttons, which are pending-kind-gated. That is what makes CR 601.2f work: a mana ability stays legal
+mana_subdecision buttons, which are pending-kind-gated. That is what makes CR 601.2g work: a mana ability stays legal
 during an open payment, the normal way mana gets produced under
 cast-then-pay.
 
@@ -12,7 +12,7 @@ Two rules cut across every entry point here:
   _mana_timing_legal   WHEN a mana ability may be activated at all -- during a
                        payment (faithful, any phase), or speculatively in the
                        active player's own main phase (AUTHORIZED SIMPLIFICATION D-75, widened by D-41;
-                       REPORT.md). Never mid-cast before 601.2f.
+                       REPORT.md). Never mid-cast before 601.2g.
   payment_survives     WHETHER this specific activation would leave an open
                        payment finishable (and the spell's own sacrifice-style
                        extra cost still payable: _tap_survives). See game.mana's STRANDING INVARIANT:
@@ -44,7 +44,7 @@ def _mana_timing_legal(state):
     priority), so this is purely a phase/payment question.
 
     Two windows:
-      1. a payment is open (game.payment_in_progress) -- CR 601.2f/605.3a,
+      1. a payment is open (game.payment_in_progress) -- CR 601.2g/605.3a,
          fully faithful, legal in EVERY phase. This is the window cast-then-pay
          runs in: announce, then tap for what the cost turned out to be.
       2. SPECULATIVE floating, with nothing to pay for.
@@ -114,7 +114,7 @@ def _mana_ability_legal(name, color):
 
     No `_pending_gate` attribute, so legal_action_mask always calls this
     regardless of what is pending, which is what makes a mana ability
-    legal mid-payment (CR 601.2f)."""
+    legal mid-payment (CR 601.2g)."""
     def legal(state):
         if not _mana_timing_legal(state) or (name, color) not in _cached_mana_ability_options(state):
             return False

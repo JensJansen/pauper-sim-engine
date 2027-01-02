@@ -425,7 +425,7 @@ def test_no_mana_tap_during_delve_exile_step():
     assert legal(state)
     execute(state)
     assert state.pending_resolution["kind"] == "choose_delve_amount"
-    assert not tap_for_u_legal(state), "601.2f: no mana ability is legal once a cast is announced, even before the exile step opens"
+    assert not tap_for_u_legal(state), "601.2g: no mana ability is legal once a cast is announced, even before the exile step opens"
 
     delve_legal, delve_execute = byname["Delve 2"]
     assert delve_legal(state)

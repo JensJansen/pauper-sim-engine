@@ -178,8 +178,19 @@ def begin_choose_cast_x(state, base_cost, max_x, on_complete):
     total-cost step) -- shared "X=0".."X=10" drl_env buttons, capped
     per-card/mode by max_x. base_cost is this mode's cost before X's
     generic is added; each shared button computes base_cost+n to check
-    affordability. on_complete(state, x) fires with the chosen X."""
-    begin_resolution(state, "choose_cast_x", on_complete, base_cost=base_cost, max_x=max_x)
+    affordability. X itself has no limit (107.3a): picking max_x while a
+    larger X is payable asks again for the rest, and the picks add up
+    (X=10 then X=3 is 13). on_complete(state, x) fires with the chosen X."""
+    from ..mana import plan_payment  # call-time import -- mana imports resolution
+
+    def _picked(state, x):
+        cost = {**base_cost, "generic": base_cost.get("generic", 0) + x}
+        if x == max_x and plan_payment(state, {**cost, "generic": cost["generic"] + 1}) is not None:
+            begin_choose_cast_x(state, cost, max_x, lambda s, more: on_complete(s, x + more))
+        else:
+            on_complete(state, x)
+
+    begin_resolution(state, "choose_cast_x", _picked, base_cost=base_cost, max_x=max_x)
 
 
 def choose_cast_x_options(state):

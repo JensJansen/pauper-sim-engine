@@ -49,10 +49,10 @@ def _trigger_resolve(entry):
                 upkeep(state, permanent)
         return resolve
     if entry["type"] == "take_initiative":
-        # CR 722.2's second Initiative trigger: queued by combat.
-        # combat_damage_step once a player's creatures deal combat damage to
-        # the current holder. Resolving it flips state.initiative_idx and
-        # queues that player's own venture trigger. Lazy import -- undercity
+        # CR 727.2's second Initiative trigger, the current holder's: queued
+        # by combat.combat_damage_step once player_idx's creatures deal
+        # combat damage to them. Resolving it gives player_idx the
+        # initiative and queues their venture trigger. Lazy import -- undercity
         # pulls in casting/tokens, above this module.
         player_idx = entry["player_idx"]
 
@@ -175,12 +175,13 @@ def promote_triggers_to_stack(state):
     queue directly.
 
     APNAP ordering (603.3b): each player's queue becomes its own group, the
-    active player's group placed first (resolves last), the other player's
-    second (resolves first) -- see _place_trigger_groups. A group only gets
+    turn player's group placed first (resolves last), the other player's
+    second (resolves first), whoever holds priority -- see _place_trigger_groups. A group only gets
     an ordering decision (begin_order_triggers) when that owner has 2+
     simultaneous triggers -- a player only ever orders their own. active_idx
     is set to each group's owner for the duration of its placement (so
-    push_to_stack's controller stamp is correct) and restored after.
+    push_to_stack's controller stamp is correct) and restored after, so
+    whoever held priority still does (117.3c).
 
     A targeting ETB/LTB (_promotion_targets) and an Undercity room ability
     are placed differently: instead of pushing a plain resolve, the entry's
@@ -189,9 +190,9 @@ def promote_triggers_to_stack(state):
     pushing the ability itself. Mixed with plain triggers for the same
     owner, all go through one begin_order_triggers choice."""
     original_active_idx = state.active_idx
-    player_indices = [original_active_idx]
+    player_indices = [state.turn_player_idx]
     if len(state.players) > 1:
-        player_indices.append(1 - original_active_idx)
+        player_indices.append(1 - state.turn_player_idx)
 
     def _entry_for(e):
         if e["type"] == "room":

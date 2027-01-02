@@ -1,6 +1,6 @@
 """Initiative-taking, dungeon room branching/effects, and the goad/hexproof
 "until your next turn" expiry the Undercity subsystem introduces."""
-from game import resolution
+from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.effects.combat import combat_damage_step, declare_attacker
 from game.effects.stack import resolve_top_of_stack
@@ -68,7 +68,7 @@ def test_take_initiative_and_secret_entrance():
 
 
 def test_combat_damage_take_initiative_then_ventures_to_secret_entrance():
-    # combat damage queues a take_initiative trigger (CR 722.2) rather than
+    # combat damage queues a take_initiative trigger (CR 727.2) rather than
     # flipping initiative_idx instantly; resolving it queues the venture
     # trigger too. Covers a brand-new holder entering the first room, same
     # as take_initiative() called directly above. The intermediate steps
@@ -152,3 +152,38 @@ def test_throne_places_creature_with_counters_and_hexproof():
     state.turn_number = 4  # a later turn of player 0
     expire_until_next_turn(state)
     assert "hexproof" not in creature_keywords(state, giant)  # expired
+
+
+def _hit_the_initiative_holder(*auras):
+    """Player 0's 3/3, wearing `auras`, has just dealt combat damage to player 1, who has the initiative."""
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.active_idx = state.turn_player_idx = 0
+    state.initiative_idx = 1
+    hitter = Permanent(CardDef("Hitter", CardType.CREATURE, None, EffectId.FILLER, power=3, toughness=3))
+    hitter.summoning_sick = False
+    state.players[0].battlefield = [hitter]
+    for name in auras:
+        aura = Permanent(registry.CARD_DEFS[name])
+        aura.flags["enchanting"] = hitter
+        state.players[0].battlefield.append(aura)
+    declare_attacker(state, hitter)
+    combat_damage_step(state)
+    promote_triggers_to_stack(state)
+    return state
+
+
+def test_the_holder_controls_the_trigger_and_the_attacker_takes_the_initiative():
+    # 727.2: the Initiative's triggers are controlled by whoever had it as they triggered
+    state = _hit_the_initiative_holder()
+    assert [(e["card_def"].name, e["controller"]) for e in state.stack] == [("The Initiative", 1)]
+    resolve_top_of_stack(state)
+    assert state.initiative_idx == 0
+    promote_triggers_to_stack(state)
+    assert [(e["card_def"].name, e["controller"]) for e in state.stack] == [("The Initiative", 0)]  # the new holder's venture
+
+
+def test_the_holders_trigger_goes_above_the_attackers_own():
+    # 603.3b: the turn player's triggers go on the stack first; there is nothing for them to order
+    state = _hit_the_initiative_holder("Armadillo Cloak")
+    assert state.pending_resolution is None
+    assert [(e["card_def"].name, e["controller"]) for e in state.stack] == [("Armadillo Cloak", 0), ("The Initiative", 1)]

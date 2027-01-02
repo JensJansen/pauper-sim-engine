@@ -6,6 +6,7 @@ from game.catalog.white_cards import cast_cartouche_of_solidarity, cast_ethereal
 from game.effects.combat import combat_damage_step, declare_attacker
 from game.effects.stack import resolve_top_of_stack
 from game.effects.stats import has_keyword, permanent_power, permanent_toughness
+from game.effects.triggers import promote_triggers_to_stack
 from game.state import GameState, Permanent, PlayerState
 
 
@@ -105,6 +106,11 @@ def test_cartouche_of_solidarity_etb_creates_a_vigilant_warrior_token():
 
     cast_cartouche_of_solidarity(state, card_def)
     resolution.execute_choose_any_target_creature(state, 0, "Mine", 1)
+    resolve_top_of_stack(state)
+    assert permanent_power(state, mine) == 2  # attached
+    assert not any(p.card_def.name == "Warrior" for p in state.battlefield), "the token comes from a trigger (603.6a)"
+    promote_triggers_to_stack(state)
+    assert [(e["card_def"].name, e["is_spell"]) for e in state.stack] == [("Cartouche of Solidarity", False)]
     resolve_top_of_stack(state)
 
     warrior = next((p for p in state.players[0].battlefield if p.card_def.name == "Warrior"), None)

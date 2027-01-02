@@ -7,10 +7,9 @@ from ._core import begin_resolution, complete_resolution
 
 
 def begin_mulligan(state, on_complete):
-    """Pregame: this player already has an opening 7-card hand (dealt by
-    state.new_multiplayer_game_state's eager draw(7)) -- decide keep or
-    mulligan (London Mulligan). Driven by game.turn._run_mulligan_gen, once
-    per player, before turn 1 starts.
+    """Pregame: this player declares keep or mulligan (London Mulligan) for
+    their 7-card hand. Driven by game.turn._run_mulligan_gen, once per round
+    for each player still deciding, before turn 1 starts.
 
     Emits no hand-contents event of its own: draws, mulligan_take, and
     mulligan_bottom zone_moves already reconstruct exactly what each player
@@ -38,23 +37,24 @@ def execute_mulligan_keep(state):
 
 
 def execute_mulligan_take(state):
-    """Take a mulligan: shuffle the current hand back into the library,
-    redraw a fresh 7, increment mulligans_taken, then offer the same
-    keep-or-mulligan decision again. The public game record has the choice
-    first, then the hand's moves and the shuffle (103.5)."""
-    mulliganed = [c.name for c in state.hand]
+    """Declare a mulligan: counted now, taken (take_mulligan) once every
+    player has declared (103.5)."""
     state.mulligans_taken += 1
     state.record_event("choice", player=state.active_idx, what="mulligan", value=state.mulligans_taken)
+    complete_resolution(state)
+
+
+def take_mulligan(state):
+    """Take the mulligan just declared: shuffle the hand back into the
+    library and draw a fresh 7, to keep or mulligan in the next round."""
+    mulliganed = [c.name for c in state.hand]
     state.record_event("move", cards=state.hand, owner=state.active_idx, from_zone="hand", to_zone="library",
                        reason="mulligan")
     state.library.extend(state.hand)
     state.hand = []
     shuffle_library(state)
     state.log_event("zone_move", cards=mulliganed, from_zone="hand", to_zone="library", reason="mulligan_take")
-    on_complete = state.pending_resolution["on_complete"]
-    state.pending_resolution = None
     state.draw(7)
-    begin_mulligan(state, on_complete)
 
 
 def begin_bottom(state, n, on_complete):

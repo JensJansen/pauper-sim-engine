@@ -608,9 +608,9 @@ def _drive_etb(state):
 def test_gingerbread_cabin_enters_tapped_no_food():
     """Gingerbread Cabin: with fewer than 3 other Forests, enters tapped and creates no Food."""
     state = GameState(on_the_play=True)
-    state.hand = [CardDef("Gingerbread Cabin", CardType.LAND, None, EffectId.GINGERBREAD_CABIN, subtypes=("Forest",))]
+    state.hand = [registry.CARD_DEFS["Gingerbread Cabin"]]
     cabin = play_land_from_hand(state, state.hand[0])
-    assert cabin.tapped and cabin.flags["entered_tapped"] is True
+    assert cabin.tapped
     _drive_etb(state)
     assert not any(p.card_def.name == "Food" for p in state.battlefield)
 
@@ -623,11 +623,22 @@ def test_gingerbread_cabin_enters_untapped_creates_food():
         Permanent(CardDef("Forest", CardType.LAND, None, EffectId.FOREST, basic=True, subtypes=("Forest",))),
         Permanent(CardDef("Gingerbread Cabin", CardType.LAND, None, EffectId.GINGERBREAD_CABIN, subtypes=("Forest",))),
     ]
-    state.hand = [CardDef("Gingerbread Cabin", CardType.LAND, None, EffectId.GINGERBREAD_CABIN, subtypes=("Forest",))]
+    state.hand = [registry.CARD_DEFS["Gingerbread Cabin"]]
     cabin = play_land_from_hand(state, state.hand[0])
-    assert not cabin.tapped and cabin.flags["entered_tapped"] is False
+    assert not cabin.tapped
     _drive_etb(state)
     assert any(p.card_def.name == "Food" for p in state.battlefield)
+
+
+@pytest.mark.parametrize("other_forests, triggers", [(2, 0), (3, 1)])
+def test_gingerbread_cabin_triggers_only_if_it_entered_untapped(other_forests, triggers):
+    """603.2: "when this land enters untapped" doesn't trigger at all when it entered tapped."""
+    state = GameState(on_the_play=True)
+    state.battlefield = [Permanent(registry.CARD_DEFS["Forest"]) for _ in range(other_forests)]
+    state.hand = [registry.CARD_DEFS["Gingerbread Cabin"]]
+    play_land_from_hand(state, state.hand[0])
+    promote_triggers_to_stack(state)
+    assert len(state.stack) == triggers
 
 
 def test_pulse_of_murasa_own_graveyard():
@@ -1174,10 +1185,14 @@ def test_abundant_growth_real_cast_attaches_and_draws():
     execute_choose_any_target_creature(state, 0, "Some Land", 1)
     assert state.hand == []  # left hand at cast, on the stack
     resolve_top_of_stack(state)
-    assert [c.name for c in state.hand] == ["Drawn Card"]  # the ETB draw
     attached = next(p for p in state.battlefield if p.card_def.name == "Abundant Growth")
     assert attached.flags["enchanting"] is land
-    assert attached.flags["bonus_mana_colors"] == set(COLORS)
+    assert attached.flags["bonus_mana_colors"] == set(COLORS)  # a static ability: at once
+    assert state.hand == [], "the draw is a trigger (603.6a)"
+    promote_triggers_to_stack(state)
+    assert [(e["card_def"].name, e["is_spell"]) for e in state.stack] == [("Abundant Growth", False)]
+    resolve_top_of_stack(state)
+    assert [c.name for c in state.hand] == ["Drawn Card"]
 
 
 def test_pulse_of_murasa_fizzle_target_removed():

@@ -573,3 +573,21 @@ def test_map_token_sorcery_speed():
 def test_map_token_needs_a_creature_of_mine_to_target():
     """602.2b / 601.2c: an ability with a target can't be activated without a legal target."""
     assert not _with_map(creature=False).can("Activate Map (explore)")
+
+
+@pytest.mark.parametrize("life", [3, 2, 1])
+def test_vampires_kiss_on_yourself_is_judged_after_the_whole_spell(life):
+    """"Target player loses 2 life and you gain 2 life": one effect, judged once it has finished (D-73, 704.5a), so a
+    caster who goes to 0 or less and back above it has not lost."""
+    g = Game(me=seat(bf=["Swamp", "Mountain"], hand=["Vampire's Kiss"]), life=(life, 20))
+    g.cast("Cast Vampire's Kiss", "Target: yourself")
+    g.resolve()
+    assert g.me.life_total == life and g.state.winner is None and g.state.turn_won is None
+    assert sum(p.card_def.name == "Blood" for p in g.me.battlefield) == 2
+
+
+def test_vampires_kiss_still_kills_the_opponent():
+    g = Game(me=seat(bf=["Swamp", "Mountain"], hand=["Vampire's Kiss"]), life=(20, 2))
+    g.cast("Cast Vampire's Kiss", "Target: opponent")
+    g.resolve()
+    assert g.state.winner == 0 and g.me.life_total == 22

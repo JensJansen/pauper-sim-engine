@@ -14,7 +14,7 @@ from game.effects.state_based import check_state_based_actions
 from game.effects.tokens import FOOD_TOKEN_CARD_DEF, create_token
 from game.effects.triggers import promote_triggers_to_stack
 from game.resolution import (begin_mulligan, bottom_options, execute_bottom_option, execute_may_reveal,
-                             execute_mulligan_keep, execute_mulligan_take)
+                             execute_mulligan_keep, execute_mulligan_take, take_mulligan)
 from game.turn import upkeep_step
 from support.record_scenes import ability, act, board, cast, check, enter, ev, move, pay, resolve, rows, stats
 
@@ -111,6 +111,8 @@ def test_a_mulligan_shows_its_player_the_cards_and_the_opponent_only_their_count
     st = game.new_multiplayer_game_state([[("Island", 20)], [("Forest", 20)]], 0, random.Random(5), record_log=[])
     begin_mulligan(st, on_complete=lambda s: None)
     execute_mulligan_take(st)
+    take_mulligan(st)
+    begin_mulligan(st, on_complete=lambda s: None)
     execute_mulligan_keep(st)
     execute_bottom_option(st, bottom_options(st)[0])
     expected = (

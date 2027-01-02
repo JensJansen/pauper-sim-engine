@@ -31,6 +31,7 @@ GREEN_CARD_CATALOG = {
     # creates a Food token. Has the Forest subtype itself.
     "Gingerbread Cabin": CardDef(
         "Gingerbread Cabin", CardType.LAND, None, EffectId.GINGERBREAD_CABIN, subtypes=("Forest",),
+        etb_if=("entered_untapped",),
     ),
     "Generous Ent": CardDef(
         "Generous Ent", CardType.CREATURE, {"generic": 5, "G": 1}, EffectId.GENEROUS_ENT,
@@ -226,7 +227,7 @@ def gatecreeper_vine_etb(state):
     )
 
 
-NYXBORN_HYDRA_MAX_X = 10  # ponytail: bounds the action table only; plan_payment masks unaffordable X. Raise if this ever binds in a real game.
+NYXBORN_HYDRA_MAX_X = 10  # the last "X=n" button, not a limit on X: begin_choose_cast_x asks again for the rest
 
 
 def cast_nyxborn_hydra_creature(x):
@@ -599,7 +600,6 @@ def cast_utopia_sprawl(state, card_def):
 
 
 def abundant_growth_attach(state, aura):
-    state.draw(1)
     aura.flags["bonus_mana_colors"] = set(COLORS)  # enchanted land taps for any of the 5 colors
 
 
@@ -824,14 +824,6 @@ def _gingerbread_cabin_enters_tapped(state):
     return forests < 3
 
 
-def gingerbread_cabin_etb(state, permanent):
-    """Untapped entry creates a Food token. Reads flags["entered_tapped"]
-    (set by enters_battlefield) rather than current tapped state, which a
-    later mana tap could flip before this ETB resolves."""
-    if not permanent.flags.get("entered_tapped", False):
-        create_token(state, FOOD_TOKEN_CARD_DEF)
-
-
 def _pulse_of_murasa_eligible(card_def):
     return card_def.card_type in (CardType.CREATURE, CardType.LAND)
 
@@ -913,7 +905,7 @@ GREEN_EFFECT_REGISTRY = {
     EffectId.GINGERBREAD_CABIN: {
         "mana": ("fixed", "G"),
         "enters_tapped": _gingerbread_cabin_enters_tapped,  # callable(state) -- see enters_battlefield
-        "etb_trigger": lambda state, permanent: gingerbread_cabin_etb(state, permanent),
+        "etb_trigger": lambda state, permanent: create_token(state, FOOD_TOKEN_CARD_DEF),
     },
     EffectId.GENEROUS_ENT: {
         # Reach + ETB creates a Food token, alongside its Forestcycling {1}.
@@ -1145,6 +1137,7 @@ GREEN_EFFECT_REGISTRY = {
             "extra_legal": lambda state: any_land_on_either_battlefield(state),
             "precast_choice": True,  # enchant target land -- chosen before the stack
         },
+        "etb_trigger": lambda state, permanent: state.draw(1),
         "pending_kinds": {"choose_any_target"},  # Aura: any land, either side, hexproof/shroud aware
         # Static fact for build_action_table's pre-registration (which
         # "Tap <land> for <color>" rows exist, before any game state does)

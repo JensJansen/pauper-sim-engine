@@ -11,6 +11,7 @@ from game.resolution import (
     execute_mulligan_keep,
     execute_mulligan_take,
     mulligan_decision_options,
+    take_mulligan,
 )
 from game.state import GameState
 
@@ -20,8 +21,8 @@ def _card(name):
 
 
 def test_mulligan_london_style_bottoms_and_logs_draws():
-    # begin_mulligan/execute_mulligan_take loop twice (redraw to 7 each
-    # time), then execute_mulligan_keep bottoms exactly mulligans_taken (2)
+    # two rounds of declaring (execute_mulligan_take) and taking
+    # (take_mulligan: a fresh 7) a mulligan, then execute_mulligan_keep bottoms exactly mulligans_taken (2)
     # cards before completing.
     events = []
     state = GameState(on_the_play=True, event_log=events)
@@ -29,21 +30,25 @@ def test_mulligan_london_style_bottoms_and_logs_draws():
     state.rng.shuffle(state.library)
     state.draw(7)  # new_multiplayer_game_state's own eager opening draw -- begin_mulligan's own precondition
     completed = []
-    begin_mulligan(state, on_complete=lambda s: completed.append(True))
+    begin_mulligan(state, on_complete=lambda s: None)
     assert mulligan_decision_options(state) == ["keep", "mulligan"]
     assert state.pending_resolution["kind"] == "mulligan_decision"
     assert len(state.hand) == 7
 
+    first_hand = state.hand
     execute_mulligan_take(state)
     assert state.mulligans_taken == 1
+    assert state.hand is first_hand and state.pending_resolution is None  # only declared so far
+    take_mulligan(state)
     assert len(state.hand) == 7  # redrawn fresh, not bottomed yet
-    assert state.pending_resolution["kind"] == "mulligan_decision"
 
+    begin_mulligan(state, on_complete=lambda s: None)
     execute_mulligan_take(state)
+    take_mulligan(state)
     assert state.mulligans_taken == 2
     assert len(state.hand) == 7
-    assert completed == []  # still deciding -- on_complete hasn't fired
 
+    begin_mulligan(state, on_complete=lambda s: completed.append(True))
     execute_mulligan_keep(state)
     assert completed == []  # not yet -- 2 cards still need to be bottomed
     assert state.pending_resolution["kind"] == "mulligan_bottom"

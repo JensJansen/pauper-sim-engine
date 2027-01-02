@@ -1,8 +1,11 @@
 """Tests for game.catalog.colorless_cards."""
 
+import pytest
+
 import drl_env
 from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
+from game.catalog.blue_cards import cast_deem_inferior
 from game.catalog.colorless_cards import (
     BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF,
     _pinnacle_kill_ship_station_legal,
@@ -25,7 +28,7 @@ from game.catalog.colorless_cards import (
 )
 from game.effects.casting import cast_permanent_from_hand, play_land_from_hand
 from game.effects.stack import begin_cast, push_to_stack, resolve_top_of_stack
-from game.effects.state_based import check_state_based_actions, sacrifice_to_graveyard
+from game.effects.state_based import check_state_based_actions, leave_battlefield, sacrifice_to_graveyard
 from game.effects.stats import has_keyword, permanent_power, permanent_toughness
 from game.effects.tokens import (
     CLUE_TOKEN_CARD_DEF, MAP_TOKEN_CARD_DEF, TREASURE_TOKEN_CARD_DEF, activate_clue_sac,
@@ -959,3 +962,57 @@ def test_map_token_own_wiring_creature_choice_cost_and_sorcery_speed_gate():
     assert len(state.stack) == 1  # explore is the effect, on the stack
     resolve_top_of_stack(state)
     assert [c.name for c in state.hand] == ["Fetched Land"]  # explore actually ran, against the chosen creature
+
+
+def _prototype_golem_in_play():
+    """Player 0 has cast their only Boulderbranch Golem prototyped. Returns (state, its normal card, the 3/3)."""
+    golem = registry.CARD_DEFS["Boulderbranch Golem"]
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.hand = [golem]
+    push_to_stack(state, BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF, cast_boulderbranch_prototype, card=golem)
+    resolve_top_of_stack(state)
+    _resolve_etb(state)
+    return state, golem, state.battlefield[0]
+
+
+def _deem_inferior_on(state, permanent):
+    """Player 1's Deem Inferior puts `permanent` second from the top of its owner's library."""
+    state.active_idx = 1
+    deem = registry.CARD_DEFS["Deem Inferior"]
+    state.hand = [deem]
+    cast_deem_inferior(state, deem)
+    resolution.execute_choose_any_target_creature(state, 0, permanent.card_def.name, permanent.slot)
+    resolve_top_of_stack(state)
+    resolution.execute_tuck_position(state, "top2")
+    state.active_idx = 0
+
+
+@pytest.mark.parametrize("route", ["dies", "sacrificed", "exiled", "tucked"])
+def test_a_prototyped_golem_leaves_play_as_its_normal_card(route):
+    # 719.4: in every zone but the stack and the battlefield it has only its normal characteristics
+    state, _golem, proto = _prototype_golem_in_play()
+    me = state.players[0]
+    if route == "dies":
+        proto.damage_marked = 3
+        check_state_based_actions(state)
+        left_as = me.graveyard[0].card_def
+    elif route == "sacrificed":
+        sacrifice_to_graveyard(state, proto)
+        left_as = me.graveyard[0].card_def
+    elif route == "exiled":
+        leave_battlefield(state, me, proto)
+        me.put_in_exile(proto)
+        left_as = me.exile[0][0]
+    else:
+        _deem_inferior_on(state, proto)
+        left_as = me.library[0]
+    assert left_as.cast_cost == {"generic": 7}  # not the prototype's {3}{G}
+
+
+def test_a_tucked_prototype_golem_is_not_duplicated_when_recast():
+    state, golem, proto = _prototype_golem_in_play()
+    _deem_inferior_on(state, proto)
+    state.draw(1)
+    push_to_stack(state, golem, cast_permanent_from_hand)  # cast normally, for {7}
+    resolve_top_of_stack(state)
+    assert state.hand == [] and [p.card_def for p in state.battlefield] == [golem]

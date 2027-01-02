@@ -360,6 +360,47 @@ def test_abundant_growth():
 # ---------------------------------------------------------------- Nyxborn Hydra
 # "Bestow {X}{G}{G} / Reach, trample / This permanent enters with X +1/+1 counters on it. / Enchanted creature gets +1/+1
 #  for each +1/+1 counter on this Aura and has reach and trample."  {X}{G} 0/1 Enchantment Creature.
+@pytest.mark.parametrize("picks,x", [(["X=10", "X=1"], 11), (["X=10", "X=0"], 10), (["X=9"], 9)])
+def test_nyxborn_hydra_x_has_no_upper_limit(picks, x):
+    """107.3a: its controller chooses any X they can pay. Two Priests of Titania and four other Elves make {G} x12, so
+    X=11. Past the last button the rest of X is asked for again, and the picks add up."""
+    g = Game(me=seat(bf=["Priest of Titania"] * 2 + ["Llanowar Elves"] * 4, hand=["Nyxborn Hydra"]))
+    g.do("Cast Nyxborn Hydra")
+    g.do("Mode 1")
+    for pick in picks:
+        assert g.pending == "choose_cast_x"
+        g.do(pick)
+    assert g.pending == "pay_cost" and g.state.pending_resolution["remaining"] == {"G": 1, "generic": x}
+
+
+def test_nyxborn_hydra_asks_for_the_rest_of_x_only_when_more_is_payable():
+    """One Priest and ten summoning-sick Elves make {G} x11, all from the Priest: X=10 is the most that can be paid, so
+    nothing more is asked."""
+    g = Game(me=seat(bf=["Priest of Titania"] + [("Llanowar Elves", {"sick": True})] * 10, hand=["Nyxborn Hydra"]))
+    g.do("Cast Nyxborn Hydra")
+    g.do("Mode 1")
+    g.do("X=10")
+    assert g.pending == "pay_cost" and g.state.pending_resolution["remaining"] == {"G": 1, "generic": 10}
+
+
+def test_nyxborn_hydra_bestowed_with_x_over_twenty():
+    """Three Priests and five other Elves make {G} x24 from the Priests: {X}{G}{G} with X=22, in three picks. No mana
+    ability is legal while X is being chosen (601.2g comes later), and no pick offers more than can be paid."""
+    g = Game(me=seat(bf=["Priest of Titania"] * 3 + [("Llanowar Elves", {"sick": True})] * 5, hand=["Nyxborn Hydra"]))
+    host = g.perm("Llanowar Elves")
+    g.do("Cast Nyxborn Hydra")
+    g.do("Mode 2")
+    for pick in ("X=10", "X=10"):
+        assert not g.can("Tap Priest of Titania")
+        g.do(pick)
+    assert set(g.labels()) == {"X=0", "X=1", "X=2"}
+    g.cast("X=2", host)
+    g.resolve()
+    hydra = g.perm("Nyxborn Hydra")
+    assert hydra.flags["enchanting"] is host and hydra.counters["+1/+1"] == 22
+    assert (g.power(host), g.toughness(host)) == (23, 23)
+
+
 def test_nyxborn_hydra_creature_mode_x_counters():
     g = Game(me=seat(bf=["Forest", "Forest", "Forest"], hand=["Nyxborn Hydra"]))
     g.cast("Cast Nyxborn Hydra", "Mode 1", "X=2")

@@ -525,7 +525,7 @@ def test_transformed_delver_returns_as_front_face_to_graveyard():
 
 
 def test_insectile_aberration_has_no_upkeep_trigger():  # D-56
-    """The back face is only "Flying" (712.8e): a transformed Delver doesn't trigger at the next upkeep, and so still
+    """The back face is only "Flying" (712.6d): a transformed Delver doesn't trigger at the next upkeep, and so still
     dies as Delver of Secrets."""
     g = Game(me=seat(bf=["Delver of Secrets"], library=["Lightning Bolt", "Brainstorm"]),
              opp=seat(bf=["Mountain"], hand=["Lightning Bolt"]))

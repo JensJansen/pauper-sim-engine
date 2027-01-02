@@ -4,8 +4,8 @@ A player can hold THE INITIATIVE (state.initiative_idx), a shared
 designation like the monarch. Taking it, and the start of each upkeep,
 makes you "venture into Undercity": enter the first room if not already in
 the dungeon, else advance to the next. Combat damage to the initiative-
-holder queues a "take the initiative" trigger for the attacker
-(combat.combat_damage_step, CR 722.2); initiative_idx only flips once that
+holder queues their trigger "the attacker takes the initiative"
+(combat.combat_damage_step, CR 727.2); initiative_idx only flips once that
 trigger resolves.
 
 Each room's ability is a triggered ability (309.4c): entering a room queues
@@ -62,7 +62,8 @@ ROOM_NAMES = tuple(_DUNGEON)
 def take_initiative(state, player_idx):
     """Set the initiative on `player_idx` and queue their venture (the
     Initiative's "whenever you take the initiative ... venture into
-    Undercity"). Only ever called with active_idx == player_idx already.
+    Undercity"). player_idx need not be active_idx: the combat-damage
+    trigger is controlled by the player losing the initiative.
     Re-taking still queues a fresh venture unconditionally."""
     state.initiative_idx = player_idx
     state.log_event("take_initiative", player_idx=player_idx)
@@ -71,12 +72,13 @@ def take_initiative(state, player_idx):
 
 
 def queue_take_initiative(state, player_idx):
-    """Queue the Initiative's combat-damage trigger (CR 722.2's second one)
-    for player_idx, once combat.combat_damage_step determines their
-    creatures dealt combat damage to the current holder this step. Only
+    """Queue the Initiative's combat-damage trigger (CR 727.2's second one):
+    player_idx, whose creatures dealt combat damage to the current holder
+    this step (combat.combat_damage_step), takes the initiative. The holder
+    controls it, so it goes in their queue. Only
     actually flips state.initiative_idx once it resolves (triggers.py's
     "take_initiative" branch, which calls take_initiative() above)."""
-    state.players[player_idx].trigger_queue.append(
+    state.players[state.initiative_idx].trigger_queue.append(
         {"type": "take_initiative", "card_def": _INITIATIVE_CARD, "player_idx": player_idx}
     )
 

@@ -34,20 +34,21 @@ def test_first_legal_agent_is_deterministic_and_never_calls_global_random():
 
 
 def test_pointer_picks_are_offered_during_random_games_and_always_resolve():
-    """Real pointer decisions occur (a legal pointer in pointer_identities), and the agent plays them to the horizon."""
+    """Real pointer decisions occur (a legal pointer in pointer_identities), and the agent plays them to the horizon.
+    Ten games, since a single one can go without."""
     from drl_env import action_bridge as AB
-    agent = AG.SeededRandomAgent((A, B), POOL, 9)
     seen = [0]
-    real = agent.choose_action
+    for seed in range(10):
+        agent = AG.SeededRandomAgent((A, B), POOL, seed)
 
-    def checked(state):
-        if AB.any_pointer_legal(state):
-            ids = AB.pointer_identities(state, state.active_idx)
-            seen[0] += any(AB.pointer_legal_mask(state, ids))
-        return real(state)
+        def checked(state, real=agent.choose_action):
+            if AB.any_pointer_legal(state):
+                ids = AB.pointer_identities(state, state.active_idx)
+                seen[0] += any(AB.pointer_legal_mask(state, ids))
+            return real(state)
 
-    agent.choose_action = checked
-    AG.play_game(POOL, A, B, agent, 21, horizon=8)
+        agent.choose_action = checked
+        AG.play_game(POOL, A, B, agent, seed, horizon=8)
     assert seen[0] > 0
 
 

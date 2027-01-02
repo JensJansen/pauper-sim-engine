@@ -588,7 +588,7 @@ def test_choose_cast_copy_percher_response():
 
 
 def test_no_mana_ability_during_a_casting_step_before_601_2f():
-    # CR 601.2f: mana abilities are activated at one point in the casting
+    # CR 601.2g: mana abilities are activated at one point in the casting
     # process -- after modes, X, delve and which-copy are settled and the
     # total cost is known, immediately before paying, not partway through
     # choosing them. No player receives priority during 601.2, so the
@@ -622,7 +622,7 @@ def test_no_mana_ability_during_a_casting_step_before_601_2f():
             s, bw_def.extra["gy_ability_cost"], on_complete=lambda s2: resolve_calls.append(inst)),
     )
     assert bw_state.pending_resolution["kind"] == "choose_cast_copy"
-    # The cast is committed but 601.2f has not been reached: no mana ability
+    # The cast is committed but 601.2g has not been reached: no mana ability
     # is legal. Checked for every mana row in the table, not just the filter
     # -- the rule is about the window, not one hazardous action inside it.
     bw_mask = drl_env.legal_action_mask(bw_state, bw_table)
@@ -630,7 +630,7 @@ def test_no_mana_ability_during_a_casting_step_before_601_2f():
                     if n.startswith(("Tap ", "Filter "))]
     assert bw_mana_rows, "sanity: monster_tron must have mana rows for this to be testing anything"
     assert not any(bw_mask[i] for i in bw_mana_rows), (
-        "no mana ability may be activated between announcing a cast and reaching 601.2f"
+        "no mana ability may be activated between announcing a cast and reaching 601.2g"
     )
 
     execute_pointer_choice(bw_state, bw_a)  # pick a copy -> begin_pay_cost opens, fully funded

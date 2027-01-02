@@ -268,7 +268,7 @@ def _cast_counter(state, card_def, predicate, on_countered=None):
     def _on_target(state, entry):
         def _resolve(state, card_def):
             discard_from_hand_to_graveyard(state, card_def)
-            if entry is None or entry not in state.stack:
+            if not any(e is entry for e in state.stack):
                 _log_target_fizzle(state, card_def, None)
                 return
             if on_countered is None:
@@ -288,7 +288,7 @@ def cast_counterspell(state, card_def):
 
 def cast_dispel(state, card_def):
     """{U}: Counter target instant spell."""
-    _cast_counter(state, card_def, lambda e: e["card_def"].card_type == CardType.INSTANT)
+    _cast_counter(state, card_def, lambda e: e["card_type"] == CardType.INSTANT)
 
 
 def _spell_pierce_countered(state, entry):
@@ -304,7 +304,7 @@ def cast_spell_pierce(state, card_def):
     """{U}: Counter target noncreature spell unless its controller pays {2}."""
     _cast_counter(
         state, card_def,
-        lambda e: e["card_def"].card_type != CardType.CREATURE,
+        lambda e: e["card_type"] != CardType.CREATURE,
         on_countered=_spell_pierce_countered,
     )
 
@@ -450,14 +450,14 @@ BLUE_EFFECT_REGISTRY = {
     EffectId.DISPEL: {
         "cast": {
             "resolve": lambda state, card_def: cast_dispel(state, card_def),
-            "extra_legal": lambda state: _has_stack_spell(state, lambda e: e["card_def"].card_type == CardType.INSTANT),
+            "extra_legal": lambda state: _has_stack_spell(state, lambda e: e["card_type"] == CardType.INSTANT),
             "precast_choice": True,
         },
     },
     EffectId.SPELL_PIERCE: {
         "cast": {
             "resolve": lambda state, card_def: cast_spell_pierce(state, card_def),
-            "extra_legal": lambda state: _has_stack_spell(state, lambda e: e["card_def"].card_type != CardType.CREATURE),
+            "extra_legal": lambda state: _has_stack_spell(state, lambda e: e["card_type"] != CardType.CREATURE),
             "precast_choice": True,
         },
         "pending_kinds": {"pay_unless"},

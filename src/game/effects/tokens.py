@@ -5,26 +5,17 @@ permanent; only its creation (no prior hand/library removal) differs."""
 
 from . import casting
 from .stack import add_cast_cost, push_ability_to_stack
-from .state_based import is_token, sacrifice_to_graveyard
+from .state_based import sacrifice_to_graveyard
 from .win_check import gain_life
 from .. import resolution
 from ..cards import CardDef, CardType, EffectId
-
-TOKEN_LIMIT = 20  # shared across every token name, not per-name
 
 
 def create_token(state, card_def, tapped=False):
     """A token permanent, not backed by any library/CARD_DEFS card. Reuses
     casting.enters_battlefield's battlefield-entry path unchanged -- only
     creation (no hand/library removal) differs. tapped=True covers "Create
-    a tapped 2/2 Robot" (Melded Moxite).
-
-    TOKEN_LIMIT caps how many tokens (any name, combined) this player can
-    have on the battlefield at once. Beyond it, creation fails outright --
-    returns None, no battlefield touch, no ETB trigger."""
-    token_count = sum(1 for p in state.battlefield if is_token(p.card_def.name))
-    if token_count >= TOKEN_LIMIT:
-        return None
+    a tapped 2/2 Robot" (Melded Moxite). No limit on how many (111)."""
     return casting.enters_battlefield(state, card_def, force_tapped=tapped)
 
 

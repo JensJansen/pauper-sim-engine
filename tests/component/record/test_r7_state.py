@@ -12,6 +12,7 @@ from game.effects.stack import resolve_top_of_stack
 from game.effects.state_based import check_state_based_actions
 from game.resolution.handlers_combat import declare_blocker_assignment
 from game.turn import Phase
+from support import record_check as RC
 from support.record_scenes import ability, act, board, cast, check, enter, ev, move, pay, resolve, rows, stats
 
 ELVES = ("Llanowar Elves", 1, 0)
@@ -78,7 +79,7 @@ def test_vampires_kiss_is_a_loss_for_its_target_and_a_gain_for_its_caster():
 
 
 def test_sleep_of_the_dead_taps_and_its_creature_stays_tapped_through_the_next_untap_step():
-    """The untap step is the turn event's; the creature that doesn't untap is tapped again by a tap event."""
+    """The untap step is the turn event's; its stats event before says which creature doesn't untap (skip_untap)."""
     st = board(S.seat(hand=["Sleep of the Dead"]), S.seat(bf=["Llanowar Elves"]), pool0={"U": 3})
     elves = ("Llanowar Elves", 1, 1)
     act(st, rows("Sleep of the Dead"), "Cast Sleep of the Dead")
@@ -96,11 +97,18 @@ def test_sleep_of_the_dead_taps_and_its_creature_stays_tapped_through_the_next_u
         move("Sleep of the Dead", 0, "stack", "graveyard", "resolve"),
         stats(elves, 1, 1, skip_untap=True),
         ev("turn", player=1),
-        ev("tap", perm=elves, tapped=True, reason="skip_next_untap"),
         stats(elves, 1, 1),
     ])
-    assert [(e["turn"], e["phase"], e["tp"]) for e in st.record_log] == [(3, "main1", 0)] * 5 + [(4, "main1", 1)] * 3
+    assert [(e["turn"], e["phase"], e["tp"]) for e in st.record_log] == [(3, "main1", 0)] * 5 + [(4, "main1", 1)] * 2
     assert st.players[1].battlefield[0].tapped
+    rebuild = RC.Rebuild(0, [60, 60])
+    rebuild.battlefield[1][elves[:2]], rebuild.tapped[elves] = 1, False
+    for event in st.record_log:
+        if event["kind"] in ("tap", "stats", "turn"):
+            rebuild.apply(event)
+    assert rebuild.tapped[elves], "a reader of the record knows it stayed tapped"
+    rebuild.apply(ev("turn", player=1))
+    assert not rebuild.tapped[elves], "and that it untaps in the untap step after"
 
 
 def test_damage_to_a_creature_is_a_damage_event():

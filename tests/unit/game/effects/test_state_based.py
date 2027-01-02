@@ -9,6 +9,7 @@ from game.effects.state_based import check_state_based_actions, cleanup_step, de
 from game.effects.tokens import WARRIOR_TOKEN_CARD_DEF
 from game.effects.triggers import promote_triggers_to_stack
 from game.state import GameState, Permanent, PlayerState
+from game.turn import _run_priority_round_gen
 
 
 def test_aura_orphaning_and_cleanup():
@@ -82,6 +83,22 @@ def test_stats_changed_logged_on_counter_change_only_when_it_actually_changes():
 
     check_state_based_actions(state)  # unchanged since -- no duplicate
     assert len([e for e in state.event_log if e["kind"] == "stats_changed"]) == 2
+
+
+def test_cleanup_discards_to_hand_size_before_damage_and_until_end_of_turn_effects_end():
+    """514.1, then 514.2: both discards are chosen with the damage still marked and the pump still on."""
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    bear = Permanent(CardDef("Bear", CardType.CREATURE, None, EffectId.FILLER, power=2, toughness=2))
+    bear.damage_marked, bear.temp_power, bear.temp_toughness = 1, 3, 3
+    state.players[1].battlefield = [bear]
+    state.hand = [registry.CARD_DEFS["Mountain"]] * 9
+    cleanup_step(state)
+    for _ in range(2):
+        assert state.pending_resolution["kind"] == "discard"
+        assert (bear.damage_marked, bear.temp_power, bear.temp_toughness) == (1, 3, 3)
+        resolution.execute_discard_option(state, "Mountain")
+    assert state.pending_resolution is None and len(state.hand) == 7
+    assert (bear.damage_marked, bear.temp_power, bear.temp_toughness) == (0, 0, 0)
 
 
 def test_cleanup_step_logs_stats_changed_when_a_temp_pump_expires():
@@ -212,3 +229,42 @@ def test_sacrifice_to_graveyard_fires_dies_and_on_sacrifice_triggers():
         registry.EFFECT_REGISTRY[EffectId.FILLER] = _filler_backup3
         registry.CARD_DEFS.pop("Watcher", None)
         registry.CARD_DEFS.pop("Victim", None)
+
+
+def _in_play(state, name, damage=0, on=None):
+    """A real card on player 0's battlefield, damaged or (an Aura) enchanting `on`."""
+    p = Permanent(registry.CARD_DEFS[name])
+    p.slot = 1 + sum(q.card_def.name == name for q in state.players[0].battlefield)
+    p.damage_marked = damage
+    if on is not None:
+        p.flags["enchanting"] = on
+    state.players[0].battlefield.append(p)
+    return p
+
+
+def test_state_based_actions_repeat_until_nothing_more_dies():
+    # 704.3: each lost Aura shrinks the next Ethereal Armor, and all of it comes before anyone has priority
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    bogle = _in_play(state, "Slippery Bogle", damage=1)
+    first = _in_play(state, "Gladecover Scout", damage=3)
+    second = _in_play(state, "Gladecover Scout", damage=2)
+    _in_play(state, "Rancor", on=bogle)
+    _in_play(state, "Ethereal Armor", on=first)
+    _in_play(state, "Ethereal Armor", on=second)  # three enchantments: both Scouts are 4/4
+
+    next(_run_priority_round_gen(state))
+    assert [p.card_def.name for p in state.players[0].battlefield] == []
+    assert [e["card_def"].name for e in state.stack] == ["Rancor"]
+
+
+def test_an_aura_falling_off_a_land_is_followed_by_another_check():
+    # no creature dies in the first check, only Abundant Growth (704.5m): the 3/3 Scout is then a 2/2 with 2 damage
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    scout = _in_play(state, "Gladecover Scout", damage=2)
+    forest = _in_play(state, "Forest")
+    _in_play(state, "Ethereal Armor", on=scout)
+    _in_play(state, "Abundant Growth", on=forest)
+
+    destroy_permanent(state, forest)
+    check_state_based_actions(state)
+    assert [p.card_def.name for p in state.players[0].battlefield] == []

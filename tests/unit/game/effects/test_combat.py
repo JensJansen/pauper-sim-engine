@@ -128,7 +128,7 @@ def test_trample_spills_excess_to_defending_player():
 
 
 def test_trample_all_through_when_every_blocker_already_gone():
-    # 702.19e/510.1c: a blocked trampler whose only blocker died before
+    # 702.19d/510.1c: a blocked trampler whose only blocker died before
     # combat_damage_step ran is still "blocked", but with no living blocker
     # to assign lethal damage to, its full power tramples through.
     _card_defs_backup = dict(registry.CARD_DEFS)
@@ -410,7 +410,7 @@ def test_goad_forces_declaration_and_excludes_non_turn_player():
 
 def test_initiative_transfer_on_combat_damage():
     # dealing combat damage to the initiative holder queues a
-    # "take_initiative" trigger (CR 722.2), which only flips
+    # "take_initiative" trigger (CR 727.2), which only flips
     # state.initiative_idx once it resolves off the stack, then queues venture
     state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
     state.active_idx = state.turn_player_idx = 0
@@ -422,7 +422,7 @@ def test_initiative_transfer_on_combat_damage():
     combat_damage_step(state)
     assert state.players[1].life_total == 17  # 3 unblocked to the defender
     assert state.initiative_idx == 1  # not yet -- the trigger hasn't resolved
-    assert any(e["type"] == "take_initiative" for e in state.players[0].trigger_queue)
+    assert any(e["type"] == "take_initiative" for e in state.players[1].trigger_queue)
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)  # the take_initiative trigger itself
     assert state.initiative_idx == 0  # NOW stolen by the attacker
@@ -452,7 +452,7 @@ def test_initiative_transfer_not_masked_by_simultaneous_lifelink_gain():
     # net life change is positive (+5 lifelink, -3 unblocked) -- a net-life
     # check would wrongly conclude no combat damage reached the defender
     assert state.players[1].life_total == 22  # 20 - 3 (Hitter, unblocked) + 5 (blocker's lifelink)
-    assert any(e["type"] == "take_initiative" for e in state.players[0].trigger_queue)
+    assert any(e["type"] == "take_initiative" for e in state.players[1].trigger_queue)
     promote_triggers_to_stack(state)
     resolve_top_of_stack(state)  # the take_initiative trigger itself
     assert state.initiative_idx == 0  # still stolen -- Hitter DID deal combat damage to the holder
@@ -685,3 +685,63 @@ def test_a_combat_damage_step_that_leaves_the_defender_at_zero_ends_the_game():
     declare_attacker(state, bear)
     combat_damage_step(state)
     assert state.players[1].life_total == 0 and state.turn_won is not None and state.winner == 0
+
+
+def _shrunk(name, power, temp_power=0):
+    """A creature able to attack, its power changed until end of turn (Agony Warp's -3/-0)."""
+    p = Permanent(CardDef(name, CardType.CREATURE, None, None, power=power, toughness=4))
+    p.summoning_sick = False
+    p.temp_power = temp_power
+    return p
+
+
+def _combat_with(attackers, blocked_by=None, defender_life=20):
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.players[0].battlefield = list(attackers)
+    state.players[1].life_total = defender_life
+    for p in attackers:
+        declare_attacker(state, p)
+    for attacker, blocker in (blocked_by or {}).items():
+        state.players[1].battlefield.append(blocker)
+        state.blocked_by[attacker] = [blocker]
+    return state
+
+
+def test_an_unblocked_attacker_with_negative_power_does_not_heal_the_defender():
+    state = _combat_with([_shrunk("Elf", 1, temp_power=-3)])
+    combat_damage_step(state)
+    assert state.players[1].life_total == 20
+
+
+def test_negative_power_does_not_cancel_another_attackers_lethal_damage():
+    # 510.1a is per creature: the -2 assigns nothing, the other attacker's 1 is still lethal
+    state = _combat_with([_shrunk("Elf", 1, temp_power=-3), _shrunk("Other Elf", 1)], defender_life=1)
+    state.record_log = []
+    combat_damage_step(state)
+    assert state.players[1].life_total == 0 and state.winner == 0
+    assert [e["amount"] for e in state.record_log if e["kind"] == "life"] == [-1]
+
+
+def test_a_negative_power_blocker_does_not_remove_damage_from_its_attacker():
+    attacker = _shrunk("Attacker", 2)
+    attacker.damage_marked = 1
+    state = _combat_with([attacker], {attacker: _shrunk("Blocker", 2, temp_power=-3)})
+    combat_damage_step(state)
+    assert attacker.damage_marked == 1
+
+
+@pytest.mark.parametrize("blocks", [False, True])
+def test_a_negative_power_lifelinker_costs_its_controller_no_life(blocks):
+    lifelinker = _shrunk("Lifelinker", 1, temp_power=-3)
+    lifelinker.temp_keywords.add("lifelink")
+    attacker = _shrunk("Attacker", 1) if blocks else lifelinker
+    state = _combat_with([attacker], {attacker: lifelinker} if blocks else None)
+    combat_damage_step(state)
+    assert [p.life_total for p in state.players] == [20, 20]
+
+
+def test_negative_power_does_not_stop_another_attacker_taking_the_initiative():
+    state = _combat_with([_shrunk("Elf", 1, temp_power=-3), _shrunk("Other Elf", 1)])
+    state.initiative_idx = 1
+    combat_damage_step(state)
+    assert [e["type"] for e in state.players[1].trigger_queue] == ["take_initiative"]

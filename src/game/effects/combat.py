@@ -344,7 +344,8 @@ def combat_damage_step(state, first_strike=False):
         auras = enchanting_by_target.get(id(permanent), ())
         keywords = stats.creature_keywords(state, permanent, enchanting_auras=auras)
         return {
-            "power": stats.permanent_power(state, permanent, enchanting_auras=auras),
+            # the combat damage it assigns: none for negative power (510.1a), which other effects still read as negative
+            "power": max(stats.permanent_power(state, permanent, enchanting_auras=auras), 0),
             "toughness": stats.permanent_toughness(state, permanent, enchanting_auras=auras),
             "trample": "trample" in keywords,
             "deathtouch": "deathtouch" in keywords,
@@ -392,7 +393,7 @@ def combat_damage_step(state, first_strike=False):
 
     # The Initiative transfer: if the current holder was the defender and
     # any of the attacker's creatures dealt combat damage to them this
-    # step, queue the attacker's "take the initiative" trigger (CR 722.2's
+    # step, queue the holder's "attacker takes the initiative" trigger (CR 727.2's
     # second one) -- state.initiative_idx only flips once it resolves off
     # the stack. Skipped if the game already ended. Lazy import: undercity
     # pulls in casting/tokens, and combat sits underneath those.

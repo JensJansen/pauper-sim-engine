@@ -204,6 +204,20 @@ def test_explore_nonland_adds_counter_then_surveils():
     assert [c.name for c in state.graveyard] == ["A Spell"]
 
 
+def test_explore_with_an_empty_library_adds_the_counter_and_moves_nothing():
+    """701.44a: no land was revealed, so the creature gets its counter; there is no card to keep or bin, and nothing
+    was drawn, so no one loses for it."""
+    state = GameState(on_the_play=True)
+    state.library = []
+    creature = Permanent(CardDef("Explorer", CardType.CREATURE, None, EffectId.FILLER, power=1, toughness=1))
+    state.battlefield = [creature]
+    explore(state, creature)
+    assert creature.counters.get("+1/+1") == 1
+    assert state.pending_resolution is None
+    assert state.hand == [] and state.graveyard == []
+    assert state.winner is None
+
+
 def test_choose_up_to_graveyard_identity_exclusion():
     # Two same-named "Bolt" instances -- both offered, and picking one
     # excludes only THAT instance (its twin stays choosable).

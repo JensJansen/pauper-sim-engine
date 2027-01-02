@@ -68,7 +68,7 @@ def impulse_exile(state, n, until_next_turn=False):
     absolute turn_number; game.turn.untap_step moves an expired entry into
     exile, where it stays (D-60).
     Returns the exiled cards."""
-    deadline = state.turn_number + (len(state.players) if until_next_turn else 0)
+    deadline = state.turn_number + (state.turns_until_own_turn() if until_next_turn else 0)
     exiled = state.library[:n]
     del state.library[:n]
     for card_def in exiled:

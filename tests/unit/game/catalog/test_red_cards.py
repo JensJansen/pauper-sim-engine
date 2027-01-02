@@ -1,5 +1,7 @@
 """Tests for game.catalog.red_cards."""
 
+import pytest
+
 import drl_env
 from game import registry, resolution
 from support.fixtures import activate
@@ -405,6 +407,18 @@ def test_goblin_bushwhacker_kicked_team_pump():
     gob = next(p for p in state.battlefield if p.card_def.name == "Goblin Bushwhacker")
     assert permanent_power(state, gob) == 2 and has_keyword(state, gob, "haste")
     assert permanent_power(state, ally) == 2 and has_keyword(state, ally, "haste")
+
+
+@pytest.mark.parametrize("mode, triggers", [("unkicked", 0), ("kicked", 1)])
+def test_goblin_bushwhacker_triggers_only_if_it_was_kicked(mode, triggers):
+    """603.4: "when this creature enters, if it was kicked" doesn't trigger at all when it wasn't."""
+    state = GameState(on_the_play=True)
+    bushwhacker = registry.CARD_DEFS["Goblin Bushwhacker"]
+    state.hand = [bushwhacker]
+    registry.EFFECT_REGISTRY[EffectId.GOBLIN_BUSHWHACKER]["cast_modes"][mode]["resolve"](state, bushwhacker)
+    promote_triggers_to_stack(state)
+    assert [p.card_def.name for p in state.battlefield] == ["Goblin Bushwhacker"]
+    assert len(state.stack) == triggers
 
 
 def test_goblin_bushwhacker_via_action_table_cost_override_mode():

@@ -93,6 +93,7 @@ class Rebuild:
         self.seat = seat
         self.battlefield = [Counter(), Counter()]   # (name, slot)
         self.tapped = {}                            # (name, slot, owner) of each permanent -> whether it is tapped
+        self.skips_untap = set()                    # those that don't untap in their next untap step (stats' skip_untap)
         self.graveyard = [Counter(), Counter()]
         self.exile = [Counter(), Counter()]
         self.stack = []                             # [stack name, physical name, controller], bottom first
@@ -149,8 +150,8 @@ class Rebuild:
         untaps by a tap event, by making mana with no payment open or none of which a payment spent (mana's tapped),
         by attacking (attack's tapped: not with vigilance) and by paying for something (each permanent in a paid_with
         still on the battlefield was tapped, unless its mana ability doesn't tap it, PAYS_UNTAPPED: one that left did
-        so by its own move); a turn's untap step untaps all the turn player's permanents, and one that doesn't untap
-        (Sleep of the Dead's skip_untap) is tapped again by a tap event."""
+        so by its own move); a turn's untap step untaps all the turn player's permanents but one whose last stats
+        event says it doesn't untap (Sleep of the Dead's skip_untap)."""
         kind = ev["kind"]
         for ref in ev.get("paid_with") or ():
             if ref[0] not in PAYS_UNTAPPED:
@@ -161,6 +162,7 @@ class Rebuild:
             self._put(ev["to_zone"], ev["owner"], name, ev["slot"])
             if ev["from_zone"] == "battlefield":
                 self.tapped.pop((name, ev["slot"], ev["owner"]), None)
+                self.skips_untap.discard((name, ev["slot"], ev["owner"]))
             if ev["to_zone"] == "battlefield":
                 self.tapped[(name, ev["slot"], ev["owner"])] = bool(ev["tapped"])
         elif kind == "tap":
@@ -169,9 +171,11 @@ class Rebuild:
             self._set_tapped(ev["source"], True)   # a source sacrificed for its mana (Chromatic Star) has left
         elif kind == "attack" and ev["tapped"]:
             self._set_tapped(ev["attacker"], True)
+        elif kind == "stats":
+            (self.skips_untap.add if ev["skip_untap"] else self.skips_untap.discard)(tuple(ev["perm"]))
         elif kind == "turn":
             for ref in self.tapped:
-                if ref[2] == ev["player"]:
+                if ref[2] == ev["player"] and ref not in self.skips_untap:
                     self.tapped[ref] = False
         elif kind == "cast":
             if not ev["copy"]:
@@ -187,10 +191,10 @@ class Rebuild:
             if (top[1], top[2]) != (ev["card"], ev["controller"]):
                 self.problems.append((kind, f"seat {self.seat}: {ev!r} resolves, but the top is {top!r}"))
         elif kind == "countered":
-            for i in range(len(self.stack) - 1, -1, -1):
-                if (self.stack[i][1], self.stack[i][2]) == (ev["card"], ev["controller"]):
-                    del self.stack[i]
-                    return
+            twins = [i for i, e in enumerate(self.stack) if (e[1], e[2]) == (ev["card"], ev["controller"])]
+            if ev["slot"] <= len(twins):
+                del self.stack[twins[ev["slot"] - 1]]
+                return
             self.problems.append((kind, f"seat {self.seat}: {ev!r} counters what is not on the stack"))
         elif kind == "life":
             self.life[ev["player"]] = ev["total"]

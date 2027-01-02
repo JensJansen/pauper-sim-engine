@@ -57,6 +57,7 @@ RED_CARD_CATALOG = {
     "Reckless Impulse": CardDef("Reckless Impulse", CardType.SORCERY, {"generic": 1, "R": 1}, EffectId.RECKLESS_IMPULSE),
     "Goblin Bushwhacker": CardDef(
         "Goblin Bushwhacker", CardType.CREATURE, {"R": 1}, EffectId.GOBLIN_BUSHWHACKER, power=1, toughness=1,
+        etb_if=("kicked",),
         subtypes=("Goblin", "Warrior"),
     ),
 
@@ -195,15 +196,12 @@ def cast_reckless_impulse(state, card_def):
 
 
 def _goblin_bushwhacker_kicked(state, card_def):
-    permanent = cast_permanent_from_hand(state, card_def)
-    permanent.flags["kicked"] = True  # read by the ETB below
+    cast_permanent_from_hand(state, card_def, flags={"kicked": True})  # the card's etb_if
 
 
-def goblin_bushwhacker_etb(state, permanent):
-    """If kicked, creatures you control get +1/+0 and gain haste until end of
-    turn, itself included."""
-    if not permanent.flags.get("kicked"):
-        return
+def goblin_bushwhacker_etb(state):
+    """If it was kicked (the card's etb_if), creatures you control get +1/+0
+    and gain haste until end of turn, itself included."""
     for p in state.battlefield:
         if p.card_type == CardType.CREATURE:
             p.temp_power += 1
@@ -687,7 +685,7 @@ RED_EFFECT_REGISTRY = {
             "unkicked": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},
             "kicked": {"cost": {"R": 2}, "resolve": lambda state, card_def: _goblin_bushwhacker_kicked(state, card_def)},
         },
-        "etb_trigger": lambda state, permanent: goblin_bushwhacker_etb(state, permanent),
+        "etb_trigger": lambda state, permanent: goblin_bushwhacker_etb(state),
     },
     EffectId.VOLDAREN_EPICURE: {
         "cast": {"resolve": lambda state, card_def: cast_permanent_from_hand(state, card_def)},

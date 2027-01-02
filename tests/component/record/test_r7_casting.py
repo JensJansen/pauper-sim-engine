@@ -138,6 +138,28 @@ def test_chain_lightnings_copy_is_cast_by_the_player_who_paid():
     ])
 
 
+@pytest.mark.parametrize("slot", [1, 2])
+def test_the_record_says_which_of_two_identical_spells_is_countered(slot):
+    """The second Brainstorm is cast above the first: slot 1 is the lower one, 2 the upper."""
+    st = board(S.seat(hand=["Brainstorm", "Brainstorm"]), S.seat(hand=["Counterspell"]), pool0={"U": 2}, pool1={"U": 2})
+    table = rows("Brainstorm", "Counterspell")
+    for _ in range(2):
+        act(st, table, "Cast Brainstorm")
+        pay(st)
+    start = len(st.record_log)
+    st.active_idx = 1
+    act(st, table, "Cast Counterspell")
+    resolution.execute_choose_stack_target_option(st, st.stack[slot - 1])
+    pay(st)
+    resolve_top_of_stack(st)
+    check(st, [
+        cast("Counterspell", 1, targets=[("stack", "Brainstorm", 0, slot)]), resolve("Counterspell", 1),
+        ev("countered", card="Brainstorm", controller=0, slot=slot),
+        move("Brainstorm", 0, "stack", "graveyard", "countered"),
+        move("Counterspell", 1, "stack", "graveyard", "resolve"),
+    ], start=start)
+
+
 def test_counterspell_counters_a_spell_it_targets_on_the_stack():
     st = board(S.seat(hand=["Lightning Bolt"]), S.seat(hand=["Counterspell"]), pool0={"R": 1}, pool1={"U": 2})
     table = rows("Lightning Bolt", "Counterspell")
@@ -151,8 +173,8 @@ def test_counterspell_counters_a_spell_it_targets_on_the_stack():
     resolve_top_of_stack(st)
     check(st, [
         cast("Lightning Bolt", 0, targets=[("player", 1)]),
-        cast("Counterspell", 1, targets=[("stack", "Lightning Bolt", 0)]), resolve("Counterspell", 1),
-        ev("countered", card="Lightning Bolt", controller=0),
+        cast("Counterspell", 1, targets=[("stack", "Lightning Bolt", 0, 1)]), resolve("Counterspell", 1),
+        ev("countered", card="Lightning Bolt", controller=0, slot=1),
         move("Lightning Bolt", 0, "stack", "graveyard", "countered"),
         move("Counterspell", 1, "stack", "graveyard", "resolve"),
     ])

@@ -2,23 +2,26 @@
 on_the_play/turns_taken, life_total loss, deck-out-as-instant-loss, a real
 game played through actual cards (not a synthetic no-op deck), the
 _declare_blockers_gen flip-drive-restore shape, the turn-owner vs
-priority-holder split in speed_legal, and rule 500.4's per-phase-boundary
+priority-holder split in speed_legal, and rule 500.5's per-phase-boundary
 mana clear."""
 
 import contextlib
 import random
 
+import pytest
+
 from drl_env._actions_mana import _mana_ability_legal
 from game import mana, registry, resolution
 from game.cards import CardDef, CardType, EffectId
+from game.catalog.blue_cards import cast_brainstorm, cast_spell_pierce
 from game.effects.casting import play_land_from_hand
 from game.effects.stack import push_to_stack
 from game.effects.win_check import deal_damage_to_opponent
 from game.resolution.handlers_casting import execute_madness_decline
 from game.state import GameState, Permanent, PlayerState
 from game.turn import (
-    Phase, Speed, _declare_blockers_gen, _run_priority_round_gen, new_multiplayer_game_state,
-    run_multiplayer_game, run_turn, speed_legal,
+    Phase, Speed, _declare_blockers_gen, _run_mulligan_gen, _run_priority_round_gen, new_multiplayer_game_state,
+    run_multiplayer_game, run_turn, speed_legal, start_turn,
 )
 
 
@@ -344,7 +347,7 @@ def test_speed_legal_turn_owner_vs_priority_holder():
 
 
 def test_rule_500_4_mana_pool_clears_at_every_phase_boundary():
-    # Rule 500.4: unused mana empties at every step/phase boundary for BOTH
+    # Rule 500.5: unused mana empties at every step/phase boundary for BOTH
     # players, with no exceptions.
     #
     # The policy below calls activate_mana_source DIRECTLY, bypassing the
@@ -386,7 +389,7 @@ def test_rule_500_4_mana_pool_clears_at_every_phase_boundary():
     assert by_phase[Phase.BEGINNING_OF_COMBAT] == ({}, {})  # MAIN1's float (both players') cleared crossing into combat
     assert by_phase[Phase.DECLARE_ATTACKERS] == ({}, {})
     # No creature attacked, so the declare blockers and combat damage steps are skipped (508.8); DECLARE_ATTACKERS'
-    # float is gone at the end of combat step -- 500.4 applies between combat steps
+    # float is gone at the end of combat step -- 500.5 applies between combat steps
     assert Phase.DECLARE_BLOCKERS not in by_phase and Phase.COMBAT_DAMAGE not in by_phase
     assert by_phase[Phase.END_OF_COMBAT][0] == {}
     assert by_phase[Phase.MAIN2] == ({}, {})
@@ -640,7 +643,7 @@ def test_speculative_mana_ability_is_main_phase_only():
     # drl_env._actions_mana._mana_timing_legal): SPECULATIVE floating -- a mana
     # ability activated with no payment open -- is restricted to the active
     # player's own main phase. Real 605.1a/605.3b allows it in any priority
-    # window. Payment-time activation (601.2f) stays legal in every phase and is
+    # window. Payment-time activation (601.2g) stays legal in every phase and is
     # covered by test_mana_ability_legal_mid_pay_unless.
     #
     # This REPLACES the old test_mana_ability_illegal_during_cleanup and its own
@@ -683,9 +686,8 @@ def test_speculative_mana_ability_is_main_phase_only():
 def test_madness_decision_from_forced_cleanup_discard_still_resolves():
     # A card discarded via cleanup's forced hand-size discard queues a
     # Madness cast-or-graveyard decision like any other discard.
-    # state.in_cleanup blocks every OTHER action, but the trigger_queue's
-    # extra priority round (514.3a) is kept so this decision still
-    # resolves. Declines the cast -- this test is about the decision
+    # No one gets priority in cleanup otherwise; the trigger gives a priority
+    # round (514.3a), in which this decision resolves. Declines the cast -- this test is about the decision
     # reaching a real pending_resolution, not completing a cast (see
     # test_kitchen_imp_madness_cast_from_discard for that).
     state = new_multiplayer_game_state(
@@ -710,6 +712,50 @@ def test_madness_decision_from_forced_cleanup_discard_still_resolves():
     assert madness_decision_seen["done"]
     assert not any(c.name == "Kitchen Imp" for c in state.players[0].hand)
     assert any(c.name == "Kitchen Imp" for c in state.players[0].graveyard)  # declined -> exile to graveyard
+
+
+def test_mana_left_in_a_cleanup_step_empties_before_the_next_one():
+    """514.3a's priority round ends that cleanup step, so its unspent mana is gone (500.5) when another begins."""
+    state = new_multiplayer_game_state(
+        decklists=[[("Mountain", 20)], [("Mountain", 20)]],
+        starting_player_idx=0, rng=random.Random(0),
+    )
+    state.players[0].hand = [registry.CARD_DEFS["Mountain"]] * 7 + [registry.CARD_DEFS["Kitchen Imp"]]
+    pools = []  # player 0's {R} at each cleanup discard
+
+    def choose(state):
+        pending = state.pending_resolution
+        if pending is not None and pending["kind"] == "discard":
+            pools.append(state.players[0].mana_pool.get("R", 0))
+            name = "Kitchen Imp" if len(pools) == 1 else "Mountain"
+            return lambda: resolution.execute_discard_option(state, name)
+        if pending is not None and pending["kind"] == "madness_decision":
+            def leave_mana_and_an_eighth_card():
+                execute_madness_decline(state)
+                state.players[0].mana_pool["R"] = 1
+                state.players[0].hand.append(registry.CARD_DEFS["Mountain"])
+            return leave_mana_and_an_eighth_card
+        return None
+
+    run_turn(state, choose_action=choose, combat_enabled=False)
+    assert pools == [0, 0]
+
+
+def test_a_game_plays_full_turns_unless_told_otherwise():
+    """Every step of the turn that gives priority comes up with no argument asking for it: upkeep, combat and main 2."""
+    seen = []
+
+    def choose(state):
+        if state.pending_resolution is not None and state.pending_resolution["kind"] == "mulligan_decision":
+            return lambda: resolution.execute_mulligan_keep(state)
+        if state.pending_resolution is not None:  # cleanup's discard
+            return lambda: resolution.execute_discard_option(state, "Mountain")
+        if state.phase not in seen:
+            seen.append(state.phase)
+        return None
+
+    run_multiplayer_game([[("Mountain", 20)], [("Mountain", 20)]], random.Random(0), 0, choose, horizon=2)
+    assert {Phase.UPKEEP, Phase.DRAW, Phase.MAIN1, Phase.BEGINNING_OF_COMBAT, Phase.MAIN2, Phase.END} <= set(seen)
 
 
 def test_on_mana_burn_hook_wired_through_run_multiplayer_game():
@@ -832,3 +878,165 @@ def test_opponent_never_acts_inside_the_cast_window():
     mana.execute_pool_spend(state, "R")
     assert state.pending_resolution is None and len(state.stack) == 1
     assert state.active_idx == caster, "priority never left the caster for the whole cast"
+
+
+def _third_draw_triggers(player):
+    """Draw three cards, one at a time: how many Sneaky Snackers are waiting to return after each."""
+    player.graveyard.append(registry.CARD_DEFS["Sneaky Snacker"])
+    queued = []
+    for _ in range(3):
+        player.draw(1)
+        queued.append(len(player.trigger_queue))
+    return queued
+
+
+@pytest.mark.parametrize("drawn_last_turn", [1, 2, 3])
+def test_draws_on_your_own_turn_do_not_count_on_the_opponents(drawn_last_turn):
+    # "your third card in a turn": each turn counts its own draws, for both players
+    island = registry.CARD_DEFS["Island"]
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    me = state.players[0]
+    me.library = [island] * 10
+    start_turn(state)
+    me.draw(drawn_last_turn)
+
+    state.active_idx = 1
+    start_turn(state)  # the opponent's turn
+    assert _third_draw_triggers(me) == [0, 0, 1]
+
+
+def test_the_opening_hand_does_not_count_on_the_opponents_first_turn():
+    state = new_multiplayer_game_state([[("Island", 20)]] * 2, starting_player_idx=0, rng=random.Random(0))
+    start_turn(state)  # the starting player's turn
+    assert _third_draw_triggers(state.players[1]) == [0, 0, 1]
+
+
+def _seats_asked(state, answers):
+    """Run a priority round, giving these answers in turn (None is a pass): the seat asked for each, and for the next."""
+    gen = _run_priority_round_gen(state)
+    next(gen)
+    asked = [state.active_idx]
+    for answer in answers:
+        gen.send(answer)
+        asked.append(state.active_idx)
+    return asked
+
+
+@pytest.mark.parametrize("turn_player", [0, 1])
+def test_the_turn_player_has_priority_after_a_resolution_that_asked_its_caster(turn_player):
+    # 117.3b: the active player receives priority after a spell or ability resolves, whoever answered its last choice
+    caster = 1 - turn_player
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.turn_player_idx, state.active_idx = turn_player, caster
+    state.hand = [registry.CARD_DEFS["Brainstorm"]]
+    state.library = [registry.CARD_DEFS["Island"]] * 5
+    push_to_stack(state, registry.CARD_DEFS["Brainstorm"], cast_brainstorm)
+
+    def put_back():
+        resolution.execute_put_on_top_option(state, "Island")
+
+    asked = _seats_asked(state, [None, None, put_back, put_back])
+    assert asked == [turn_player, caster, caster, caster, turn_player]
+
+
+def test_the_turn_player_has_priority_after_declining_to_pay_for_spell_pierce():
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.turn_player_idx = 0
+    state.players[1].hand = [registry.CARD_DEFS["Spell Pierce"]]
+    push_to_stack(state, CardDef("Spell", CardType.SORCERY, None, None), lambda s, cd: None)  # the turn player's
+    state.active_idx = 1
+    cast_spell_pierce(state, registry.CARD_DEFS["Spell Pierce"])
+    resolution.execute_choose_stack_target_option(state, state.stack[0])
+
+    asked = _seats_asked(state, [None, None, lambda: resolution.pay_unless_decline(state)])
+    assert asked == [0, 1, 0, 0] and state.stack == []
+
+
+def _play_mulligans(wanted):
+    """Plays the pregame, seat i mulliganing wanted[i] times: [(seat, kind of decision, its hand size)], and the state."""
+    state = new_multiplayer_game_state([[("Mountain", 20)], [("Mountain", 20)]], starting_player_idx=0, rng=random.Random(0))
+    asked = []
+    for s in _pregame_decisions(state):
+        kind = s.pending_resolution["kind"]
+        asked.append((s.active_idx, kind.removeprefix("mulligan_"), len(s.hand)))
+        if kind == "mulligan_bottom":
+            resolution.execute_bottom_option(s, "Mountain")
+        elif s.mulligans_taken < wanted[s.active_idx]:
+            resolution.execute_mulligan_take(s)
+        else:
+            resolution.execute_mulligan_keep(s)
+    return asked, state
+
+
+def _pregame_decisions(state):
+    gen = _run_mulligan_gen(state)
+    with contextlib.suppress(StopIteration):
+        next(gen)
+        while True:
+            yield state
+            gen.send(lambda: None)
+
+
+def test_mulligan_declarations_alternate_and_every_hand_decided_on_has_seven_cards():
+    # 103.5: both declare before either mulligans; a mulligan's cards go on the bottom only once the new hand is kept
+    asked, state = _play_mulligans([1, 1])
+    assert asked == [
+        (0, "decision", 7), (1, "decision", 7), (0, "decision", 7), (0, "bottom", 7), (1, "decision", 7), (1, "bottom", 7),
+    ]
+    assert [len(p.hand) for p in state.players] == [6, 6] and state.active_idx == 0
+
+
+def test_a_player_who_kept_is_not_asked_again():
+    asked, state = _play_mulligans([0, 2])
+    assert [(seat, kind) for seat, kind, _hand in asked] == [
+        (0, "decision"), (1, "decision"), (1, "decision"), (1, "decision"), (1, "bottom"), (1, "bottom"),
+    ]
+    assert [len(p.hand) for p in state.players] == [7, 5]
+
+
+def test_the_owners_example_of_one_and_two_mulligans():
+    asked, state = _play_mulligans([1, 2])
+    assert asked == [
+        (0, "decision", 7), (1, "decision", 7),  # both mulligan
+        (0, "decision", 7), (0, "bottom", 7),  # player 1 keeps: 1 card on the bottom
+        (1, "decision", 7),  # player 2 mulligans again
+        (1, "decision", 7), (1, "bottom", 7), (1, "bottom", 6),  # and keeps: 2 cards on the bottom
+    ]
+    assert [len(p.hand) for p in state.players] == [6, 5]
+
+
+def test_no_hand_is_drawn_until_both_players_have_declared():
+    state = new_multiplayer_game_state([[("Mountain", 20)], [("Mountain", 20)]], starting_player_idx=0, rng=random.Random(0))
+    first_hand = state.players[0].hand
+    decisions = _pregame_decisions(state)
+    resolution.execute_mulligan_take(next(decisions))
+    assert next(decisions).active_idx == 1
+    assert state.players[0].hand is first_hand
+
+
+def test_there_is_no_eighth_mulligan():
+    # 103.5: after the seventh the opening hand is zero cards, so there is nothing left to decide
+    asked, state = _play_mulligans([99, 0])
+    assert state.players[0].mulligans_taken == 7 and state.players[0].hand == []
+    assert [kind for seat, kind, _hand in asked if seat == 0] == ["decision"] * 7 + ["bottom"] * 7
+
+
+def test_the_player_on_the_play_has_no_first_draw_step():
+    # 103.8a, 500.11: skipped as though it didn't exist -- no phase, no priority for either player, no draw
+    prompted, log = set(), []
+
+    def choose_action(state):
+        if state.pending_resolution is not None:
+            if state.pending_resolution["kind"] == "mulligan_decision":
+                return lambda: resolution.execute_mulligan_keep(state)
+            return lambda: resolution.execute_discard_option(state, resolution.discard_options(state)[0])
+        prompted.add((state.turn_number, state.phase))
+        return None
+
+    run_multiplayer_game([[("Mountain", 20)], [("Mountain", 20)]], random.Random(0), 0, choose_action, horizon=3,
+                         combat_enabled=True, event_log=log)
+    assert {turn for turn, phase in prompted if phase is Phase.UPKEEP} == {1, 2, 3}
+    assert {turn for turn, phase in prompted if phase is Phase.DRAW} == {2, 3}
+    began = [e["turn"] for e in log if e["kind"] == "phase_change" and e["phase"] == "draw"]
+    drew = [e["turn"] for e in log if e.get("reason") == "draw" and e["turn"] > 0]
+    assert began == drew == [2, 3]

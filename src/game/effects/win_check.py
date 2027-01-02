@@ -20,9 +20,9 @@ def _check_end_of_game(state):
 
     AUTHORIZED SIMPLIFICATION (D-73; owner, 2026-11-16, the id given
     2026-12-24): real Magic ends the game at the next state-based-action
-    check (704.5a), and a player could in principle recover above 0 before
-    it; here the game is over the moment an effect leaves a life total at 0
-    or less, and the first life total to get there loses (the other player
+    check (704.5a), and a later trigger could in principle bring a player
+    back above 0 before it; here the game is over the moment an effect
+    leaves a life total at 0 or less, and the first life total to get there loses (the other player
     wins) unless the same effect also takes the other player to 0 or less
     (draw). A combat damage step is one such effect: it makes this check
     once, after all of its damage and lifelink gains (510.2, 702.15b;
@@ -145,14 +145,17 @@ def queue_damage_life_triggers(state, source, n):
         owner.trigger_queue.append({"type": "damage_life", "card_def": aura.card_def, "permanent": aura, "amount": n})
 
 
-def deal_damage_to_player(state, player_idx, n, record_reason=None):
+def deal_damage_to_player(state, player_idx, n, record_reason=None, check=True):
     """"N damage to target player" for an arbitrary player -- the opponent
     or yourself. Damaging the opponent routes through
     deal_damage_to_opponent; damaging yourself is pure life loss, same
     shape as lose_life but attributed as "damage". record_reason:
-    _apply_life's (a "loses N life" card passes "loss")."""
+    _apply_life's (a "loses N life" card passes "loss"). check=False: one
+    part of an effect that also gains life, whose caller makes the
+    end-of-game check once the effect is done (Vampire's Kiss)."""
     if len(state.players) > 1 and player_idx == 1 - state.active_idx:
-        deal_damage_to_opponent(state, n, record_reason=record_reason)
+        deal_damage_to_opponent(state, n, record_reason=record_reason, check=check)
     else:
         _apply_life(state, player_idx, -n, "damage", record_reason=record_reason)
-        _check_end_of_game(state)
+        if check:
+            _check_end_of_game(state)

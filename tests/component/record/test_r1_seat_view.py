@@ -62,7 +62,7 @@ PUBLIC_EVENTS = {
     "ability": {"card": "Quirion Ranger", "slot": 1, "controller": 0, "targets": [("perm", "Llanowar Elves", 1, 0)],
                 "triggered": False, "paid_with": []},
     "resolve": {"card": "Lightning Bolt", "controller": 0, "spell": True},
-    "countered": {"card": "Lightning Bolt", "controller": 0},
+    "countered": {"card": "Lightning Bolt", "controller": 0, "slot": 1},
     "fizzle": {"card": "Lightning Bolt", "controller": 0},
     "reveal": {"owner": 1, "cards": ["Counterspell", "Island"], "zone": "hand", "reason": "effect"},
     "shuffle": {"owner": 0},

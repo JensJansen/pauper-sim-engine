@@ -36,7 +36,8 @@ is stored as it closes, in order, just before the event it paid for. A payment a
 likewise, or False with paid_with empty, after the mana abilities activated while it was asked, which are recorded in
 order as they would be outside a payment. A Plot's payment folds into its move. Outside a payment a mana ability is a
 mana event (D-75: floating mana), an effect's tap or untap a tap event; an attack's tap is its attack event's, the
-untap step's is the turn's, and a permanent that enters tapped says so in its move.
+untap step's is the turn's (all that player's permanents but one whose last stats event has skip_untap), and a
+permanent that enters tapped says so in its move.
 
 Event fields, by kind (every event also has kind, turn, phase and tp, the turn player's index):
   move      card (name), owner, slot (a battlefield permanent's copy number, else None), from_zone, to_zone (library,
@@ -48,7 +49,8 @@ Event fields, by kind (every event also has kind, turn, phase and tp, the turn p
   ability   card (its source's name), slot (its source's, when that is a permanent; else None: an Undercity room, a
             "when you cast" or madness trigger, an initiative or venture trigger, a graveyard ability or cycling),
             controller, targets, triggered, paid_with ([] for a triggered one).
-  resolve   card, controller, spell.          countered  card, controller.
+  resolve   card, controller, spell.          countered  card, controller, slot
+            (which of its like: as a stack target's).
   fizzle    card, controller: what began resolving did nothing, every one of its targets gone (608.2b); a spell's
             card then goes to its graveyard, reason fizzle.
   look      owner, looker, cards (the top of owner's library, top first).
@@ -72,7 +74,8 @@ Event fields, by kind (every event also has kind, turn, phase and tp, the turn p
   initiative player.   room  player, room.   dungeon  player.   turn  player.   pass  player.   phase  (phase only).
 A permanent anywhere in a field is (name, slot, owner), its name the one it entered with (a transformed DFC keeps its
 front face's; a stats event's face is the one it shows); a target is ("player", idx), ("perm", name, slot, owner),
-("card", name, owner, zone) or ("stack", name, controller).
+("card", name, owner, zone) or ("stack", name, controller, slot), slot counting that player's spells and abilities
+of that name on the stack from the bottom (1 but for a second one alike).
 
 KINDS is every kind, in a fixed order; REASONS every reason a move, reveal, tap or life event can carry, None
 included; CHOICES every choice event's what."""
@@ -105,7 +108,7 @@ REASONS = frozenset({
     "flashback", "impulse", "madness", "mill", "mulligan", "omen", "plot", "ponder", "put_on_top", "resolve",
     "return", "reveal", "sacrifice", "sba", "scry", "search", "shuffle", "surveil", "tuck",
     # reveal: cost, effect, explore (above). tap: cost (above),
-    "activate", "quirion_ranger", "sewer_cam", "skip_next_untap", "sleep_of_the_dead",
+    "activate", "quirion_ranger", "sewer_cam", "sleep_of_the_dead",
     # life: damage, a loss (Vampire's Kiss, Alms of the Vein: "loses N life"; the event_log says "damage"), a gain,
     # or a cost:
     "damage", "deep_analysis_flashback", "gain", "loss", "snuff_out_alt", "undercity_trap",
@@ -320,7 +323,7 @@ def _store(state, kind, fields):
 
 def _move_fields(state, fields):
     """A move given `perm` (a battlefield permanent, entering or leaving) becomes its card name, slot and owner: the
-    face it leaves as (a transformed DFC leaves as its front face, 712.4a), its owner by battlefield membership, or,
+    face it leaves as (a transformed DFC leaves as its front face, 712.6a), its owner by battlefield membership, or,
     once it has left, the owner leave_battlefield recorded. A token moved anywhere but the battlefield ceases to exist
     (111.7), so its move goes nowhere (to_zone None), whatever zone the caller named."""
     perm = fields.pop("perm", None)
@@ -355,6 +358,8 @@ def _plain(state, key, value):
         return [_target(state, t) for t in value]
     if key == "paid_with":
         return value  # already (name, slot, owner) refs (_take)
+    if key == "slot" and isinstance(value, dict):
+        return _stack_slot(state, value)
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if key == "target" and isinstance(value, PlayerState):
@@ -387,8 +392,15 @@ def _target(state, target):
         owner = next((i for i, pl in enumerate(state.players) if any(c is obj for c in pl.graveyard)), None)
         return ("card", obj.card_def.name, owner, "graveyard")
     if kind == "stack_entry":
-        return ("stack", obj["card_def"].name, obj["controller"])
+        return ("stack", obj["card_def"].name, obj["controller"], _stack_slot(state, obj))
     raise ValueError(f"record: unknown target shape {target!r}")
+
+
+def _stack_slot(state, entry):
+    """Which of its controller's spells and abilities of its name on the stack `entry` is, 1 the lowest."""
+    alike = [e for e in state.stack
+             if e["card_def"].name == entry["card_def"].name and e["controller"] == entry["controller"]]
+    return next(i for i, e in enumerate(alike, 1) if e is entry)
 
 
 def _snapshot(state, perm, by_target):

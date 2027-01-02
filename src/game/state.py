@@ -8,7 +8,7 @@ state.opponent is the one opponent-facing accessor.
 
 mana_pool holds floated-but-unspent mana; spending it is an explicit model
 action, and it empties at every step/phase boundary for both players
-(turn._empty_mana_pools, rule 500.4)."""
+(turn._empty_mana_pools, rule 500.5)."""
 
 import random
 
@@ -165,7 +165,7 @@ class PlayerState:
         self.triggers_fired_this_phase = False
 
         self.lands_played_this_turn = 0
-        self.cards_drawn_this_turn = 0  # reset each turn (turn._run_turn_gen), incremented per card drawn
+        self.cards_drawn_this_turn = 0  # reset at the start of every turn (turn.start_turn), incremented per card drawn
 
         # Undercity dungeon progress (The Initiative / Avenging Hunter): room
         # name currently occupied, or None. game.effects.undercity's
@@ -188,10 +188,10 @@ class PlayerState:
         # Cleared with attackers as the end of combat step ends (511.3, combat.end_combat).
         self.blocked_by = {}
 
-        # Whether this player skips their first draw (the player on the
-        # play doesn't draw turn 1). Checked against turns_taken (this
-        # player's own turn count), not the game's global turn_number --
-        # see turn.draw_step.
+        # Whether this player skips their first draw step (103.8a: the
+        # player on the play). Checked against turns_taken (this player's
+        # own turn count), not the game's global turn_number -- see
+        # turn._run_turn_gen.
         self.on_the_play = on_the_play
         self.turns_taken = 0
 
@@ -241,7 +241,7 @@ class PlayerState:
         # observes the opponent's count (rl.decision.agent, capped at 7).
         self.cleanup_discard_turns = 0
 
-        # Total mana LOST to rule 500.4's pool-empty over the whole game,
+        # Total mana LOST to rule 500.5's pool-empty over the whole game,
         # summed across every clear. Unconditional -- a raw diagnostic
         # (logging/viz), not read by any reward function. Never reset.
         self.mana_burnt_total = 0
@@ -290,7 +290,7 @@ class PlayerState:
 
     def put_in_exile(self, card):
         """Exile `card` -- a CardDef, a graveyard CardInstance, or a Permanent
-        leaving the battlefield (its front face, for a transformed DFC) --
+        leaving the battlefield (as state_based.departing_card_def) --
         into this player's exile zone, face up (406.3). A token ceases to
         exist instead (111.7). The caller has already taken it out of its
         old zone."""
@@ -501,7 +501,7 @@ class GameState:
         # through this flag any more: the 2026-08-10 simplification that gated
         # mana abilities on it is now part of D-75 (drl_env._actions_mana.
         # _mana_timing_legal: speculative floating only in the active player's
-        # own main phase, and no payment is open during cleanup), and no engine
+        # own main phase; during cleanup only to pay for something cast then), and no engine
         # code reads the flag now (tests do). Kept as
         # a dedicated flag rather than a Phase.CLEANUP enum value (which
         # would change len(game.turn.Phase) and silently break every
@@ -511,12 +511,10 @@ class GameState:
         # effects -- Faithless Looting, Grab the Prize -- where mana
         # abilities must stay legal), matching mana_subdecision's own
         # "dedicated exclusive-mode field, not a pending_resolution kind"
-        # reasoning above. Does NOT block a Madness cast-or-graveyard
-        # decision queued by a cleanup discard (game.resolution.
-        # handlers_library._discard_one) -- that's a mandatory game-state
-        # resolution, not a discretionary action, and still gets its own
-        # priority round via _run_turn_gen's existing trigger_queue check;
-        # this flag just stays True through that round too. Reset to False
+        # reasoning above. Blocks nothing: a trigger from a cleanup
+        # discard (Madness, game.resolution.handlers_library._discard_one)
+        # gives an ordinary priority round (514.3a, _run_turn_gen's
+        # trigger_queue check), and the flag stays True through it. Reset to False
         # in a finally, so an early return (a game-ending state-based action
         # mid cleanup) can never leave it stuck True into the next turn.
         self.in_cleanup = False
@@ -647,6 +645,12 @@ class GameState:
         permanents share the same per-game identity counter as graveyard cards."""
         return Permanent(card_def, tapped=tapped, iid=self.mint_iid())
 
+    def turns_until_own_turn(self):
+        """How many turns away the active player's next turn is: a full round
+        on their own turn, sooner on another player's."""
+        players = len(self.players)
+        return (self.active_idx - self.turn_player_idx) % players or players
+
     def move_card(self, card, destination):
         """The choke point for a card entering a tracked non-battlefield
         zone as a NEW object. Mints a fresh CardInstance from `card`'s
@@ -763,8 +767,8 @@ def build_shuffled_library(decklist, rng, force_land_count=None):
 
 def new_multiplayer_game_state(decklists, starting_player_idx, rng, event_log=None, stratify=None, record_log=None):
     """N-player entry point -- one decklist per player, decks may differ.
-    Only starting_player_idx is "on the play" (skips their first draw --
-    see turn.draw_step) and takes the first turn; every other player
+    Only starting_player_idx is "on the play" (skips their first draw
+    step -- see turn._run_turn_gen) and takes the first turn; every other player
     starts with on_the_play=False. Every player draws their own opening 7.
 
     stratify=None (default): every seat gets a plain uniform shuffle.

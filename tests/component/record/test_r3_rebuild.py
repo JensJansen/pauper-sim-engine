@@ -5,8 +5,8 @@ players know before the game begins (each library's size, the starting life tota
   tapped               which of them are tapped (support.record_check.Rebuild.apply: entering tapped, tap events,
                        mana events (mana made with no payment open, or none of it spent by one), attacks, paid_with
                        but for a payer whose mana ability doesn't tap it (record_check.PAYS_UNTAPPED: Wall of Roots,
-                       Barrels of Blasting Jelly), and each turn's untap step; Sleep of the Dead's creature, which
-                       doesn't untap, is tapped again by a tap event, reason skip_next_untap)
+                       Barrels of Blasting Jelly), and each turn's untap step, but for Sleep of the Dead's creature,
+                       which doesn't untap: its stats event's skip_untap)
   graveyard, exile     both players' cards, by name (impulse's cards are in exile, face up)
   stack                every spell and ability on it, as (name, controller), in order
   hand                 its own hand, by name

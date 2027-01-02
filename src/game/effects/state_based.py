@@ -19,8 +19,9 @@ def departing_card_def(permanent):
     """The CardDef that goes to another zone when `permanent` leaves the
     battlefield. For a transformed DFC (Insectile Aberration) that's its
     front face (Delver of Secrets) -- a DFC is only its back face while on
-    the battlefield (712.4a); also keeps the is-token check honest, since
-    the back face's name isn't in registry.CARD_DEFS."""
+    the battlefield (712.6a); also keeps the is-token check honest, since
+    the back face's name isn't in registry.CARD_DEFS. For a prototyped
+    Boulderbranch Golem it's the normal card (719.4)."""
     return permanent.flags.get("front_card_def", permanent.card_def)
 
 
@@ -28,7 +29,9 @@ def check_state_based_actions(state):
     """Creature-death check: every creature on either battlefield with
     lethal marked damage, or any deathtouch damage, dies to the graveyard,
     its Auras orphaned; then any Aura whose permanent left some other way (704.5m), and a completed dungeon (704.5t). Collects all dead first, then removes them
-    (simultaneous SBA semantics). Also the choke point that logs
+    (simultaneous SBA semantics), and checks again until nothing more
+    happens (704.3): a lost Aura may have shrunk another creature (Ethereal
+    Armor). Also the choke point that logs
     "stats_changed" events for the replay viewer (see _log_stat_changes),
     and, last, where the public game record diffs every permanent's board
     state ("stats" events, game.record).
@@ -60,7 +63,10 @@ def check_state_based_actions(state):
     ]
     for permanent in dead:
         _destroy_creature(state, permanent)
-    orphan_unattached_auras(state)  # 704.5m: also catches a non-creature that left some other way
+    orphaned = orphan_unattached_auras(state)  # 704.5m: also catches a non-creature that left some other way
+    if dead or orphaned:
+        check_state_based_actions(state)  # 704.3: repeat until a check does nothing
+        return
     from . import undercity  # lazy: undercity loads after this module
     undercity.remove_completed_dungeons(state)  # 704.5t
     state.record_event("stats")
@@ -171,17 +177,19 @@ def orphan_unattached_auras(state):
     EITHER battlefield (an Aura may enchant the other player's permanent). Called when a creature dies and from every
     state-based check; a state-based action itself, it does nothing while something resolves (704.3, as
     check_state_based_actions): an Aura whose creature a resolving spell destroyed waits for the priority round's
-    check (D-85), a bestowed one too (D-94, authorized)."""
+    check (D-85), a bestowed one too (D-94, authorized). Returns True iff it found any."""
     # AUTHORIZED SIMPLIFICATION (D-94): a bestowed Aura (becomes_creature_when_orphaned) waits here too, though
     # 702.103f ("If a bestowed Aura becomes unattached, it ceases to be bestowed") reverts it at once -- approved by the
     # owner 2026-12-28: no card in the pool reads a bestowed Aura's state during a resolution, so no game plays
     # differently; revisit if one joins.
     if state.resolving_entry is not None:
-        return
+        return False
+    found = False
     on_bf = {id(p) for pl in state.players for p in pl.battlefield}
     for holder in state.players:
         for aura in [p for p in holder.battlefield if p.flags.get("enchanting") is not None
                      and id(p.flags["enchanting"]) not in on_bf]:
+            found = True
             permanent = aura.flags["enchanting"]
             spec = registry.EFFECT_REGISTRY.get(aura.card_def.effect_id, {})
             event = {"aura": (aura.card_def.name, aura.slot), "target": (permanent.card_def.name, permanent.slot)}
@@ -195,12 +203,13 @@ def orphan_unattached_auras(state):
             state.log_event("aura_orphaned", outcome="graveyard", **event)
             state.record_event("move", perm=aura, from_zone="battlefield", to_zone="graveyard", reason="sba")
             _queue_leave_triggers(state, aura, aura.flags["owner_idx"])
+    return found
 
 
 def destroy_permanent(state, permanent):
     """A targeted "destroy" effect (Cast Down/Terminate/Snuff Out a
     creature; Cleansing Wildfire a land). Indestructible permanents
-    (extra["indestructible"]) can't be destroyed (701.7c), returning False.
+    (extra["indestructible"]) can't be destroyed (702.12b), returning False.
     A creature routes through _destroy_creature; any other permanent type
     goes to its owner's graveyard directly. "Can't be regenerated" riders
     are a no-op (regeneration isn't modeled). Returns True iff destroyed."""
@@ -263,16 +272,23 @@ def sacrifice_to_graveyard(state, permanent):
 
 
 def cleanup_step(state):
-    """game.turn.Phase.END: clears combat damage off every permanent, both
-    players, then discards the active player down to HAND_SIZE_LIMIT via
-    begin_discard (real agency over which cards go, same machinery every
-    other discard effect uses). No-op if already at or under the limit.
+    """game.turn.Phase.END's cleanup (514): the active player discards down
+    to HAND_SIZE_LIMIT via begin_discard (real agency over which cards go,
+    same machinery every other discard effect uses; nothing to choose at or
+    under the limit), and only then (514.1, 514.2) damage and "until end of
+    turn" effects end."""
+    n = max(0, len(state.hand) - HAND_SIZE_LIMIT)
+    if n > 0:
+        # Hoarding proxy; the policy repo observes it (rl.decision.agent).
+        state.players[state.active_idx].cleanup_discard_turns += 1
+    resolution.begin_discard(state, n, optional=False, on_complete=lambda s, _cards: _end_damage_and_turn_effects(s))
 
-    Also runs check_state_based_actions right after the reset, so any
-    until-end-of-turn pump/debuff wearing off logs its own "stats_changed"
-    event immediately instead of only at the next priority round. Safe to
-    call here: damage_marked is already zeroed above, so this can only log,
-    never destroy, at this point in cleanup."""
+
+def _end_damage_and_turn_effects(state):
+    """514.2: all damage is removed from every permanent, both players', and
+    "until end of turn" effects end, at once. Runs check_state_based_actions
+    right after, so a pump/debuff wearing off logs its own "stats_changed"
+    event immediately instead of only at the next priority round."""
     # Snapshot taken before the clearing loop below; safe since nothing in
     # that loop re-damages a permanent.
     damaged = [
@@ -291,8 +307,3 @@ def cleanup_step(state):
     if damaged:
         state.log_event("cleanup_damage_cleared", permanents=damaged)
     check_state_based_actions(state)  # logs stats_changed for any pump/debuff that just wore off
-    n = max(0, len(state.hand) - HAND_SIZE_LIMIT)
-    if n > 0:
-        # Hoarding proxy; the policy repo observes it (rl.decision.agent).
-        state.players[state.active_idx].cleanup_discard_turns += 1
-    resolution.begin_discard(state, n, optional=False, on_complete=lambda s, _cards: None)

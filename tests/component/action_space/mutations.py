@@ -66,7 +66,7 @@ MUTATIONS = [
      "        if cost is not None", "flashback offered with nothing in the graveyard"),
     (A, "            c.name == name and stamp is not None and stamp < state.turn_number", "            c.name == name and stamp is not None and stamp <= state.turn_number",
      "plot: cast from exile on the same turn"),
-    (C, "if cd.name == name and state.turn_number <= deadline:", "if cd.name == name and state.turn_number <= deadline + 1:",
+    (C, "if e[0].name == name and state.turn_number <= e[1]]", "if e[0].name == name and state.turn_number <= e[1] + 1]",
      "impulse window one turn too long"),
     (T, '("forestcycle", "Forestcycle"), ("cycle", "Cycle")', '("forestcycle", "Forestcycle"), ("cycleX", "Cycle")', "cycling rows silently not generated"),
     (T, "for slot in range(1, max_slot + 1):", "for slot in range(1, max_slot):", "one slot row too few per card"),

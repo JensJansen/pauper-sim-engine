@@ -156,7 +156,7 @@ def test_spell_pierces_payment_is_a_pay_choice(pays):
     resolve_top_of_stack(st)
     expected = [
         cast("Lightning Bolt", 0, targets=[("player", 1)], paid_with=[("Mountain", 1, 0)]),
-        cast("Spell Pierce", 1, targets=[("stack", "Lightning Bolt", 0)], paid_with=[("Island", 1, 1)]),
+        cast("Spell Pierce", 1, targets=[("stack", "Lightning Bolt", 0, 1)], paid_with=[("Island", 1, 1)]),
         resolve("Spell Pierce", 1),
     ]
     if pays:
@@ -169,7 +169,7 @@ def test_spell_pierces_payment_is_a_pay_choice(pays):
     else:
         act(st, table, "Don't pay (unless)")
         expected += [ev("choice", player=0, what="pay", value=False, paid_with=[]),
-                     ev("countered", card="Lightning Bolt", controller=0),
+                     ev("countered", card="Lightning Bolt", controller=0, slot=1),
                      move("Lightning Bolt", 0, "stack", "graveyard", "countered"),
                      move("Spell Pierce", 1, "stack", "graveyard", "resolve")]
     check(st, expected)
@@ -197,7 +197,7 @@ def test_a_declined_payments_mana_ability_is_recorded_before_its_pay_choice():
     act(st, table, "Don't pay (unless)")
     check(st, [ev("mana", source=("Mountain", 2, 0), produced=["R"], tapped=True),
                ev("choice", player=0, what="pay", value=False, paid_with=[]),
-               ev("countered", card="Lightning Bolt", controller=0),
+               ev("countered", card="Lightning Bolt", controller=0, slot=1),
                move("Lightning Bolt", 0, "stack", "graveyard", "countered"),
                move("Spell Pierce", 1, "stack", "graveyard", "resolve")], start=start)
 

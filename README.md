@@ -88,8 +88,9 @@ Self-contained, no ML dependency.
 
 > **AUTHORIZED SIMPLIFICATION, D-73** (owner-approved 2026-11-16). The game ends as
 > soon as the effect that took a life total to 0 has finished resolving, not
-> at the next state-based-action check (704.5a), so a life total cannot
-> recover above 0 first; the first player to reach 0 loses unless the same
+> at the next state-based-action check (704.5a), so a later
+> trigger or effect cannot bring it back above 0 first (a gain within the same
+> effect still counts: Vampire's Kiss on yourself at 2 life); the first player to reach 0 loses unless the same
 > effect also takes the other player to 0 (a draw, 104.4a). A combat damage
 > step is one such effect: its damage and lifelink gains are all applied
 > before the check (510.2, 702.15b).
@@ -97,7 +98,7 @@ Self-contained, no ML dependency.
 ### Mana: cast then pay
 
 Real Magic announces a spell, settles modes/X/targets, determines total cost
-(601.2e), then activates mana abilities (601.2f) and pays (601.2g). Every
+(601.2f), then activates mana abilities (601.2g) and pays (601.2h). Every
 affordability gate is `game.plan_payment(state, cost) is not None` — could
 the floating pool plus whatever's still tappable cover this? The agent makes
 every tap; the solver only decides whether a cost is payable.
@@ -163,7 +164,7 @@ plays the same with it on.
 - **One writer**, `GameState.record_event(kind, **fields)`, a no-op while the record is off. Card code passes raw
   objects (a `Permanent`, `CardDef`, `CardInstance` or `PlayerState`) and `game.record` stores plain data: a
   permanent is (the name it entered with, slot, owner), a target `("player", idx)`, `("perm", name, slot, owner)`,
-  `("card", name, owner, zone)` or `("stack", name, controller)`. A method is invisible to the policy repo's
+  `("card", name, owner, zone)` or `("stack", name, controller, slot)`. A method is invisible to the policy repo's
   card-behaviour features (`rl/model/card_behavior.py` walks module functions), so card code may call it, but
   adds no other name and no small int literal for it (a library's top is the string `"top"`).
 - **Kinds, fields, reasons, choices.** Every event has `kind`, `turn`, `phase` and `tp` (the turn player's index).

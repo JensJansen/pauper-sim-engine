@@ -1,6 +1,7 @@
 """Shared card-mechanic helpers reused by multiple color catalogs (shared.py)."""
 import pytest
 
+from drl_env._actions_cast import _play_impulse_cast_legal, _play_impulse_land_execute
 from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.catalog.colorless_cards import (
@@ -8,9 +9,12 @@ from game.catalog.colorless_cards import (
     activate_twisted_landscape_fetch,
 )
 from game.catalog.red_cards import activate_melded_moxite_sac, activate_reckless_lackey_sac
-from game.effects.shared import SEARCH_DECLINED, any_creature_on_battlefield, discard_from_hand_to_graveyard, find_to_hand
+from game.effects.shared import (
+    SEARCH_DECLINED, any_creature_on_battlefield, discard_from_hand_to_graveyard, find_to_hand, impulse_exile,
+)
 from game.effects.tokens import activate_map_sac
-from game.state import GameState, Permanent
+from game.state import GameState, Permanent, PlayerState
+from game.turn import Speed
 from support.fixtures import activate
 
 
@@ -117,3 +121,32 @@ def test_every_sacrifice_site_fires_gixian_trigger(name, fn):
         fn(state, sacrificed)
     queued = [e for e in state.trigger_queue if e["type"] == "on_sacrifice"]
     assert queued and queued[0]["permanent"] is gix, f"{name} never called fire_sacrifice_triggers"
+
+
+@pytest.mark.parametrize("exiled_on, playable_on", [(3, [3, 4]), (4, [4, 5, 6])])
+def test_until_the_end_of_your_next_turn_ends_with_your_next_turn(exiled_on, playable_on):
+    # player 0 has the even turns. Clockwork Percussionist can die on either player's turn
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.library = [registry.CARD_DEFS["Lava Dart"]]
+    state.turn_number, state.turn_player_idx = exiled_on, exiled_on % 2
+    impulse_exile(state, 1, until_next_turn=True)
+
+    playable = _play_impulse_cast_legal("Lava Dart", {}, None, Speed.INSTANT)
+    seen = []
+    for turn in range(exiled_on, exiled_on + 5):
+        state.turn_number, state.turn_player_idx = turn, turn % 2
+        if playable(state):
+            seen.append(turn)
+    assert seen == playable_on
+
+
+def test_of_two_exiled_copies_the_one_that_expires_first_is_played():
+    # Experimental Synthesizer's Mountain is good for this turn, Reckless Impulse's for the next one too
+    mountain = registry.CARD_DEFS["Mountain"]
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.library = [mountain, mountain]
+    state.turn_number = 2
+    impulse_exile(state, 1, until_next_turn=False)
+    impulse_exile(state, 1, until_next_turn=True)
+    _play_impulse_land_execute("Mountain")(state)
+    assert state.impulse == [(mountain, 4)]

@@ -180,7 +180,7 @@ def _delve_execute(name, max_n, resolve):
     """601.2f/702.66: choose the delve amount, exile that many graveyard
     cards (model chooses which) as a cost, pay the reduced remainder, then
     cast normally. Both the amount choice and the exile happen before
-    601.2f, so mana abilities are illegal during them (mid_cast=True)."""
+    601.2g, so mana abilities are illegal during them (mid_cast=True)."""
     def execute(state):
         card_def = game.CARD_DEFS[name]
 
@@ -310,7 +310,7 @@ def _x_modal_legal(name, mode_items, speed):
 
 
 def _x_modal_execute(name, mode_items):
-    """601.2b then 601.2f: mode chosen first, X chosen second, both before
+    """601.2b: mode chosen first, X chosen second, both before
     cost is paid. make_resolve(x) is called once X is known, at execute
     time rather than table-build time."""
     def execute(state):
@@ -557,12 +557,11 @@ def _activate_no_cost_execute(name, resolve, ability_legal=None, taps=False):
 
 
 def _impulse_entry(state, name):
-    """Topmost still-unexpired impulse entry (card_def, deadline) for
-    `name`, or None."""
-    for cd, deadline in reversed(state.impulse):
-        if cd.name == name and state.turn_number <= deadline:
-            return (cd, deadline)
-    return None
+    """The still-unexpired impulse entry (card_def, deadline) for `name`
+    that expires first, or None. Two copies differ only in how long they
+    stay playable, so the one that would be lost first is played first."""
+    live = [e for e in state.impulse if e[0].name == name and state.turn_number <= e[1]]
+    return min(live, key=lambda e: e[1], default=None)
 
 
 def _play_impulse_land_legal(name):

@@ -42,7 +42,7 @@ AUTHORIZED = {
         "While a payment is open, a mana ability is offered only if the remaining cost can still be paid afterwards "
         "(game/mana.py STRANDING INVARIANT) -- and, for a spell with a non-mana additional cost (sacrifice), only if that cost "
         "stays payable (a Lotus Petal / Treasure that is the only fodder is not offered). Real Magic lets you tap for the wrong "
-        "color and rewinds (732) (D-77; owner-accepted 2026-11-12; the sacrifice extension is the sac-cost-fizzle fix).",
+        "color and rewinds (734) (D-77; owner-accepted 2026-11-12; the sacrifice extension is the sac-cost-fizzle fix).",
     "no-undo-blocking":
         "Declare-blockers is linearized, one blocker at a time, with no undo (D-76; owner 2026-07-31).",
 }

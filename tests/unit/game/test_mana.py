@@ -518,3 +518,27 @@ def test_units_after_a_withheld_creature_is_still_saruli_s_fodder():
     assert mana.can_pay(after, {"R": 1})  # Saruli may still tap it
     assert not mana.can_pay(after, {"generic": 2})
     assert not mana.can_pay(mana.units_after(state, tapped=[spawn]), {"R": 1})  # tapped: no fodder
+
+
+def test_plan_payment_sees_an_aura_that_came_or_left_since_the_last_call():
+    """Asked directly, with no legal_action_mask between: Abundant Growth on the Forest makes {U} payable, and its
+    leaving makes it unpayable again."""
+    state = _board("Forest")
+    assert mana.plan_payment(state, {"U": 1}) is None
+    growth = Permanent(registry.CARD_DEFS["Abundant Growth"])
+    growth.flags.update(enchanting=state.battlefield[0], bonus_mana_colors=set("WUBRG"))
+    state.battlefield.append(growth)
+    assert mana.plan_payment(state, {"U": 1})
+    state.battlefield.remove(growth)
+    assert mana.plan_payment(state, {"U": 1}) is None
+
+
+def test_the_aura_index_is_kept_only_during_a_mask_sweep():
+    state = _board("Forest")
+    mana.plan_payment(state, {"G": 1})
+    assert mana._enchanting_cache is None
+    mana.reset_mana_cache(sweeping=True)
+    mana.plan_payment(state, {"G": 1})
+    assert mana._enchanting_cache[0] is state, "one scan serves the whole sweep"
+    mana.reset_mana_cache()
+    assert mana._enchanting_cache is None

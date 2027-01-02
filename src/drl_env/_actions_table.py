@@ -258,15 +258,19 @@ def _deck_context(decklist, registry, token_card_defs):
     }
 
 
+_TOKEN_SLOT_ROWS = 20  # rows per token name in the full table only; the agents' fixed table points at permanents instead
+
+
 def _slot_rows(names, qty_by_name, label, legal, execute):
     """One "<label>: <name> (slot k)" row per (name, slot) pair, k running
     1..the name's decklist quantity for a real card, since only that many
     physical copies can ever be simultaneously alive. A token has no decklist
-    quantity, so k runs 1..TOKEN_LIMIT, a shared pool across every token name.
+    quantity, so k runs 1.._TOKEN_SLOT_ROWS; a copy past that has no row here
+    (the pointer head, action_bridge, reaches every permanent).
     `legal`/`execute` are the (name, slot) factories."""
     rows = []
     for name in names:
-        max_slot = qty_by_name.get(name, game.TOKEN_LIMIT)
+        max_slot = qty_by_name.get(name, _TOKEN_SLOT_ROWS)
         for slot in range(1, max_slot + 1):
             rows.append((f"{label}: {name} (slot {slot})", legal(name, slot), execute(name, slot)))
     return rows
@@ -407,7 +411,7 @@ def _card_cast_rows(name, card_spec):
         rows.append((f"Cast {name}", _modal_legal(name, mode_items, speed), _modal_execute(name, mode_items)))
     # X-cost modes (e.g. a normal creature cast and Bestow, each with a
     # different base cost): one "Cast <name>" row; mode chosen first
-    # (601.2b), X chosen second (601.2f), both generic sub-decisions
+    # (601.2b), X chosen second (601.2b too), both generic sub-decisions
     # (shared "Mode n" then "X=n" buttons). Each mode's "resolve" is a
     # function of x, called once X is actually chosen (_x_modal_execute).
     x_cast_modes = card_spec.get("x_cast_modes")
@@ -628,7 +632,7 @@ def _opponent_target_rows(opponent_decklist, opponent_token_card_defs):
     # primitive, one per (opponent name, slot), built from the opponent's
     # own decklist/tokens. Registered for every opponent choosable name, not
     # just creatures (e.g. Masked Vandal's ETB targets an opponent artifact
-    # or enchantment). Same quantity-or-TOKEN_LIMIT bound as the attack
+    # or enchantment). Same quantity-or-_TOKEN_SLOT_ROWS bound as the attack
     # registration above, applied to the other side's card pool. None/()
     # (the default for every 1-player deck) registers nothing at all.
     opponent_distinct_names = sorted({name for name, *_rest in opponent_decklist})
@@ -745,7 +749,7 @@ def _pending_decision_rows(own_pending_kinds):
     #      own source, and Conduit Pylons is also a {C} source. Saruli's cost
     #      taps another creature that may itself be a mana source.
     # Mana abilities are additionally illegal for the whole of an in-flight cast
-    # or activation before 601.2f (game.mid_cast), which is both faithful and removes a whole
+    # or activation before 601.2g (game.mid_cast), which is both faithful and removes a whole
     # class of these hazards rather than guarding each one.
     #
     # Any FUTURE action that can reduce available mana mid-payment must add the
@@ -1054,7 +1058,7 @@ def legal_action_mask(state, actions):
     _actions_mana._mana_ability_options_cache = None
     _actions_mana._mana_source_cache = None
     _actions_mana._filter_source_cache = None
-    game.reset_mana_cache()
+    game.reset_mana_cache(sweeping=True)
     mana_sub = state.active_mana_subdecision
     sub_rows = _mana_subdecision_rows(actions)
     try:

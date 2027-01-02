@@ -1,5 +1,7 @@
 """The Madness "decision" branch is exercised together with
 madness_and_plot.execute_madness_cast in test_integration_check.py instead."""
+import pytest
+
 from game import registry, resolution
 from game.cards import CardDef, CardType, EffectId
 from game.effects import state_based
@@ -304,3 +306,17 @@ def test_targeting_entry_inside_order_triggers_does_not_orphan_the_pick():
         registry.EFFECT_REGISTRY[EffectId.GENEROUS_ENT] = _ent_backup4
         registry.CARD_DEFS.clear()
         registry.CARD_DEFS.update(_card_defs_backup5)
+
+
+@pytest.mark.parametrize("turn_player", [0, 1])
+@pytest.mark.parametrize("acting", [0, 1])
+def test_simultaneous_triggers_go_on_the_stack_from_the_turn_player(turn_player, acting):
+    # 603.3b: the turn player's trigger goes on first and resolves last, whoever holds priority
+    state = GameState(on_the_play=True, players=[PlayerState(True), PlayerState(False)])
+    state.turn_player_idx, state.active_idx = turn_player, acting
+    snacker = CardDef("Fake Snacker", CardType.CREATURE, None, EffectId.FILLER)
+    for player in state.players:
+        player.trigger_queue.append({"type": "automatic", "kind": "on_draw_count", "card_def": snacker})
+    promote_triggers_to_stack(state)
+    assert [e["controller"] for e in state.stack] == [turn_player, 1 - turn_player]
+    assert state.active_idx == acting  # the same player still has priority (117.3c)

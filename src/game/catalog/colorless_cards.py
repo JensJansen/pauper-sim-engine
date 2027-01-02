@@ -15,8 +15,8 @@ clause is handled as follows:
   (608.2b), so no life either.
 - Boulderbranch Golem: Prototype ({3}{G} for a 3/3) is implemented as a
   second CardDef (BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF) offered via
-  the Omen cast machinery; its ETB life gain is baked per mode (6
-  normal / 3 prototype).
+  the Omen cast machinery; its ETB gains life equal to its power.
+  Off the battlefield it is the normal card again (719.4).
 - Maelstrom Colossus: Cascade is implemented for real (maelstrom_
   colossus_cascade), as a cast trigger: the cards it exiles wait in exile
   while the hit is cast for free through its own "cast" spec (begin_cast),
@@ -567,8 +567,11 @@ BOULDERBRANCH_GOLEM_PROTOTYPE_CARD_DEF = CardDef(
 def cast_boulderbranch_prototype(state, card_def):
     """Boulderbranch Golem cast for its Prototype cost resolves as the 3/3
     (`card_def`, the prototype characteristics). The hand card already left
-    hand as the spell was cast (push_to_stack's `card`)."""
-    enters_battlefield(state, card_def)
+    hand as the spell was cast (push_to_stack's `card`); the 3/3 remembers
+    it, and is that normal card again in any zone it goes to (719.4,
+    state_based.departing_card_def)."""
+    permanent = enters_battlefield(state, card_def)
+    permanent.flags["front_card_def"] = state.resolving_entry["card"]
 
 
 def activate_barrels_of_blasting_jelly_burn(state, permanent):

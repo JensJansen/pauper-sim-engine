@@ -19,17 +19,9 @@ WHITE_CARD_CATALOG = {
 }
 
 
-def cartouche_of_solidarity_attach(state, aura):
-    """ETB: creates a 1/1 white Warrior token with vigilance."""
-    create_token(state, WARRIOR_TOKEN_CARD_DEF)
-
-
 def cast_cartouche_of_solidarity(state, card_def):
     """Enchant creature YOU CONTROL only (not any creature)."""
-    cast_aura(
-        state, card_def, lambda p: p.card_type == CardType.CREATURE and p in state.battlefield,
-        on_attached=cartouche_of_solidarity_attach,
-    )
+    cast_aura(state, card_def, lambda p: p.card_type == CardType.CREATURE and p in state.battlefield)
 
 
 def cast_ethereal_armor(state, card_def):
@@ -47,6 +39,7 @@ WHITE_EFFECT_REGISTRY = {
             "extra_legal": lambda state: any_creature_on_battlefield(state),  # caster's own creatures only
             "precast_choice": True,  # target chosen before the stack (drl_env._precast_choice_execute)
         },
+        "etb_trigger": lambda state, permanent: create_token(state, WARRIOR_TOKEN_CARD_DEF),
         "pending_kinds": {"choose_any_target"},  # targets a creature you control
         "pt_bonus": lambda state, aura: 1,
         "toughness_bonus": lambda state, aura: 1,

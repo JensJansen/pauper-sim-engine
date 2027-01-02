@@ -6,18 +6,17 @@ any priority) and Cleanup (priority only if something triggers)."""
 import enum
 
 from . import registry
-from .effects.shared import set_tapped
 from .effects.combat import (
     attackers_needing_damage_assignment, combat_damage_step, creature_block_eligible, end_combat, enforce_menace,
     first_strike_combatants, mark_first_strike_step, menace_block_incomplete,
 )
 from .effects.stack import finish_resolution, resolve_top_of_stack
-from .effects.state_based import check_state_based_actions, cleanup_step
+from .effects.state_based import HAND_SIZE_LIMIT, check_state_based_actions, cleanup_step
 from .effects.triggers import promote_triggers_to_stack
 from .mana import payment_in_progress
 from .resolution import (
-    begin_assign_combat_damage, begin_declare_attackers, begin_declare_blockers, begin_mulligan,
-    refizzle_if_now_targetless,
+    begin_assign_combat_damage, begin_bottom, begin_declare_attackers, begin_declare_blockers, begin_mulligan,
+    refizzle_if_now_targetless, take_mulligan,
 )
 from .state import DeckedOut, new_multiplayer_game_state
 
@@ -73,7 +72,7 @@ class Speed(enum.Enum):
 # with no MAIN2 (MINIMAL_PHASES) degrades to "MAIN1 only" for free.
 SORCERY_SPEED_PHASES = {Phase.MAIN1, Phase.MAIN2}
 
-# Rule 500.4 (unused mana empties at every step/phase boundary) applies with
+# Rule 500.5 (unused mana empties at every step/phase boundary) applies with
 # no exceptions -- see _empty_mana_pools below.
 
 
@@ -95,7 +94,7 @@ def _tally_mana_mistake(state, idx, player, burnt):
 
 
 def _empty_mana_pools(state):
-    """Rule 500.4: at the end of each step/phase, all unused mana empties
+    """Rule 500.5: at the end of each step/phase, all unused mana empties
     for BOTH players. Logs each non-empty emptying and tallies
     PlayerState.mana_burnt_total (raw diagnostic) by total pips lost.
 
@@ -162,15 +161,15 @@ def speed_legal(state, speed):
     return True
 
 
-# Decks with combat_enabled=True get the full turn; everything else
-# collapses to UNTAP/DRAW/MAIN1/END -- the phases that do anything without
-# a combat step. Not skipped via a forced Pass; simply not in the sequence.
+# The full turn, and combat_enabled=False's reduced one for tests: no upkeep,
+# combat or second main phase, so nothing that happens in them. Not skipped
+# via a forced Pass; simply not in the sequence.
 FULL_PHASES = tuple(Phase)
 MINIMAL_PHASES = (Phase.UNTAP, Phase.DRAW, Phase.MAIN1, Phase.END)
 
 # No action/iteration cap exists on these loops: a step/phase can only end
 # when the stack is empty and all players have passed in succession (CR
-# 500.3/405.4), so an artificial cap that advances early is a rules
+# 500.2/405.5), so an artificial cap that advances early is a rules
 # violation. This means a policy that never converges on a legal,
 # progress-making action can hang these loops indefinitely -- deliberate:
 # correctness of turn structure over that defense-in-depth. A recurrence
@@ -187,10 +186,10 @@ def start_turn(state):
     state.turn_number += 1
     state.turns_taken += 1  # this player's own turn count, distinct from turn_number once a 2nd player exists
     state.lands_played_this_turn = 0
-    state.cards_drawn_this_turn = 0
     reset_once_each_turn(state)
-    # BOTH players: the non-active player can float/burn mana too.
+    # BOTH players: the non-active player can draw cards and float/burn mana too.
     for player in state.players:
+        player.cards_drawn_this_turn = 0
         player.mana_burnt_this_turn = 0
         player.mana_burnt_this_turn_single_pip = 0
         player.mana_burn_penalty_credited = 0.0
@@ -208,18 +207,15 @@ def reset_once_each_turn(state):
 
 
 def untap_step(state):
-    # `untapped` only records a permanent once its FINAL tapped state for
-    # this step is known (after skip_next_untap has had its say).
     untapped = []
     for permanent in state.battlefield:
-        was_tapped = permanent.tapped
-        permanent.tapped = False
         permanent.summoning_sick = False
         # "doesn't untap during its controller's next untap step" (Sleep of
-        # the Dead): skip this permanent's untap once, consuming the flag.
+        # the Dead): left out of this one untap, tapped or not.
         if permanent.flags.pop("skip_next_untap", False):
-            set_tapped(state, permanent, True, reason="skip_next_untap")
-        elif was_tapped:
+            continue
+        if permanent.tapped:
+            permanent.tapped = False
             untapped.append((permanent.card_def.name, permanent.slot))
     # The Initiative's "until your next turn" durations expire at their
     # owning player's turn start. Lazy import: undercity loads after turn.py.
@@ -241,7 +237,7 @@ def upkeep_step(state):
     Queues an "upkeep" trigger for each of the turn player's battlefield
     permanents whose registry has an "upkeep_trigger"; the following
     priority round promotes them onto the stack. A transformed permanent
-    has only its back face's abilities (712.8e): Insectile Aberration
+    has only its back face's abilities (712.6d): Insectile Aberration
     shares Delver's registry entry but not its trigger (D-56)."""
     for permanent in state.battlefield:  # active_idx == turn player at UPKEEP
         if permanent.flags.get("transformed"):
@@ -255,10 +251,6 @@ def upkeep_step(state):
 
 
 def draw_step(state):
-    # Checked against this player's own turn count (turns_taken), not the
-    # game's global turn_number -- P2's first turn is turn_number==2.
-    if state.turns_taken == 1 and state.on_the_play:
-        return
     state.draw(1)
 
 
@@ -273,20 +265,35 @@ _PHASE_AUTO_EFFECTS = {
 
 
 def _run_mulligan_gen(state):
-    """Pregame: every player decides keep-or-mulligan for their own opening
-    hand (already dealt by new_multiplayer_game_state's eager draw(7)), one
-    player fully at a time. APNAP order: whoever active_idx already points
-    at goes first. Runs before turn 1, driven by game_coroutine rather than
+    """Pregame: the mulligans (103.5), for opening hands already dealt by
+    new_multiplayer_game_state's eager draw(7). In each round the players
+    still deciding declare keep or mulligan in turn order (active_idx goes
+    first), then those who declared a mulligan take it and decide again
+    next round. Cards go on the bottom once a hand is kept, so every hand
+    decided on has seven (owner, 2027-01-01; 103.5 words it as part of
+    taking the mulligan). At most seven rounds: after the seventh mulligan
+    the opening hand is zero cards, so all seven go on the bottom
+    undecided. Runs before turn 1, driven by game_coroutine rather than
     folded into _run_turn_gen."""
     starting_idx = state.active_idx
-    order = [starting_idx] + [i for i in range(len(state.players)) if i != starting_idx]
-    for idx in order:
-        state.active_idx = idx
-        begin_mulligan(state, on_complete=lambda s: None)
-        while state.pending_resolution is not None:
-            action = yield
-            state.players[state.active_idx].actions_taken += 1
-            action()  # keep/mulligan/bottom -- None (Pass) is never expected, same as _declare_blockers_gen
+    deciding = [starting_idx] + [i for i in range(len(state.players)) if i != starting_idx]
+
+    def _each_deciding_player(begin):
+        for idx in deciding:
+            state.active_idx = idx
+            begin(state, on_complete=lambda s: None)
+            while state.pending_resolution is not None:
+                action = yield
+                state.players[state.active_idx].actions_taken += 1
+                action()  # keep/mulligan/bottom -- None (Pass) is never expected, same as _declare_blockers_gen
+
+    for already_taken in range(HAND_SIZE_LIMIT):
+        yield from _each_deciding_player(begin_mulligan)
+        deciding = [i for i in deciding if state.players[i].mulligans_taken > already_taken]
+        for idx in deciding:
+            state.active_idx = idx
+            take_mulligan(state)
+    yield from _each_deciding_player(lambda s, on_complete: begin_bottom(s, HAND_SIZE_LIMIT, on_complete))
     state.active_idx = starting_idx
 
 
@@ -394,7 +401,7 @@ def _run_priority_round_gen(state):
     """One or more rounds of real priority-passing, run at the start of
     every phase/step and repeated after every single stack resolution.
 
-    Starts with priority at state.turn_player_idx (rule 1). Before each
+    Starts with priority at state.turn_player_idx (117.3a). Before each
     consultation: a resolution whose last decision has just been answered
     is finished (608.2n: its spell put into its graveyard --
     game.effects.stack.finish_resolution), state-based actions are
@@ -442,9 +449,10 @@ def _run_priority_round_gen(state):
     until the payment is over, then dies at this check (D-100).
 
     Whoever holds priority either acts (stack grows, priority stays with
-    them, rule 2) or passes (priority moves to the other player). Once
+    them, 117.3c) or passes (priority moves to the other player). Once
     every player has passed in a row: if the stack is non-empty, its top
-    item resolves and priority resets to turn_player_idx (rule 1), and the
+    item resolves and priority resets to turn_player_idx (117.3b) --
+    once its last decision is answered, if it asks for any -- and the
     round repeats; if empty, this generator ends and the phase can advance.
 
     The round also ends, at once, the moment the game is decided
@@ -453,7 +461,7 @@ def _run_priority_round_gen(state):
     resolution that decided it has already run to completion. Priority is
     handed back to the turn player, as on a normal exit.
 
-    Never called for Phase.UNTAP (rule 4). Phase.END calls this only
+    Never called for Phase.UNTAP (502.4). Phase.END calls this only
     conditionally; once entered, it behaves like any other phase."""
     state.active_idx = state.turn_player_idx
     # Self-healing backstop for casting_depth (see its own docstring): if
@@ -468,6 +476,7 @@ def _run_priority_round_gen(state):
         from . import record  # lazy, as GameState.record_event's
         record.close_unpaid(state)
     consecutive_passes = 0
+    was_resolving = False  # a resolution was still open when the last answer was asked for
     while True:
         if state.turn_won is not None:  # decided by the action/resolution that just finished: ask no one anything further
             state.active_idx = state.turn_player_idx
@@ -478,6 +487,8 @@ def _run_priority_round_gen(state):
         # open, the check does nothing (no player receives priority then:
         # check_state_based_actions, D-85).
         finish_resolution(state)
+        if was_resolving and state.resolving_entry is None:
+            state.active_idx = state.turn_player_idx  # whoever answered the resolution's last decision (117.3b)
         mana_ability_open = state.active_mana_subdecision is not None  # 605.3b: no priority until it is done
         # Nor during a payment (601.2g, 116.3: no player gets priority until it is done), a special action's too
         # (plotting, 116.2k, which never counts as a cast): a Wall of Roots its own counter kills stays until it is
@@ -494,6 +505,7 @@ def _run_priority_round_gen(state):
         # it clears.
         if state.pending_resolution is None and not mana_ability_open:
             promote_triggers_to_stack(state)
+        was_resolving = state.resolving_entry is not None
         action = yield
         if action is None:
             state.log_event("pass")
@@ -524,19 +536,19 @@ def _run_priority_round_gen(state):
         else:
             state.players[state.active_idx].actions_taken += 1  # Pass doesn't count -- see PlayerState.actions_taken
             action()
-            consecutive_passes = 0  # priority holder keeps priority (rule 2)
+            consecutive_passes = 0  # priority holder keeps priority (117.3c)
 
 
-def _run_turn_gen(state, combat_enabled=False):
+def _run_turn_gen(state, combat_enabled=True):
     """Generator form of one full turn, shared by run_turn's synchronous
     driver and the training pipeline's per-seat driver. Iterates
     FULL_PHASES or MINIMAL_PHASES depending on combat_enabled; for each
     phase, runs its own turn-based automatic effect (if any), then a real
-    priority round -- except Untap (never any priority, rule 4).
+    priority round -- except Untap (never any priority, 502.4).
     Phase.END packs two real-rules steps (513 end step, 514 cleanup) into
     one Phase value: a normal priority round, then cleanup_step's
-    hand-size discard with no priority beyond a Madness decision (see its
-    own handling below, and state.in_cleanup's docstring).
+    hand-size discard with no priority unless something triggers
+    (514.3a; see its own handling below, and state.in_cleanup's docstring).
     Phase.DECLARE_ATTACKERS runs the turn player's declaration
     (_declare_attackers_gen) and Phase.DECLARE_BLOCKERS the defender's
     (_declare_blockers_gen), each before its own priority round, and each
@@ -546,7 +558,7 @@ def _run_turn_gen(state, combat_enabled=False):
     has first strike as combat damage begins (510.4), and with no attacker
     declared, DECLARE_BLOCKERS and both combat damage steps are skipped
     (508.8): not begun, so no phase event, mana emptying or priority
-    (500.11). Every creature is removed from combat as END_OF_COMBAT ends
+    (500.11). So is the first draw step of the player on the play (103.8a). Every creature is removed from combat as END_OF_COMBAT ends
     (511.3).
 
     Every yield uses the same protocol: the caller sends back None
@@ -560,8 +572,8 @@ def _run_turn_gen(state, combat_enabled=False):
     already set by draw() itself. A game already decided by life total
     (state.turn_won set earlier in the same effect) keeps its outcome.
 
-    combat_enabled: per-deck opt-in (default off) -- only rakdos
-    madness/mono red madness/boggles pass True."""
+    combat_enabled=False plays a reduced turn for tests (MINIMAL_PHASES);
+    every real game leaves it on."""
     try:
         start_turn(state)
 
@@ -572,8 +584,10 @@ def _run_turn_gen(state, combat_enabled=False):
                 continue
             if phase is Phase.FIRST_STRIKE_DAMAGE and not first_strike_combatants(state):
                 continue  # 510.4: one combat damage step only
+            if phase is Phase.DRAW and state.on_the_play and state.turns_taken == 1:
+                continue  # 103.8a: the player who plays first skips their first turn's draw step
             from_phase = state.phase
-            # Rule 500.4: unused mana empties at every step/phase boundary,
+            # Rule 500.5: unused mana empties at every step/phase boundary,
             # for both players. Logged BEFORE state.phase advances, tagged
             # with from_phase, matching real Magic's "at the end of X" timing.
             _empty_mana_pools(state)
@@ -587,7 +601,7 @@ def _run_turn_gen(state, combat_enabled=False):
                 return
 
             if phase is Phase.UNTAP:
-                continue  # rule 4: no priority during Untap, full stop -- not even a check for it
+                continue  # 502.4: no priority during Untap, full stop -- not even a check for it
 
             if phase is Phase.DECLARE_ATTACKERS:
                 yield from _declare_attackers_gen(state)
@@ -616,7 +630,7 @@ def _run_turn_gen(state, combat_enabled=False):
                 if state.turn_won is not None:
                     return
 
-                # Rule 500.4: unused mana empties here too -- a genuine
+                # Rule 500.5: unused mana empties here too -- a genuine
                 # sub-step boundary between the end step and cleanup, even
                 # though both share one Phase.END value (state.phase never
                 # becomes a distinct "cleanup" phase -- see
@@ -625,33 +639,19 @@ def _run_turn_gen(state, combat_enabled=False):
                 # never fires for this boundary on its own.
                 _empty_mana_pools(state)
 
-                # Rule 514: cleanup (hand-size discard + damage/until-EOT
+                # Rule 514: cleanup (hand-size discard, then damage/until-EOT
                 # clear), run explicitly rather than as this phase's auto_effect.
                 cleanup_step(state)
                 if state.turn_won is not None:
                     return
 
-                # Normally no player receives priority at all during
-                # cleanup (514.3). Mana abilities stay closed for this whole
-                # cleanup portion: the 2026-08-10 simplification that revoked
-                # them via state.in_cleanup is now part of D-75 (no speculative
-                # floating outside the active player's own main phase, and no
-                # payment is open here), so the flag itself gates nothing (see
-                # its own docstring). Nothing here needs to float
-                # mana it can never spend, and doing so was exactly what
-                # let mana burnt during cleanup dodge the dense mana-burn
-                # reward signal (rl.rewards.with_dense_mana_burn_penalty)
-                # entirely (this engine has no interrupt window, so the
-                # player who just finished their turn never gets another
-                # decision before the NEXT turn's own reset silently
-                # discards whatever got tallied here). The forced discard
-                # picks themselves, and a discarded card's own Madness
-                # cast-or-graveyard decision (game.resolution.
-                # handlers_library._discard_one), are the ONLY things still
-                # possible here: rule 514.3a's real "priority round if
-                # something triggers" exception is kept (below) purely to
-                # let that Madness decision resolve, not to reopen mana/
-                # instant-speed play -- in_cleanup stays True through it.
+                # Normally no player receives priority during cleanup (514.3):
+                # only the discard picks are decided. If something triggered
+                # (a discarded card's Madness, handlers_library._discard_one),
+                # players get a real priority round, with instants and
+                # abilities legal as in any other, and another cleanup step
+                # follows (514.3a). Speculative mana stays closed throughout
+                # (D-75: only in the active player's own main phase).
                 state.in_cleanup = True
                 try:
                     while True:
@@ -665,13 +665,10 @@ def _run_turn_gen(state, combat_enabled=False):
                             return
                         if not state.trigger_queue:
                             break
-                        # Only a Madness decision (queued by the discard
-                        # picks above) is expected to reach here -- in_cleanup
-                        # stays True through this round too, so nothing else
-                        # newly legal can sneak in alongside it.
                         yield from _run_priority_round_gen(state)
                         if state.turn_won is not None:
                             return
+                        _empty_mana_pools(state)  # that cleanup step is over
                         cleanup_step(state)
                         if state.turn_won is not None:
                             return
@@ -694,7 +691,7 @@ def _run_turn_gen(state, combat_enabled=False):
         return
 
 
-def run_turn(state, choose_action, combat_enabled=False):
+def run_turn(state, choose_action, combat_enabled=True):
     """One full turn, pull-style: repeatedly calls choose_action(state) and
     feeds the result into _run_turn_gen (see its docstring for the actual
     turn logic). choose_action is called for EVERY yield regardless of
@@ -722,7 +719,7 @@ def _yield_decisions(inner, state):
         pass
 
 
-def game_coroutine(state, horizon=None, combat_enabled=False):
+def game_coroutine(state, horizon=None, combat_enabled=True):
     """run_multiplayer_game's decision flow as a resumable generator: yields
     the state at every point a player must choose (pregame mulligan, then
     every turn's decisions) and expects the chosen action back via .send()
@@ -742,9 +739,9 @@ def game_coroutine(state, horizon=None, combat_enabled=False):
 
 
 def run_multiplayer_game(decklists, rng, starting_player_idx, choose_action,
-                          horizon=None, combat_enabled=False, event_log=None, on_mana_burn=None,
+                          horizon=None, combat_enabled=True, event_log=None, on_mana_burn=None,
                           on_single_pip_burn=None, stratify=None, record_log=None):
-    """N-player entry point. Full sequential turns -- one player's whole
+    """Two-player entry point. Full sequential turns -- one player's whole
     turn runs to completion before active_idx flips to the next one.
     horizon=None (default) means uncapped: the loop ends only on an actual
     game-loss condition (state.turn_won). Turn count can't run away
